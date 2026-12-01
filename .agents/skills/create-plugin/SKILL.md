@@ -15,8 +15,8 @@ description: Scaffold, port, or synchronize ScaryPilot plugins for OpenCode, Cod
 
 | Target | Package and registration |
 | --- | --- |
-| [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference) | Use `plugins/<name>/plugin.json` and register its repo-relative `source` in `.github/plugin/marketplace.json`. Follow this repo's legacy manifest format: omit the Agent Plugins `$schema` and list only the components the plugin ships. |
-| [Codex](https://developers.openai.com/codex/plugins/build) | Reuse the Copilot root and `skills/` when both ship the feature. Add `.codex-plugin/plugin.json` and a `source: { "source": "local", "path": "./plugins/<name>" }` entry in `.agents/plugins/marketplace.json`. Use the repo's compatibility layout and register only Codex components. |
+| [Copilot CLI](references/copilot.md) | Use `plugins/<name>/plugin.json` and register its repo-relative `source` in `.github/plugin/marketplace.json`. Follow this repo's legacy manifest format: omit the Agent Plugins `$schema` and list only the components the plugin ships. |
+| [Codex](references/codex.md) | Reuse the Copilot root and `skills/` when both ship the feature. Add `.codex-plugin/plugin.json` and a `source: { "source": "local", "path": "./plugins/<name>" }` entry in `.agents/plugins/marketplace.json`. Use the repo's Codex compatibility manifest: omit the Agent Plugins `$schema`, share the `skills/` tree, and register only Codex components. |
 | [OpenCode](references/opencode.md) | Create an npm package under `opencode-plugins/<name>/` with only the needed exports. Keep registration out of the Copilot and Codex catalogs. |
 
 Keep existing native publications at their current root when adding an adapter. First-party Copilot and Codex publications go under `plugins/`; adapted or external ones go under `external_plugins/`. Update the root README and the affected plugin README with usage, prerequisites, installation, and host differences. Preserve attribution for adapted packages.
