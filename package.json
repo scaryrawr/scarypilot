@@ -2,12 +2,13 @@
   "name": "scarypilot",
   "private": true,
   "type": "module",
-  "workspaces": ["plugins/anti-slop"],
+  "workspaces": ["opencode-plugins/*", "plugins/anti-slop"],
   "scripts": {
     "build": "turbo run build",
+    "check": "turbo run check",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix --allow all --deny anti-slop/require-readable-spacing .",
-    "test": "node --test tools/plugin-manifests.test.mjs"
+    "test": "node --test tools/plugin-manifests.test.mjs tools/opencode-plugins.test.mjs"
   },
   "devEngines": {
     "packageManager": {

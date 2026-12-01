@@ -9,6 +9,9 @@
     "@scarypilot/anti-slop#build": {
       "inputs": ["$TURBO_DEFAULT$", "!dist/**", "$TURBO_ROOT$/tools/oxlint/anti-slop/**"],
       "outputs": ["dist/**"]
+    },
+    "check": {
+      "dependsOn": ["^check"]
     }
   }
 }

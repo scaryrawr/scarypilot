@@ -6,6 +6,8 @@ ScaryPilot publishes Copilot and Codex plugin marketplaces. Treat `.github/plugi
 
 Native publication names may differ for the same root (`decide`/`omlx-decisions`, `autoresearch`/`copilot-autoresearch`). Keep portable operations in shared execution code with thin native-tool and bundled CLI adapters, not duplicate implementations. Host hooks, UI, scheduling and confirmation stay in native adapters; CLI inputs cannot claim native approval.
 
+Use the repo-local [`create-plugin` skill](./.agents/skills/create-plugin/SKILL.md) to create, port, or sync publications across OpenCode, Codex, and Copilot. OpenCode plugins are npm packages under `opencode-plugins/<name>/`; Turborepo runs builds and checks across the Bun workspace. See [`opencode-plugins/README.md`](./opencode-plugins/README.md).
+
 Prefer the repository's declarative plugin patterns: skills in `skills/*/SKILL.md`, MCP configuration in `.mcp.json`, agents in `agents/*.md`, native extensions in `extensions/<name>/extension.mjs`, and optional `lsp.json`. MCP files use top-level server names, not an `mcpServers` envelope. A plugin exposing native extensions must list `extensions/` in `plugin.json`; each immediate child is a separate extension.
 
 These layouts use Copilot's legacy manifest format: omit the Agent Plugins `$schema` declaration. Declaring `https://agent-plugins.org/schemas/1.0.0/plugin.schema.json` or its 1.1.0 equivalent changes component discovery, ignores legacy path fields such as `hooks` and `agents`, and gives `extensions` a different meaning. See the [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference).
@@ -14,9 +16,11 @@ Plugin hook `matcher` values are regular expressions, not exact tool names. Anch
 
 ## Build, Test, and Development Commands
 
-- `bun install --frozen-lockfile` installs root development dependencies and the Anti-Slop workspace from `bun.lock`. Extension packages keep their npm lockfiles and are not workspace members.
-- `bun run build` runs workspace builds through Turborepo, starting with the Anti-Slop rule bundles. Use `bun run build -- --filter=@scarypilot/anti-slop` to select that package explicitly. Turbo caches `dist/**` outputs in `.turbo/` and hashes the shared rule sources for Anti-Slop.
-- `bun run test` checks both native catalogs, manifests, shared roots, and component paths. `bun run lint` runs repository-wide Oxlint, including the vendored Anti-Slop rules.
+There is no broad test suite for the native marketplaces, but the OpenCode workspace has its own typecheck, build, and layout tests.
+
+- `bun install --frozen-lockfile` installs the root dev dependencies and the `opencode-plugins/*` and `plugins/anti-slop` workspaces from `bun.lock`. There is no root `package-lock.json`; extension packages keep their own npm lockfiles and are not workspace members.
+- `bun run build` is the workspace build entrypoint: Turborepo runs each workspace's `build` script (`plugins/anti-slop` rule bundles and the OpenCode GUI bundles) with output caching in `.turbo/`. `bun run build -- --filter=<package-name>` targets one package and its dependencies. `turbo.json` declares `dist/**` outputs and includes `tools/oxlint/anti-slop/**` in the Anti-Slop build inputs.
+- `bun run check` runs each workspace's `check` script; `bun run test` runs the native manifest test and the OpenCode workspace test together. `bun run lint` runs repository-wide Oxlint, including the vendored anti-slop rules.
 - `node tools/smoke-codex-plugins.mjs` checks Codex installation and skill discovery in an isolated temporary home without model calls. Do not smoke-test against the user's installed plugin home.
 - `python3 -m json.tool .github/plugin/marketplace.json >/dev/null` validates marketplace edits.
 - After editing `external_plugins/pstack/` skills, metadata, provenance, or sync policy, run `node external_plugins/pstack/tools/pstack-sync.mjs check` and `node --test external_plugins/pstack/tools/pstack-sync.test.mjs`.
@@ -33,6 +37,8 @@ Plugin hook `matcher` values are regular expressions, not exact tool names. Anch
 Each plugin needs a `README.md` covering purpose, prerequisites, installation, usage, and resources. Adding or removing a plugin requires matching updates to the marketplace manifest and root README. External or adapted plugins require attribution and license details.
 
 Bump the affected plugin's native manifest versions for any change to shipped plugin behavior or bundled content so installed users can detect an update. Shared content changes affect both `plugin.json` and `.codex-plugin/plugin.json` when both are published. Use SemVer: patch for fixes, minor for backward-compatible features, and major for breaking changes. Do not bump for repository-only docs, tests, or development tooling. When an extension package mirrors the plugin version, keep its `package.json` version synchronized; independent extension package versions need not match. Preserve upstream-derived version suffixes such as pstack's `-copilot.N`.
+
+Bump an OpenCode plugin's `package.json` version for shipped behavior or bundle changes; do not bump for workspace tooling or docs. Keep its `@opencode/plugin` version compatible with the target OpenCode release and commit rebuilt `dist/gui-experimental.cjs` with the source. JSON Schema RPC values are `unknown` in TypeScript, so export a narrow helper from the RPC contract instead of scattering assertions across parts.
 
 Bundled Node scripts must use explicit `.mjs` or `.cjs` extensions even though the root package declares ESM, so their module mode remains explicit when copied or invoked outside the root package. Prefer `.mjs`. Use `os.tmpdir()` instead of `/tmp`.
 

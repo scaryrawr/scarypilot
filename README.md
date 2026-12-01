@@ -1,9 +1,10 @@
 # ScaryPilot plugin marketplace
 
-Plugins for GitHub Copilot and Codex, including shared workflow skills,
-native integrations, and local media helpers. Each client reads its own
-marketplace entrypoint. Shared plugins use one skill tree and separate native
-manifests, not two maintained copies.
+Plugins for GitHub Copilot, Codex, and OpenCode, including shared workflow
+skills, native integrations, and local media helpers. Copilot and Codex read
+their own marketplace entrypoint. Shared plugins use one skill tree and
+separate native manifests, not two maintained copies. OpenCode plugins live
+in a separate Bun workspace area and are published as npm packages.
 
 ## Quick Start
 
@@ -42,6 +43,13 @@ Trust native hook definitions separately where the client requires it.
 Installation does not authorize capture, inference, external posts, or new
 tool access. See [the consolidation notes](docs/scarydex-consolidation.md)
 for provenance, runtime differences, and validation.
+
+### Develop plugins
+
+Use the repo-local [`create-plugin` skill](./.agents/skills/create-plugin/SKILL.md)
+to scaffold or sync publications for OpenCode, Codex, and Copilot. Describe the
+feature and any host or version requirements. See the
+[OpenCode workspace guide](./opencode-plugins/README.md) for npm packages.
 
 ## Copilot plugins
 
@@ -89,6 +97,10 @@ This marketplace supports multiple plugin patterns:
 Native extensions target `@github/copilot-sdk` 1.0.16 for development.
 Copilot supplies its own SDK at runtime. Pstack is skill-based and does not
 require native extension support.
+
+OpenCode plugins use a different format: one npm package with server, TUI,
+GUI, and RPC parts from `@opencode/plugin`, managed by the Bun workspace in
+`opencode-plugins/`. They are not registered in the native marketplaces.
 
 Copilot reads `.github/plugin/marketplace.json` and each root `plugin.json`.
 Codex reads `.agents/plugins/marketplace.json` and `.codex-plugin/plugin.json`.
@@ -141,3 +153,4 @@ Interested in adding plugins to this marketplace? Check out the plugin developme
 - [Plugin Architecture Guide](./AGENTS.md)
 - [Marketplace Configuration](./.github/plugin/marketplace.json)
 - [Codex marketplace configuration](./.agents/plugins/marketplace.json)
+- [OpenCode plugin workspace](./opencode-plugins/README.md)

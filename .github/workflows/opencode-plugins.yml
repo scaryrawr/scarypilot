@@ -1,0 +1,71 @@
+name: OpenCode plugins
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/opencode-plugins.yml"
+      - ".agents/skills/create-plugin/**"
+      - "bun.lock"
+      - "opencode.jsonc"
+      - "opencode-plugins/**"
+      - "tools/opencode-plugins.test.mjs"
+      - "package.json"
+      - "turbo.json"
+      - "plugins/anti-slop/**"
+      - "tools/oxlint/anti-slop/**"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/opencode-plugins.yml"
+      - ".agents/skills/create-plugin/**"
+      - "bun.lock"
+      - "opencode.jsonc"
+      - "opencode-plugins/**"
+      - "tools/opencode-plugins.test.mjs"
+      - "package.json"
+      - "turbo.json"
+      - "plugins/anti-slop/**"
+      - "tools/oxlint/anti-slop/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.4"
+
+      - name: Check workspace layout and required bundles before building
+        run: |
+          node --test tools/opencode-plugins.test.mjs
+          git ls-files --error-unmatch plugins/anti-slop/dist/anti-slop.mjs plugins/anti-slop/dist/anti-slop-effect.mjs
+
+      - name: Install locked workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck all plugin parts
+        run: bun run check
+
+      - name: Rebuild workspace bundles
+        run: bun run build
+
+      - name: Verify committed bundles are current
+        run: git diff --exit-code -- opencode-plugins plugins/anti-slop/dist
+
+      - name: Lint
+        run: bun run lint
