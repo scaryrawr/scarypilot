@@ -9,10 +9,18 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 
 const marketplace = JSON.parse(await readFile(path.join(root, ".agents/plugins/marketplace.json"), "utf8"));
 const expected = new Set();
+const expectedMcpServers = new Map();
 
 for (const plugin of marketplace.plugins) {
   const directory = path.resolve(root, plugin.source.path);
   const manifest = JSON.parse(await readFile(path.join(directory, ".codex-plugin/plugin.json"), "utf8"));
+
+  if (manifest.mcpServers) {
+    const config = JSON.parse(await readFile(path.resolve(directory, manifest.mcpServers), "utf8"));
+    expectedMcpServers.set(plugin.name, Object.keys(config.mcpServers));
+  }
+
+  if (!manifest.skills) continue;
 
   for (const entry of await readdir(path.resolve(directory, manifest.skills), { withFileTypes: true })) {
     if (entry.isDirectory()) expected.add(`${plugin.name}:${entry.name}`);
@@ -83,6 +91,16 @@ try {
 
   await rpc("initialize", { clientInfo: { name: "scarypilot-smoke", version: "0.1.0" }, capabilities: { experimentalApi: true } });
   server.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "initialized" }) + "\n");
+
+  for (const [pluginName, names] of expectedMcpServers) {
+    const { plugin } = await rpc("plugin/read", {
+      marketplacePath: path.join(root, ".agents/plugins/marketplace.json"),
+      pluginName,
+    });
+
+    assert.deepEqual(plugin.mcpServers.sort(), names.toSorted(), `${pluginName}: MCP servers were not discovered`);
+  }
+
   const result = await rpc("skills/list", { cwds: [root], forceReload: true });
   const entry = result.data.find((entry) => path.resolve(entry.cwd) === path.resolve(root));
   assert.ok(entry, "Codex did not return skills for the checkout");
@@ -91,7 +109,7 @@ try {
   assert.deepEqual(new Set(installed.map((skill) => skill.name)), expected, "Installed skills differ from the native inventory");
   assert.equal(installed.length, expected.size, "Duplicate installed skills");
 
-  console.log(`Codex installed ${marketplace.plugins.length} plugins and discovered ${expected.size} skills in an isolated home without model requests.`);
+  console.log(`Codex installed ${marketplace.plugins.length} plugins and discovered ${expected.size} skills and ${expectedMcpServers.size} MCP plugin configurations in an isolated home without model requests.`);
 } finally {
   if (server && server.exitCode === null && server.signalCode === null) {
     const exited = new Promise((resolve) => server.once("exit", resolve));

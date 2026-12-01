@@ -27,8 +27,8 @@ codex plugin add pstack@scarypilot
 ```
 
 Codex publishes `pstack`, `anti-slop`, `better-init`, `digivolution`,
-`omlx-media`, `screen-record`, `decide`, and `autoresearch`. All share their
-plugin roots and skill content with Copilot.
+`omlx-media`, `screen-record`, `decide`, `autoresearch`, and `safari-mcp`. All share their
+plugin roots with Copilot; skill-based plugins also share their skill content.
 Codex's `decide` is Copilot's `omlx-decisions`; Codex's `autoresearch` is
 Copilot's `copilot-autoresearch`. Native names remain compatible while each
 pair has one maintained implementation.
@@ -59,6 +59,7 @@ for provenance, runtime differences, and validation.
 | **omlx-decisions** | AI Models | Use installed oMLX SystemOne decision models for routing, classification, and rubric evaluation. | [📖 Docs](./plugins/omlx-decisions/README.md) |
 | **playwright-ext**  | Browser Automation | Browser automation using Playwright with extension bridge. Testing, web scraping, form automation with logged-in sessions.                                             | [📖 Docs](./external_plugins/playwright-ext/README.md)  |
 | **pstack**          | Workflow           | Skill-based workflows, prompt rewriting, read-only catch-up, formal verification, model-checked statecharts, benchmark checks, and portable validation helpers.                | [📖 Docs](./external_plugins/pstack/README.md)          |
+| **safari-mcp**      | Browser Automation | Apple's local Safari MCP server for page inspection, browser interactions, screenshots, console logs, and network debugging. Available for Copilot and Codex; no extra skill required. | [📖 Docs](./plugins/safari-mcp/README.md) |
 | **screen-record**   | Media              | Record agent-driven demos and edit them with trimming, side-by-side layouts, captions, and local narration.                                                              | [📖 Docs](./plugins/screen-record/README.md)            |
 | **skill-creator** | Workflow | Create, revise, validate, package, and evaluate reusable Copilot skills. | [📖 Docs](./external_plugins/skill-creator/README.md) |
 | **smahties**        | Code Search        | Local semantic code-search MCP server from smahtutils with indexing, embeddings, and keyword/hybrid query support. Requires the `smahties` CLI first.                  | [📖 Docs](./plugins/smahties/README.md)                 |
@@ -125,6 +126,7 @@ prove that an external service, browser bridge, or capture device is available.
 | `kokoro` | Requires uv, compatible Python/native speech dependencies, and local model/voice assets. Windows ARM64 CPU synthesis has succeeded locally; GPU/NPU acceleration is unverified. |
 | `copilot-autoresearch` | Targets all three platforms with Bash installed. Experiment commands and repository-specific tools must match the execution host. |
 | `chrome-devtools`, `playwright-ext`, `smahties` | Require the documented external browser bridge or CLI on the host. These integrations are not bundled implementations of those dependencies. |
+| `safari-mcp` | macOS with Safari 27 or later and remote automation/external agents enabled. Uses Apple's installed `safaridriver --mcp`; Safari is not bundled. |
 | `screen-record` | Has Windows, macOS, and Linux capture backends. FFmpeg, capture permissions, and backend availability are required; Linux capture currently needs X11. |
 | `omlx-media`, `omlx-decisions` | Local oMLX inference requires macOS on Apple Silicon. HTTP clients may use an explicitly configured remote oMLX server from other platforms, subject to each tool's transmission-consent rules. |
 

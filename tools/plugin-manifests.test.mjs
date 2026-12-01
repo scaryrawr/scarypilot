@@ -97,34 +97,51 @@ test("Codex publications use native manifests and share overlapping plugin roots
     assert.equal(manifest.name, entry.name);
     assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/);
     assert.ok(manifest.description);
-    assert.ok(!manifest.extensions && !manifest.agents && !manifest.mcpServers, "Codex must not register Copilot components");
+    assert.ok(!manifest.extensions && !manifest.agents, "Codex must not register Copilot components");
     assert.ok(existsSync(path.join(directory, "README.md")));
     assert.ok(readme.includes(`(${entry.source.path}/README.md)`), `${entry.name} is missing from README`);
-    const skills = confinedPath(directory, manifest.skills);
-    const skillDirectories = readdirSync(skills, { withFileTypes: true }).filter((item) => item.isDirectory());
+    assert.ok(manifest.skills || manifest.mcpServers, `${entry.name} has no skills or MCP servers`);
 
-    assert.ok(skillDirectories.length > 0, `${entry.name} has no skills`);
+    if (manifest.mcpServers) {
+      const servers = JSON.parse(readFileSync(confinedPath(directory, manifest.mcpServers), "utf8")).mcpServers;
 
-    for (const skill of skillDirectories) {
-      const text = readFileSync(confinedPath(skills, `${skill.name}/SKILL.md`), "utf8");
+      assert.ok(servers && Object.keys(servers).length > 0, `${entry.name} has no MCP servers`);
 
-      assert.match(text, /^---\r?\n/);
-      assert.ok(text.includes(`name: ${skill.name}\n`), `${entry.name}/${skill.name} has mismatched metadata`);
+      if (copilotDirectories.has(directory)) {
+        const copilot = JSON.parse(readFileSync(path.join(directory, "plugin.json"), "utf8"));
+        const copilotServers = JSON.parse(readFileSync(confinedPath(directory, copilot.mcpServers), "utf8"));
+
+        assert.deepEqual(servers, copilotServers, `${entry.name} must share its MCP server definitions`);
+      }
+    }
+
+    if (manifest.skills) {
+      const skills = confinedPath(directory, manifest.skills);
+      const skillDirectories = readdirSync(skills, { withFileTypes: true }).filter((item) => item.isDirectory());
+
+      assert.ok(skillDirectories.length > 0, `${entry.name} has no skills`);
+
+      for (const skill of skillDirectories) {
+        const text = readFileSync(confinedPath(skills, `${skill.name}/SKILL.md`), "utf8");
+
+        assert.match(text, /^---\r?\n/);
+        assert.ok(text.includes(`name: ${skill.name}\n`), `${entry.name}/${skill.name} has mismatched metadata`);
+      }
+
+      if (copilotDirectories.has(directory)) {
+        const copilot = JSON.parse(readFileSync(path.join(directory, "plugin.json"), "utf8"));
+        const sharedSkills = Array.isArray(copilot.skills) ? copilot.skills : [copilot.skills];
+
+        assert.ok(sharedSkills.some((relative) => confinedPath(directory, relative) === skills));
+
+        if (manifest.hooks && !copilot.hooks) {
+          assert.ok(!existsSync(path.join(directory, "hooks/hooks.json")), `${entry.name}: Copilot would auto-discover Codex hooks`);
+        }
+      }
     }
 
     if (copilotRoots.has(entry.name)) {
-      assert.equal(directory, confinedPath(root, copilotRoots.get(entry.name)), `${entry.name} must not fork its skill tree`);
-    }
-
-    if (copilotDirectories.has(directory)) {
-      const copilot = JSON.parse(readFileSync(path.join(directory, "plugin.json"), "utf8"));
-      const sharedSkills = Array.isArray(copilot.skills) ? copilot.skills : [copilot.skills];
-
-      assert.ok(sharedSkills.some((relative) => confinedPath(directory, relative) === skills));
-
-      if (manifest.hooks && !copilot.hooks) {
-        assert.ok(!existsSync(path.join(directory, "hooks/hooks.json")), `${entry.name}: Copilot would auto-discover Codex hooks`);
-      }
+      assert.equal(directory, confinedPath(root, copilotRoots.get(entry.name)), `${entry.name} must share its plugin root`);
     }
 
     if (manifest.hooks) {
