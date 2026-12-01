@@ -1,0 +1,17 @@
+{
+  "name": "safari-mcp",
+  "version": "0.1.0",
+  "description": "Inspect and debug web pages in Safari using Apple's local MCP server.",
+  "author": {
+    "name": "Mike Wallio"
+  },
+  "repository": "https://github.com/scaryrawr/scarypilot",
+  "license": "MIT",
+  "mcpServers": "./.mcp.codex.json",
+  "interface": {
+    "displayName": "Safari MCP",
+    "shortDescription": "Inspect and debug web pages in Safari.",
+    "developerName": "ScaryPilot",
+    "category": "Developer Tools"
+  }
+}

@@ -125,6 +125,14 @@
       "source": "./external_plugins/skill-creator"
     },
     {
+      "name": "safari-mcp",
+      "description": "Inspect and debug web pages in Safari using Apple's local MCP server.",
+      "author": {
+        "name": "Mike Wallio"
+      },
+      "source": "./plugins/safari-mcp"
+    },
+    {
       "name": "smahties",
       "description": "Local semantic code-search MCP server powered by smahtutils. Requires the smahties CLI to be installed first.",
       "author": {

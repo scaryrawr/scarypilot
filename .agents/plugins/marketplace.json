@@ -11,6 +11,7 @@
     { "name": "omlx-media", "source": { "source": "local", "path": "./plugins/omlx-media" } },
     { "name": "screen-record", "source": { "source": "local", "path": "./plugins/screen-record" } },
     { "name": "decide", "source": { "source": "local", "path": "./plugins/omlx-decisions" } },
-    { "name": "autoresearch", "source": { "source": "local", "path": "./plugins/copilot-autoresearch" } }
+    { "name": "autoresearch", "source": { "source": "local", "path": "./plugins/copilot-autoresearch" } },
+    { "name": "safari-mcp", "source": { "source": "local", "path": "./plugins/safari-mcp" } }
   ]
 }
