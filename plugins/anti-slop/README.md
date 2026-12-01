@@ -120,8 +120,9 @@ deterministic CI enforcement can separately install or vendor
 ## Maintaining the bundled rules
 
 After changing the vendored rules in `tools/oxlint/anti-slop/`, run
-`npm run build:anti-slop` and commit the generated `dist/` bundles. This
-builds both the generic and optional Effect rule sets. The runtime installs
+`bun run build` from the repository root (or
+`bun run build -- --filter=@scarypilot/anti-slop`) and commit the generated
+`dist/` bundles. This builds both the generic and optional Effect rule sets. The runtime installs
 only the platform-appropriate native Oxlint package; it does not run a
 repository build or install packages in a user's project.
 

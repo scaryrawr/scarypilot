@@ -2,14 +2,23 @@
   "name": "scarypilot",
   "private": true,
   "type": "module",
+  "workspaces": ["plugins/anti-slop"],
   "scripts": {
-    "build:anti-slop": "node plugins/anti-slop/tools/build.mjs",
+    "build": "turbo run build",
     "lint": "oxlint .",
-    "lint:fix": "oxlint --fix --allow all --deny anti-slop/require-readable-spacing ."
+    "lint:fix": "oxlint --fix --allow all --deny anti-slop/require-readable-spacing .",
+    "test": "node --test tools/plugin-manifests.test.mjs"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "bun",
+      "version": "1.4.4"
+    }
   },
   "devDependencies": {
     "@oxlint/plugins": "1.83.0",
     "esbuild": "0.28.2",
-    "oxlint": "1.83.0"
+    "oxlint": "1.83.0",
+    "turbo": "2.11.13"
   }
 }
