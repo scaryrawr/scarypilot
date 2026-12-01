@@ -22,6 +22,8 @@ Enables Claude to control Chrome/Chromium browsers for:
 
 Launching is automatic, installing is not: each session starts its own Chrome instance from the executable already installed on the host. The npm package ships no browser, so a host without Chrome starts the server fine but fails on the first browser tool call.
 
+The server runs with `--isolated`, so every session gets a temporary user data directory that is cleared when the browser closes. Concurrent sessions therefore stay independent, and sign-in state, cookies, and local site data do not carry over between them. Pass `userDataDir` instead of `--isolated` in `.mcp.json` when a session needs to reuse a persistent profile; a persistent directory only allows one browser at a time.
+
 ## Installation
 
 1. Install the plugin:

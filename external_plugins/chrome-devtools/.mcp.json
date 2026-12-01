@@ -4,7 +4,8 @@
     "args": [
       "chrome-devtools-mcp@latest",
       "--no-usage-statistics",
-      "--no-performance-crux"
+      "--no-performance-crux",
+      "--isolated"
     ]
   }
 }
