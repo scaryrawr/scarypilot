@@ -1,0 +1,16 @@
+[fmt]
+printWidth = 100
+# Keep prose, generated artifacts, fixtures, and independently maintained code as-is.
+ignorePatterns = [
+  "**/*.md",
+  "**/*.mdx",
+  "**/*.lock.yml",
+  "**/bundle-manifest.json",
+  "**/dist/**",
+  "**/fixtures/**",
+  "**/evals/files/**",
+  "external_plugins/**",
+  "plugins/ado-codespaces/extensions/ado-codespaces/**",
+  "tools/oxlint/anti-slop/**",
+  "tools/skill-evals/skill-creator/**",
+]
