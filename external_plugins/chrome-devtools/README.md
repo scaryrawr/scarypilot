@@ -16,27 +16,12 @@ Enables Claude to control Chrome/Chromium browsers for:
 
 ## Installation
 
-1. Launch Chrome with remote debugging:
+By default `chrome-devtools-mcp` launches and drives its own bundled Chromium,
+so no browser setup is needed. To attach to an existing Chrome profile instead,
+add a `--browser-url` argument pointing at a Chrome instance started with
+`--remote-debugging-port` in `.mcp.json`.
 
-   **macOS:**
-
-   ```bash
-   /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222
-   ```
-
-   **Linux:**
-
-   ```bash
-   google-chrome --remote-debugging-port=9222
-   ```
-
-   **Windows:**
-
-   ```bash
-   "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222
-   ```
-
-2. Install the plugin:
+1. Install the plugin:
 
    ```bash
    copilot plugin marketplace add scaryrawr/scarypilot

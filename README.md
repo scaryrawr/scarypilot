@@ -137,7 +137,8 @@ prove that an external service, browser bridge, or capture device is available.
 | `skill-creator` | Requires uv and Python 3.10+. Optional model-backed evals require Copilot CLI, Git, explicit approval, and an externally isolated disposable environment. |
 | `kokoro` | Requires uv, compatible Python/native speech dependencies, and local model/voice assets. Windows ARM64 CPU synthesis has succeeded locally; GPU/NPU acceleration is unverified. |
 | `copilot-autoresearch` | Targets all three platforms with Bash installed. Experiment commands and repository-specific tools must match the execution host. |
-| `chrome-devtools`, `playwright-ext`, `smahties` | Require the documented external browser bridge or CLI on the host. These integrations are not bundled implementations of those dependencies. |
+| `chrome-devtools` | Requires Node.js and network access for `npx chrome-devtools-mcp@latest`, which downloads and drives its own bundled Chromium. No locally launched browser is required. |
+| `playwright-ext`, `smahties` | Require the documented external browser bridge or CLI on the host. These integrations are not bundled implementations of those dependencies. |
 | `safari-mcp` | macOS with Safari 27 or later and remote automation/external agents enabled. Uses Apple's installed `safaridriver --mcp`; Safari is not bundled. |
 | `screen-record` | Has Windows, macOS, and Linux capture backends. FFmpeg, capture permissions, and backend availability are required; Linux capture currently needs X11. |
 | `omlx-media`, `omlx-decisions` | Local oMLX inference requires macOS on Apple Silicon. HTTP clients may use an explicitly configured remote oMLX server from other platforms, subject to each tool's transmission-consent rules. |
