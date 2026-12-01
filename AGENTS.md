@@ -14,10 +14,9 @@ Plugin hook `matcher` values are regular expressions, not exact tool names. Anch
 
 ## Build, Test, and Development Commands
 
-There is no root build or broad test suite.
-
-- `npm run lint` runs the repository-wide Oxlint configuration, including the vendored anti-slop rules.
-- `node --test tools/plugin-manifests.test.mjs` checks both native catalogs, manifests, shared roots, and component paths, including MCP-only Copilot plugins.
+- `bun install --frozen-lockfile` installs root development dependencies and the Anti-Slop workspace from `bun.lock`. Extension packages keep their npm lockfiles and are not workspace members.
+- `bun run build` runs workspace builds through Turborepo, starting with the Anti-Slop rule bundles. Use `bun run build -- --filter=@scarypilot/anti-slop` to select that package explicitly. Turbo caches `dist/**` outputs in `.turbo/` and hashes the shared rule sources for Anti-Slop.
+- `bun run test` checks both native catalogs, manifests, shared roots, and component paths. `bun run lint` runs repository-wide Oxlint, including the vendored Anti-Slop rules.
 - `node tools/smoke-codex-plugins.mjs` checks Codex installation and skill discovery in an isolated temporary home without model calls. Do not smoke-test against the user's installed plugin home.
 - `python3 -m json.tool .github/plugin/marketplace.json >/dev/null` validates marketplace edits.
 - After editing `external_plugins/pstack/` skills, metadata, provenance, or sync policy, run `node external_plugins/pstack/tools/pstack-sync.mjs check` and `node --test external_plugins/pstack/tools/pstack-sync.test.mjs`.

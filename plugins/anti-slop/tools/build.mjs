@@ -8,6 +8,7 @@ const entries = [
 
 for (const [name, source] of entries) {
   await build({
+    absWorkingDir: fileURLToPath(new URL("../../../", import.meta.url)),
     entryPoints: [fileURLToPath(new URL(source, import.meta.url))],
     outfile: fileURLToPath(new URL(`../dist/${name}.mjs`, import.meta.url)),
     bundle: true,
