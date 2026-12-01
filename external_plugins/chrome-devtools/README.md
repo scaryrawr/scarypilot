@@ -16,11 +16,6 @@ Enables Claude to control Chrome/Chromium browsers for:
 
 ## Installation
 
-By default `chrome-devtools-mcp` launches and drives its own bundled Chromium,
-so no browser setup is needed. To attach to an existing Chrome profile instead,
-add a `--browser-url` argument pointing at a Chrome instance started with
-`--remote-debugging-port` in `.mcp.json`.
-
 1. Install the plugin:
 
    ```bash
