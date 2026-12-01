@@ -29,6 +29,6 @@ Keep existing native publications at their current root when adding an adapter. 
 
 ## Validate what ships
 
-1. Run `bun run test` and `bun run lint`. Run the relevant package tests, type checks, and build and bundle-freshness checks from `AGENTS.md`; include any rebuilt artifacts and lockfile changes. Use the same representative input and expected outcome across hosts where behavior is shared.
+1. Format touched source and configuration with `bun fmt <paths>` before rebuilding bundles. Run `bun run test` and `bun run lint`, plus the relevant package tests, type checks, and build and bundle-freshness checks from `AGENTS.md`. Include rebuilt artifacts and lockfile changes. Use the same representative input and expected outcome across hosts where behavior is shared.
 2. Smoke-test changed publications from a copied, packed, or isolated install. Check discovery and a representative operation, including the host's approval and hook behavior where applicable. Use the repo's `node tools/smoke-codex-plugins.mjs` for offline Codex install and skill discovery; use an isolated Copilot mount or OpenCode config for the others. Follow the skill-eval approval rules in `AGENTS.md` for model-backed tests.
 3. Summarize the result per target: published name and version, supported host or SDK versions, parity exceptions, and which checks ran. A successful build alone does not establish that the host loads the publication. Leave publishing and persistent user configuration changes for explicit approval.

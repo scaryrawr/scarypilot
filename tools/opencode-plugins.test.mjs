@@ -36,14 +36,22 @@ test("declared OpenCode parts exist within their packages", () => {
 
       assert.equal(typeof target, "string", `${directory}: ${part} must name a file`);
 
-      if (part === "./gui-experimental") assert.match(target, /\.(?:cjs|js)$/u, `${directory}: GUI bundle must be CommonJS`);
+      if (part === "./gui-experimental") {
+        assert.match(target, /\.(?:cjs|js)$/u, `${directory}: GUI bundle must be CommonJS`);
+      }
 
       assert.ok(existsSync(path.resolve(base, target)), `${directory}: missing ${target}`);
 
       const resolved = realpathSync(path.resolve(base, target));
       const relative = path.relative(base, resolved);
 
-      assert.ok(relative && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative), `${directory}: ${part} leaves its package`);
+      assert.ok(
+        relative &&
+          relative !== ".." &&
+          !relative.startsWith(`..${path.sep}`) &&
+          !path.isAbsolute(relative),
+        `${directory}: ${part} leaves its package`,
+      );
 
       const file = statSync(resolved);
 

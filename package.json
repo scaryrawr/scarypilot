@@ -2,7 +2,10 @@
   "name": "scarypilot",
   "private": true,
   "type": "module",
-  "workspaces": ["opencode-plugins/*", "plugins/anti-slop"],
+  "workspaces": [
+    "opencode-plugins/*",
+    "plugins/anti-slop"
+  ],
   "scripts": {
     "build": "turbo run build",
     "check": "turbo run check",
