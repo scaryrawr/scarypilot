@@ -14,6 +14,14 @@ Enables Claude to control Chrome/Chromium browsers for:
 - **Accessibility testing**: WCAG compliance checks with specialized agent
 - **Performance analysis**: Core Web Vitals, traces, and bottleneck identification with specialized agent
 
+## Prerequisites
+
+- Node.js LTS and npm, because the server runs through `npx chrome-devtools-mcp@latest`.
+- Google Chrome, current stable release or newer. `chrome-devtools-mcp` officially supports Google Chrome and Chrome for Testing; other Chromium builds may work but are not guaranteed.
+- Network access on first use so `npx` can fetch the MCP package.
+
+Launching is automatic, installing is not: each session starts its own Chrome instance from the executable already installed on the host. The npm package ships no browser, so a host without Chrome starts the server fine but fails on the first browser tool call.
+
 ## Installation
 
 1. Install the plugin:
