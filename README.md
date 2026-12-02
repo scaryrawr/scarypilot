@@ -44,6 +44,12 @@ Installation does not authorize capture, inference, external posts, or new
 tool access. See [the consolidation notes](docs/scarydex-consolidation.md)
 for provenance, runtime differences, and validation.
 
+### OpenCode
+
+[Anti-Slop](./opencode-plugins/anti-slop/README.md) adds TypeScript and JavaScript
+edit checks and the shared Anti-Slop skill to OpenCode 2.4.3. See its installation
+guide for loading the package from this checkout.
+
 ### Develop plugins
 
 Use the repo-local [`create-plugin` skill](./.agents/skills/create-plugin/SKILL.md)

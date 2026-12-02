@@ -1,6 +1,6 @@
 {
   "name": "anti-slop",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Shared JavaScript and TypeScript quality guidance with native edit checks.",
   "author": { "name": "Mike Wallio" },
   "repository": "https://github.com/scaryrawr/scarypilot",

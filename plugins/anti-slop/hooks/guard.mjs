@@ -3,7 +3,11 @@
 import { lstat, open, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isGeneratedSource, isSafeWorkspaceFile, scanBlockedText } from "../skills/anti-slop/scripts/scan.mjs";
+import {
+  isGeneratedSource,
+  isSafeWorkspaceFile,
+  scanBlockedText,
+} from "../skills/anti-slop/scripts/scan.mjs";
 
 const SOURCE_WITH_JSX = /\.(?:jsx|tsx)$/i;
 
@@ -59,25 +63,35 @@ function patchChanges(patch) {
       sourceFile: change.sourceFile,
       created: change.created,
       hunks: change.hunks,
-      content: change.created ? change.hunks.flat().filter((row) => row.kind === "+")
-        .map((row) => row.text).join("\n") : undefined,
+      content: change.created
+        ? change.hunks
+            .flat()
+            .filter((row) => row.kind === "+")
+            .map((row) => row.text)
+            .join("\n")
+        : undefined,
     };
   });
 }
 
 export function proposedChanges(toolName, args) {
   if (toolName === "apply_patch") {
-    const patch = typeof args === "string" ? args : args?.patch ?? args?.input;
+    const patch = typeof args === "string" ? args : (args?.patch ?? args?.input);
 
     if (typeof patch !== "string") {
-      throw new Error(`apply_patch has no readable patch argument (fields: ${argumentFields(args)})`);
+      throw new Error(
+        `apply_patch has no readable patch argument (fields: ${argumentFields(args)})`,
+      );
     }
 
     return patchChanges(patch);
   }
 
-  if (toolName === "str_replace_editor" &&
-    (args?.command === "view" || args?.command === "undo_edit")) return [];
+  if (
+    toolName === "str_replace_editor" &&
+    (args?.command === "view" || args?.command === "undo_edit")
+  )
+    return [];
 
   const file = args?.path ?? args?.filePath ?? args?.file_path ?? args?.file;
 
@@ -85,7 +99,11 @@ export function proposedChanges(toolName, args) {
     throw new Error(`${toolName} has no readable file path (fields: ${argumentFields(args)})`);
   }
 
-  if (toolName === "create" || (toolName === "str_replace_editor" && args?.command === "create")) {
+  if (
+    toolName === "write" ||
+    toolName === "create" ||
+    (toolName === "str_replace_editor" && args?.command === "create")
+  ) {
     const content = args?.file_text ?? args?.content ?? args?.contents;
 
     if (typeof content !== "string") {
@@ -101,7 +119,9 @@ export function proposedChanges(toolName, args) {
       const after = args.insert_text ?? args.new_str;
 
       if (!Number.isInteger(insertLine) || insertLine < 0 || typeof after !== "string") {
-        throw new Error(`str_replace_editor has no readable insertion (fields: ${argumentFields(args)})`);
+        throw new Error(
+          `str_replace_editor has no readable insertion (fields: ${argumentFields(args)})`,
+        );
       }
 
       return [{ file, sourceFile: file, created: false, insertLine, after }];
@@ -116,7 +136,9 @@ export function proposedChanges(toolName, args) {
   const after = args?.new_str ?? args?.newString ?? args?.new_string ?? args?.newText;
 
   if (typeof before !== "string" || typeof after !== "string") {
-    throw new Error(`${toolName} has no readable replacement text (fields: ${argumentFields(args)})`);
+    throw new Error(
+      `${toolName} has no readable replacement text (fields: ${argumentFields(args)})`,
+    );
   }
 
   return [{ file, sourceFile: file, created: false, before, after }];
@@ -141,8 +163,8 @@ function editedIndices(before, after) {
   const result = after.map((line) => line.trim());
   let prefix = 0;
 
-  while (prefix < original.length && prefix < result.length &&
-    original[prefix] === result[prefix]) prefix++;
+  while (prefix < original.length && prefix < result.length && original[prefix] === result[prefix])
+    prefix++;
 
   let oldEnd = original.length;
   let newEnd = result.length;
@@ -163,9 +185,10 @@ function editedIndices(before, after) {
 
   for (let old = oldLength - 1; old >= 0; old--) {
     for (let next = newLength - 1; next >= 0; next--) {
-      scores[old][next] = original[prefix + old] === result[prefix + next]
-        ? scores[old + 1][next + 1] + 1
-        : Math.max(scores[old + 1][next], scores[old][next + 1]);
+      scores[old][next] =
+        original[prefix + old] === result[prefix + next]
+          ? scores[old + 1][next + 1] + 1
+          : Math.max(scores[old + 1][next], scores[old][next + 1]);
     }
   }
 
@@ -175,12 +198,13 @@ function editedIndices(before, after) {
   let next = 0;
 
   while (old < oldLength || next < newLength) {
-    if (old < oldLength && next < newLength &&
-      original[prefix + old] === result[prefix + next]) {
+    if (old < oldLength && next < newLength && original[prefix + old] === result[prefix + next]) {
       old++;
       next++;
-    } else if (old < oldLength &&
-      (next === newLength || scores[old + 1][next] >= scores[old][next + 1])) {
+    } else if (
+      old < oldLength &&
+      (next === newLength || scores[old + 1][next] >= scores[old][next + 1])
+    ) {
       removals.push({
         text: original[prefix + old],
         anchor: Math.min(prefix + next, Math.max(result.length - 1, 0)),
@@ -196,8 +220,8 @@ function editedIndices(before, after) {
   const added = [];
 
   for (const addition of additions) {
-    const match = removals.findIndex((removal, index) =>
-      !moved.has(index) && removal.text === addition.text
+    const match = removals.findIndex(
+      (removal, index) => !moved.has(index) && removal.text === addition.text,
     );
 
     if (match >= 0) moved.add(match);
@@ -206,11 +230,21 @@ function editedIndices(before, after) {
 
   return {
     added,
-    anchors: removals.flatMap((removal, index) => moved.has(index) ? [] : [removal.anchor]),
+    anchors: removals.flatMap((removal, index) => (moved.has(index) ? [] : [removal.anchor])),
   };
 }
 
-export function projectedEdit(change, text, phase) {
+export function changedLines(before, after) {
+  const edits = editedIndices(before.split(/\r?\n/), after.split(/\r?\n/));
+
+  return {
+    text: after,
+    touched: new Set(edits.added.map((index) => index + 1)),
+    deletionAnchors: new Set(edits.anchors.map((index) => index + 1)),
+  };
+}
+
+export function projectedEdit(change, text, phase, replaceAll) {
   if (change.created) {
     const result = phase === "pre" ? change.content : text;
 
@@ -282,6 +316,21 @@ export function projectedEdit(change, text, phase) {
 
   const before = change.before;
   const after = change.after;
+
+  if (phase === "pre" && replaceAll !== undefined) {
+    const normalize = (value) => value.replaceAll("\r\n", "\n");
+    const source = normalize(text);
+    const search = normalize(before);
+    const parts = search ? source.split(search) : [source];
+
+    // Let the host validate ambiguous edits and perform any fuzzy matching.
+    if (parts.length === 1 || (parts.length > 2 && !replaceAll)) {
+      throw new Error("edit context must identify the requested locations exactly");
+    }
+
+    return changedLines(source, parts.join(normalize(after)));
+  }
+
   const fragment = phase === "pre" ? before : after;
 
   if (fragment.length === 0) throw new Error("edit has no matching context");
@@ -426,7 +475,8 @@ export function maskNonCode(text, { jsx = false } = {}) {
       while (end < text.length && /[\w$]/.test(text[end])) end++;
 
       const token = text.slice(index, end);
-      frame.expression = /^(?:return|throw|case|yield|await|typeof|void|delete|instanceof|in|of|new)$/.test(token);
+      frame.expression =
+        /^(?:return|throw|case|yield|await|typeof|void|delete|instanceof|in|of|new)$/.test(token);
       index = end - 1;
     } else if (!/\s/.test(char)) {
       frame.expression = !/[)\]}]/.test(char);
@@ -462,7 +512,11 @@ async function isExistingGeneratedFile(file) {
   }
 }
 
-export async function guard(input) {
+/**
+ * @param {object} input
+ * @param {{ originals?: ReadonlyMap<string, string> }} [options]
+ */
+export async function guard(input, { originals } = {}) {
   if (!input || typeof input.cwd !== "string" || typeof input.toolName !== "string") {
     throw new Error("invalid preToolUse payload");
   }
@@ -475,28 +529,45 @@ export async function guard(input) {
     const file = path.resolve(cwd, change.file);
     const sourceFile = path.resolve(cwd, change.sourceFile);
 
-    if (!await isSafeWorkspaceFile(file, cwd) || !await isSafeWorkspaceFile(sourceFile, cwd)) continue;
+    if (!(await isSafeWorkspaceFile(file, cwd)) || !(await isSafeWorkspaceFile(sourceFile, cwd)))
+      continue;
 
     if (await isExistingGeneratedFile(sourceFile)) continue;
 
-    const original = change.created ? "" : await readFile(sourceFile, "utf8");
-    const { text, touched } = projectedEdit(change, original, "pre");
+    const snapshot = originals?.get(sourceFile);
+
+    if (originals && snapshot === undefined) continue;
+
+    const original = snapshot ?? (change.created ? "" : await readFile(sourceFile, "utf8"));
+
+    const replaceAll =
+      originals && input.toolName === "edit" ? input.toolArgs.replaceAll : undefined;
+
+    const { text, touched } = projectedEdit(change, original, "pre", replaceAll);
 
     if (change.created && isGeneratedSource(text)) continue;
 
     const relative = path.relative(cwd, file).split(path.sep).join("/");
     const previous = new Map();
 
-    if (!change.created) {
-      for (const finding of scanBlockedText(maskNonCode(original, { jsx: SOURCE_WITH_JSX.test(file) }), relative)) {
+    if (original) {
+      for (const finding of scanBlockedText(
+        maskNonCode(original, { jsx: SOURCE_WITH_JSX.test(file) }),
+        relative,
+      )) {
         const key = `${finding.pattern}:${finding.excerpt}`;
         previous.set(key, (previous.get(key) ?? 0) + 1);
       }
     }
 
-    const candidates = scanBlockedText(maskNonCode(text, { jsx: SOURCE_WITH_JSX.test(file) }), relative);
+    const candidates = scanBlockedText(
+      maskNonCode(text, { jsx: SOURCE_WITH_JSX.test(file) }),
+      relative,
+    );
 
-    candidates.sort((left, right) => Number(touched.has(left.line)) - Number(touched.has(right.line)));
+    candidates.sort(
+      (left, right) => Number(touched.has(left.line)) - Number(touched.has(right.line)),
+    );
 
     for (const finding of candidates) {
       const key = `${finding.pattern}:${finding.excerpt}`;
@@ -509,9 +580,9 @@ export async function guard(input) {
 
   if (findings.length === 0) return {};
 
-  const details = findings.slice(0, 3).map((finding) =>
-    `${finding.file} [${finding.pattern}]: ${finding.remediation}`
-  );
+  const details = findings
+    .slice(0, 3)
+    .map((finding) => `${finding.file} [${finding.pattern}]: ${finding.remediation}`);
 
   const remainder = findings.length > 3 ? ` (${findings.length - 3} more)` : "";
 
@@ -530,7 +601,9 @@ async function main() {
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main().catch((error) => {
-    console.error(`anti-slop hook failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `anti-slop hook failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
     process.exitCode = 1;
   });
 }

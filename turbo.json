@@ -10,6 +10,19 @@
       "inputs": ["$TURBO_DEFAULT$", "!dist/**", "$TURBO_ROOT$/tools/oxlint/anti-slop/**"],
       "outputs": ["dist/**"]
     },
+    "@scarypilot/opencode-anti-slop#build": {
+      "dependsOn": ["@scarypilot/anti-slop#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!dist/**",
+        "$TURBO_ROOT$/plugins/anti-slop/**",
+        "!$TURBO_ROOT$/plugins/anti-slop/dist/**"
+      ],
+      "outputs": ["dist/**"]
+    },
+    "@scarypilot/opencode-anti-slop#check": {
+      "dependsOn": ["build"]
+    },
     "check": {
       "dependsOn": ["^check"]
     }
