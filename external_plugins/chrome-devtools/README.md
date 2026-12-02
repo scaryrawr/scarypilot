@@ -14,29 +14,33 @@ Enables Claude to control Chrome/Chromium browsers for:
 - **Accessibility testing**: WCAG compliance checks with specialized agent
 - **Performance analysis**: Core Web Vitals, traces, and bottleneck identification with specialized agent
 
+## Prerequisites
+
+- Node.js LTS and npm, because the server runs through `npx chrome-devtools-mcp@latest`.
+- Google Chrome, current stable release or newer. `chrome-devtools-mcp` officially supports Google Chrome and Chrome for Testing; other Chromium builds may work but are not guaranteed.
+- Network access on first use so `npx` can fetch the MCP package.
+
+Launching is automatic, installing is not: each session starts its own Chrome instance from the executable already installed on the host. The npm package ships no browser, so a host without Chrome starts the server fine but fails on the first browser tool call.
+
+The server runs with `--isolated`, so every session gets a temporary user data directory that is cleared when the browser closes. Concurrent sessions therefore stay independent, and sign-in state, cookies, and local site data do not carry over between them.
+
+For a persistent profile, replace `--isolated` with `--userDataDir` and an absolute directory. The `args` array is passed straight to the server, so the option must be spelled as a CLI flag (`--userDataDir=...`, or the `--user-data-dir` alias) rather than as a bare `userDataDir` key, and the two options cannot be combined:
+
+```json
+"args": [
+  "chrome-devtools-mcp@latest",
+  "--no-usage-statistics",
+  "--no-performance-crux",
+  "--userDataDir=/absolute/path/to/profile"
+]
+```
+
+A persistent directory allows only one browser at a time, so concurrent sessions
+need separate paths.
+
 ## Installation
 
-1. Launch Chrome with remote debugging:
-
-   **macOS:**
-
-   ```bash
-   /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222
-   ```
-
-   **Linux:**
-
-   ```bash
-   google-chrome --remote-debugging-port=9222
-   ```
-
-   **Windows:**
-
-   ```bash
-   "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222
-   ```
-
-2. Install the plugin:
+1. Install the plugin:
 
    ```bash
    copilot plugin marketplace add scaryrawr/scarypilot
