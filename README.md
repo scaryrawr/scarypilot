@@ -169,6 +169,13 @@ failures, unavailable tools, invalid or disabled configuration, and timeouts;
 Copilot itself has an eight-continuation safety cap that repository hooks cannot
 override.
 
+OpenCode 2.4.3 loads [the repository hook](./.opencode/plugins/quality-stop.js)
+automatically. Before a top-level session goes idle, it runs the `format` and
+`lint` checks from the same configuration. If either fails, OpenCode sends the
+diagnostics to the agent for one repair attempt in the same execution and then
+checks again. If the checks still fail, the hook logs the remaining diagnostics
+and lets the session go idle.
+
 The checks are read-only and require Bun and workspace dependencies
 (`bun install --frozen-lockfile`). Formatting follows `bunfig.toml` exclusions.
 Run `bun fmt --changed=main` to fix formatting and rerun all configured checks
