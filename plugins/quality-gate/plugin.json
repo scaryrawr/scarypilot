@@ -1,0 +1,12 @@
+{
+  "name": "quality-gate",
+  "description": "Stop-hook quality gates that require formatting, lint, typecheck, and tests to pass before an agent finishes.",
+  "version": "0.6.0",
+  "author": {
+    "name": "Mike Wallio"
+  },
+  "license": "MIT",
+  "keywords": ["copilot", "cli", "agents", "hooks", "code-quality"],
+  "skills": ["skills/"],
+  "hooks": "hooks/copilot.json"
+}

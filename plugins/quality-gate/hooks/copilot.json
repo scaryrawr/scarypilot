@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "node hooks/gate.mjs",
+        "powershell": "node hooks/gate.mjs",
+        "cwd": "${PLUGIN_ROOT}",
+        "timeoutSec": 130
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "node hooks/gate.mjs",
+        "powershell": "node hooks/gate.mjs",
+        "cwd": "${PLUGIN_ROOT}",
+        "timeoutSec": 130
+      }
+    ]
+  }
+}

@@ -28,7 +28,7 @@ codex plugin add pstack@scarypilot
 ```
 
 Codex publishes `pstack`, `anti-slop`, `better-init`, `digivolution`,
-`omlx-media`, `screen-record`, `decide`, `autoresearch`, and `safari-mcp`. All share their
+`omlx-media`, `screen-record`, `quality-gate`, `decide`, `autoresearch`, and `safari-mcp`. All share their
 plugin roots with Copilot; skill-based plugins also share their skill content.
 Codex's `decide` is Copilot's `omlx-decisions`; Codex's `autoresearch` is
 Copilot's `copilot-autoresearch`. Native names remain compatible while each
@@ -67,6 +67,7 @@ feature and any host or version requirements. See the
 | **omlx-decisions** | AI Models | Use installed oMLX SystemOne decision models for routing, classification, and rubric evaluation. | [📖 Docs](./plugins/omlx-decisions/README.md) |
 | **playwright-ext**  | Browser Automation | Browser automation using Playwright with extension bridge. Testing, web scraping, form automation with logged-in sessions.                                             | [📖 Docs](./external_plugins/playwright-ext/README.md)  |
 | **pstack**          | Workflow           | Skill-based workflows, prompt rewriting, read-only catch-up, formal verification, model-checked statecharts, benchmark checks, and portable validation helpers.                | [📖 Docs](./external_plugins/pstack/README.md)          |
+| **quality-gate**    | Code Quality       | Stop-hook gates that run the repository's formatting, lint, typecheck, and test checks and block a finish until they pass.                                                        | [📖 Docs](./plugins/quality-gate/README.md)             |
 | **safari-mcp**      | Browser Automation | Apple's local Safari MCP server for page inspection, browser interactions, screenshots, console logs, and network debugging. Available for Copilot and Codex; no extra skill required. | [📖 Docs](./plugins/safari-mcp/README.md) |
 | **screen-record**   | Media              | Record agent-driven demos and edit them with trimming, side-by-side layouts, captions, and local narration.                                                              | [📖 Docs](./plugins/screen-record/README.md)            |
 | **skill-creator** | Workflow | Create, revise, validate, package, and evaluate reusable Copilot skills. | [📖 Docs](./external_plugins/skill-creator/README.md) |
@@ -133,6 +134,7 @@ prove that an external service, browser bridge, or capture device is available.
 | `pstack` | Core skills target all three platforms. Statechart model checking additionally requires Java and TLC; PNG rendering needs an available Mermaid CLI and browser runtime. Stacked PR workflows use the official [`github/gh-stack`](https://github.com/github/gh-stack) extension for GitHub CLI. Confined artifact validation requires macOS or Linux and fails explicitly on unsupported platforms. Apple simulator workflows remain macOS-only. |
 | `ado-codespaces`, `azure-devops` | Local clients target all three platforms. Codespaces workloads run in their Linux container. Azure DevOps workflows also need their documented CLI and authentication setup. |
 | `anti-slop`, `better-init`, `digivolution` | Target all three platforms with their documented tools. |
+| `quality-gate` | Targets all three platforms with Git and the repository's own tooling on `PATH`. File-scoped commands use POSIX quoting; prefer repository-wide checks on Windows. |
 | `uv` | Requires Node.js and uv on the Copilot CLI host. |
 | `skill-creator` | Requires uv and Python 3.10+. Optional model-backed evals require Copilot CLI, Git, explicit approval, and an externally isolated disposable environment. |
 | `kokoro` | Requires uv, compatible Python/native speech dependencies, and local model/voice assets. Windows ARM64 CPU synthesis has succeeded locally; GPU/NPU acceleration is unverified. |

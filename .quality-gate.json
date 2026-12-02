@@ -1,0 +1,20 @@
+{
+  "checks": [
+    {
+      "name": "format",
+      "command": "bun fmt --check {files}",
+      "families": ["js"]
+    },
+    {
+      "name": "lint",
+      "command": "bun run lint",
+      "families": ["js"]
+    },
+    {
+      "name": "test",
+      "command": "bun run test"
+    }
+  ],
+  "max_blocks": 3,
+  "timeout_sec": 100
+}

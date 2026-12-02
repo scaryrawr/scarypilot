@@ -14,6 +14,7 @@ on:
       - "plugins/anti-slop/**"
       - "plugins/copilot-autoresearch/**"
       - "plugins/digivolution/**"
+      - "plugins/quality-gate/**"
       - "plugins/omlx-decisions/**"
       - "tests/decide.test.mjs"
       - "plugins/omlx-media/**"
@@ -36,6 +37,7 @@ on:
       - "plugins/anti-slop/**"
       - "plugins/copilot-autoresearch/**"
       - "plugins/digivolution/**"
+      - "plugins/quality-gate/**"
       - "plugins/omlx-decisions/**"
       - "tests/decide.test.mjs"
       - "plugins/omlx-media/**"
@@ -61,8 +63,10 @@ jobs:
           node-version: "22.18.0"
       - name: Check published plugin manifests and component paths
         run: node --test tools/plugin-manifests.test.mjs
-      - name: Check Codex reflection and standalone decision contracts
-        run: node --test plugins/digivolution/hooks/reflect.test.mjs tests/decide.test.mjs
+      - name: Check Codex reflection, quality-gate, and standalone decision contracts
+        run: >-
+          node --test plugins/digivolution/hooks/reflect.test.mjs
+          plugins/quality-gate/hooks/gate.test.mjs tests/decide.test.mjs
 
   portable-media:
     runs-on: ubuntu-latest

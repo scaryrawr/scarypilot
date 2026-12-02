@@ -53,6 +53,14 @@
       "source": "./plugins/copilot-autoresearch"
     },
     {
+      "name": "quality-gate",
+      "description": "Stop-hook quality gates that require formatting, lint, typecheck, and tests to pass before an agent finishes.",
+      "author": {
+        "name": "Mike Wallio"
+      },
+      "source": "./plugins/quality-gate"
+    },
+    {
       "name": "omlx-media",
       "description": "Generate images and speech, transcribe audio, or turn recordings into grounded written content with local OMLX models.",
       "author": {
