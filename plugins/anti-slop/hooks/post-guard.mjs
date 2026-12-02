@@ -4,15 +4,12 @@ import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isGeneratedSource, isSafeWorkspaceFile } from "../skills/anti-slop/scripts/scan.mjs";
-import { maskNonCode, projectedEdit, proposedChanges } from "./guard.mjs";
+import { changedLines, maskNonCode, projectedEdit, proposedChanges } from "./guard.mjs";
 import { lintFile } from "./oxlint-runtime.mjs";
 
 const GENERIC_RECORD = String.raw`Record\s*<\s*(?:string|PropertyKey)\s*,\s*(?:unknown|any)\s*>`;
 
-const RECORD_PREDICATE = new RegExp(
-  String.raw`\b[A-Za-z_$][\w$]*\s+is\s+${GENERIC_RECORD}`,
-  "g",
-);
+const RECORD_PREDICATE = new RegExp(String.raw`\b[A-Za-z_$][\w$]*\s+is\s+${GENERIC_RECORD}`, "g");
 
 const NAMED_GUARD = /\b(?:function|const|let)\s+(is[A-Za-z_$\d]*Record[A-Za-z_$\d]*)\b/g;
 
@@ -62,7 +59,8 @@ function recordGuardCandidates(text, touched, jsx) {
     if (
       !objectCheck ||
       code.slice(match.index + objectCheck.index).slice(0, 6) !== "typeof" ||
-      [...code.slice(match.index, match.index + snippet.length).matchAll(RECORD_PREDICATE)].length > 0
+      [...code.slice(match.index, match.index + snippet.length).matchAll(RECORD_PREDICATE)].length >
+        0
     ) {
       continue;
     }
@@ -87,8 +85,8 @@ async function usesEffect(file, cwd) {
     }
 
     if (manifest) {
-      return ["dependencies", "devDependencies", "peerDependencies"].some((group) =>
-        typeof manifest[group]?.effect === "string"
+      return ["dependencies", "devDependencies", "peerDependencies"].some(
+        (group) => typeof manifest[group]?.effect === "string",
       );
     }
 
@@ -103,9 +101,10 @@ function introducedLine(diagnostic, touched, deletionAnchors, sourceBytes) {
 
     if (!Number.isInteger(line)) continue;
 
-    const excerpt = Number.isInteger(span.offset) && Number.isInteger(span.length)
-      ? sourceBytes.subarray(span.offset, span.offset + span.length).toString("utf8")
-      : "";
+    const excerpt =
+      Number.isInteger(span.offset) && Number.isInteger(span.length)
+        ? sourceBytes.subarray(span.offset, span.offset + span.length).toString("utf8")
+        : "";
 
     const lastLine = line + (excerpt.match(/\n/g)?.length ?? 0);
 
@@ -123,7 +122,11 @@ function introducedLine(diagnostic, touched, deletionAnchors, sourceBytes) {
   return null;
 }
 
-export async function reviewEdit(input, { lint = lintFile } = {}) {
+/**
+ * @param {object} input
+ * @param {{ lint?: typeof lintFile, originals?: ReadonlyMap<string, string> }} [options]
+ */
+export async function reviewEdit(input, { lint = lintFile, originals } = {}) {
   if (
     !input ||
     typeof input.cwd !== "string" ||
@@ -134,7 +137,10 @@ export async function reviewEdit(input, { lint = lintFile } = {}) {
   }
 
   if (input.toolName === "str_replace_editor" && input.toolArgs?.command === "undo_edit") {
-    return { additionalContext: "Anti-Slop could not attribute undo_edit to changed lines; review the reverted file if needed." };
+    return {
+      additionalContext:
+        "Anti-Slop could not attribute undo_edit to changed lines; review the reverted file if needed.",
+    };
   }
 
   const cwd = path.resolve(input.cwd);
@@ -145,7 +151,7 @@ export async function reviewEdit(input, { lint = lintFile } = {}) {
   for (const change of changes) {
     const file = path.resolve(cwd, change.file);
 
-    if (!await isSafeWorkspaceFile(file, cwd)) continue;
+    if (!(await isSafeWorkspaceFile(file, cwd))) continue;
 
     const entries = files.get(file) ?? [];
     entries.push(change);
@@ -166,7 +172,12 @@ export async function reviewEdit(input, { lint = lintFile } = {}) {
     const deletionAnchors = new Set();
 
     for (const change of entries) {
-      const positions = projectedEdit(change, text, "post");
+      const original = originals?.get(path.resolve(cwd, change.sourceFile));
+
+      if (originals && original === undefined) continue;
+
+      const positions =
+        original === undefined ? projectedEdit(change, text, "post") : changedLines(original, text);
 
       for (const line of positions.touched) touched.add(line);
 
@@ -182,8 +193,10 @@ export async function reviewEdit(input, { lint = lintFile } = {}) {
 
       if (line === null) continue;
       const rule = diagnostic.code;
-      findings.set(`${relative}:${line}:${rule}`,
-        `${relative}:${line} ${rule}: ${diagnostic.message}`);
+      findings.set(
+        `${relative}:${line}:${rule}`,
+        `${relative}:${line} ${rule}: ${diagnostic.message}`,
+      );
     }
 
     const sourceLines = text.split(/\r?\n/);
@@ -191,8 +204,11 @@ export async function reviewEdit(input, { lint = lintFile } = {}) {
     if ([...touched].some((line) => POSSIBLE_GUARD.test(sourceLines[line - 1] ?? ""))) {
       for (const candidate of recordGuardCandidates(text, touched, /\.(?:jsx|tsx)$/i.test(file))) {
         const location = `${relative}:${candidate.line}`;
-        findings.set(`${location}:record-guard`, `${location} ${candidate.kind}: ` +
-          "use a named domain contract for internal values, or parse at a real I/O boundary.");
+        findings.set(
+          `${location}:record-guard`,
+          `${location} ${candidate.kind}: ` +
+            "use a named domain contract for internal values, or parse at a real I/O boundary.",
+        );
       }
     }
   }
@@ -203,7 +219,8 @@ export async function reviewEdit(input, { lint = lintFile } = {}) {
   const more = locations.length > 4 ? ` (+${locations.length - 4} more)` : "";
 
   return {
-    additionalContext: `Anti-Slop advisory on newly edited code:\n` +
+    additionalContext:
+      `Anti-Slop advisory on newly edited code:\n` +
       `${locations.slice(0, 4).join("\n")}${more}\n` +
       "Review each finding in context and fix its root cause; retain intentional boundary checks where justified.",
   };
@@ -218,9 +235,13 @@ async function main() {
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main().catch((error) => {
-    console.error(`anti-slop post-edit hook failed: ${error instanceof Error ? error.message : String(error)}`);
-    process.stdout.write(`${JSON.stringify({
-      additionalContext: `Anti-Slop full checks could not run: ${error instanceof Error ? error.message : String(error)}`,
-    })}\n`);
+    console.error(
+      `anti-slop post-edit hook failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.stdout.write(
+      `${JSON.stringify({
+        additionalContext: `Anti-Slop full checks could not run: ${error instanceof Error ? error.message : String(error)}`,
+      })}\n`,
+    );
   });
 }

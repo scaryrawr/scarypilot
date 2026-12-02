@@ -1,0 +1,29 @@
+{
+  "name": "@scarypilot/opencode-anti-slop",
+  "version": "0.1.0",
+  "description": "Anti-Slop edit guardrails, lint feedback, and skill for OpenCode",
+  "license": "MIT",
+  "repository": "https://github.com/scaryrawr/scarypilot",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "prepack": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.4.3",
+    "@sinclair/typebox": "^0.34.41",
+    "oxlint": "1.83.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.0"
+  }
+}

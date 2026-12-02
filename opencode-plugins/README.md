@@ -3,6 +3,10 @@
 This directory is the Bun workspace for OpenCode plugin packages. Each plugin
 lives in `opencode-plugins/<name>/` and is distributed as an npm package.
 
+| Package | Purpose |
+| --- | --- |
+| [`@scarypilot/opencode-anti-slop`](./anti-slop/README.md) | JavaScript and TypeScript edit checks and the shared Anti-Slop skill. |
+
 ## Add a plugin
 
 Use the repo-local [`create-plugin` skill](../.agents/skills/create-plugin/SKILL.md).

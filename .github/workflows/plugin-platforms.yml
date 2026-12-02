@@ -137,4 +137,4 @@ jobs:
       - name: Install locked lint runtime
         run: bun install --frozen-lockfile
       - name: Check hooks and scan contracts
-        run: node --test plugins/anti-slop/hooks/guard.test.mjs plugins/anti-slop/hooks/post-guard.test.mjs plugins/anti-slop/hooks/codex.test.mjs plugins/anti-slop/skills/anti-slop/scripts/scan.test.mjs
+        run: node --test plugins/anti-slop/hooks/guard.test.mjs plugins/anti-slop/hooks/post-guard.test.mjs plugins/anti-slop/hooks/codex.test.mjs plugins/anti-slop/hooks/snapshots.test.mjs plugins/anti-slop/skills/anti-slop/scripts/scan.test.mjs

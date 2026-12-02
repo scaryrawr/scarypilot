@@ -1,6 +1,6 @@
 # Anti-Slop Plugin
 
-Anti-Slop gives Copilot and Codex shared guidance for writing precise TypeScript and
+Anti-Slop gives Copilot, Codex, and OpenCode shared guidance for writing precise TypeScript and
 JavaScript without requiring each repository to install a linter, add a build
 step, or adopt a new dependency.
 
@@ -42,6 +42,10 @@ Its hooks never download dependencies. With user approval, run
 and `CODEX_HOME` as the plugin. The default cache is under
 `$CODEX_HOME/cache/scarypilot/anti-slop`, or `~/.codex/cache/scarypilot/anti-slop`.
 Copilot retains the bootstrap and cache behavior described below.
+
+For OpenCode 2.4.3, use the [OpenCode package](../../opencode-plugins/anti-slop/README.md).
+It uses the same skill and lint rules with OpenCode's server tool hooks and an
+Oxlint dependency installed alongside the package.
 
 ## Usage
 

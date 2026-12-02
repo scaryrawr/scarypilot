@@ -67,7 +67,10 @@ export async function oxlintExecutable({
 
   if (ready) return ready;
 
-  if (!install) throw new Error(`Oxlint is not set up at ${directory}; run the bundled hooks/codex-setup.mjs helper with user approval and the same PLUGIN_DATA or CODEX_HOME environment as this hook.`);
+  if (!install)
+    throw new Error(
+      `Oxlint is not set up at ${directory}; run the bundled hooks/codex-setup.mjs helper with user approval and the same PLUGIN_DATA or CODEX_HOME environment as this hook.`,
+    );
 
   await mkdir(path.dirname(directory), { recursive: true });
   const staging = await mkdtemp(path.join(path.dirname(directory), "oxlint-install-"));
@@ -76,12 +79,26 @@ export async function oxlintExecutable({
     const [npm, npmArguments] = await npmInvocation();
 
     try {
-      await execFile(npm, [...npmArguments,
-        "install", "--prefix", staging, "--no-save", "--no-package-lock",
-        "--ignore-scripts", "--no-audit", "--no-fund", `oxlint@${VERSION}`,
-      ], { timeout: INSTALL_TIMEOUT });
+      await execFile(
+        npm,
+        [
+          ...npmArguments,
+          "install",
+          "--prefix",
+          staging,
+          "--no-save",
+          "--no-package-lock",
+          "--ignore-scripts",
+          "--no-audit",
+          "--no-fund",
+          `oxlint@${VERSION}`,
+        ],
+        { timeout: INSTALL_TIMEOUT },
+      );
     } catch (error) {
-      throw new Error(`Could not install Oxlint ${VERSION} in the user cache (${error?.code ?? "unknown error"}); check npm and registry access.`);
+      throw new Error(
+        `Could not install Oxlint ${VERSION} in the user cache (${error?.code ?? "unknown error"}); check npm and registry access.`,
+      );
     }
 
     const binary = path.join(staging, "node_modules", "oxlint", "bin", "oxlint");
@@ -103,7 +120,8 @@ export async function oxlintExecutable({
     } catch (error) {
       if (error?.code !== "EEXIST" && error?.code !== "ENOTEMPTY") throw error;
 
-      if (!await readyRuntime(directory)) throw new Error(`Oxlint cache is incomplete: ${directory}`);
+      if (!(await readyRuntime(directory)))
+        throw new Error(`Oxlint cache is incomplete: ${directory}`);
     }
   } finally {
     await rm(staging, { recursive: true, force: true });
@@ -116,19 +134,34 @@ export async function oxlintExecutable({
   return executable;
 }
 
-export async function lintFile(file, cwd, { effect = false, executable } = {}) {
-  const oxlint = executable ?? await oxlintExecutable();
+/**
+ * @param {string} file
+ * @param {string} cwd
+ * @param {{ effect?: boolean, executable?: string, node?: string }} [options]
+ */
+export async function lintFile(
+  file,
+  cwd,
+  { effect = false, executable, node = process.execPath } = {},
+) {
+  const oxlint = executable ?? (await oxlintExecutable());
   const config = path.join(PLUGIN_ROOT, effect ? "oxlint-effect.config.mjs" : "oxlint.config.mjs");
 
   const argumentsList = [
-    oxlint, "--config", config, "--format", "json",
-    "--disable-nested-config", "--no-ignore", file,
+    oxlint,
+    "--config",
+    config,
+    "--format",
+    "json",
+    "--disable-nested-config",
+    "--no-ignore",
+    file,
   ];
 
   let stdout;
 
   try {
-    ({ stdout } = await execFile(process.execPath, argumentsList, {
+    ({ stdout } = await execFile(node, argumentsList, {
       cwd,
       maxBuffer: 10 * 1024 * 1024,
       timeout: 20_000,
@@ -140,9 +173,10 @@ export async function lintFile(file, cwd, { effect = false, executable } = {}) {
 
   const result = JSON.parse(stdout);
 
-  if (!Array.isArray(result.diagnostics)) throw new Error("Oxlint produced an invalid diagnostics payload");
+  if (!Array.isArray(result.diagnostics))
+    throw new Error("Oxlint produced an invalid diagnostics payload");
 
-  return result.diagnostics.filter((diagnostic) =>
-    typeof diagnostic.code === "string" && RULE_CODE.test(diagnostic.code)
+  return result.diagnostics.filter(
+    (diagnostic) => typeof diagnostic.code === "string" && RULE_CODE.test(diagnostic.code),
   );
 }
