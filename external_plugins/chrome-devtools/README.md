@@ -22,7 +22,21 @@ Enables Claude to control Chrome/Chromium browsers for:
 
 Launching is automatic, installing is not: each session starts its own Chrome instance from the executable already installed on the host. The npm package ships no browser, so a host without Chrome starts the server fine but fails on the first browser tool call.
 
-The server runs with `--isolated`, so every session gets a temporary user data directory that is cleared when the browser closes. Concurrent sessions therefore stay independent, and sign-in state, cookies, and local site data do not carry over between them. Pass `userDataDir` instead of `--isolated` in `.mcp.json` when a session needs to reuse a persistent profile; a persistent directory only allows one browser at a time.
+The server runs with `--isolated`, so every session gets a temporary user data directory that is cleared when the browser closes. Concurrent sessions therefore stay independent, and sign-in state, cookies, and local site data do not carry over between them.
+
+For a persistent profile, replace `--isolated` with `--userDataDir` and an absolute directory. The `args` array is passed straight to the server, so the option must be spelled as a CLI flag (`--userDataDir=...`, or the `--user-data-dir` alias) rather than as a bare `userDataDir` key, and the two options cannot be combined:
+
+```json
+"args": [
+  "chrome-devtools-mcp@latest",
+  "--no-usage-statistics",
+  "--no-performance-crux",
+  "--userDataDir=/absolute/path/to/profile"
+]
+```
+
+A persistent directory allows only one browser at a time, so concurrent sessions
+need separate paths.
 
 ## Installation
 
