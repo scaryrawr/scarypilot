@@ -26,23 +26,19 @@ export default {
 
       if (!reason) return;
 
-      // The hook can run again before the same execution goes idle. The transcript
-      // keeps the repair limit even if the plugin reloads between model calls.
-      const messages = await ctx.session.context({ sessionID });
-      const boundary = messages.findLast(
-        (message) => message.type === "idle" || message.type === "user" || message.metadata?.[id],
-      );
+      // These timestamps change at execution boundaries, not at compaction or reload.
+      const execution = JSON.stringify([session.time.busy, session.time.idle]);
 
-      if (boundary?.metadata?.[id]) {
+      if ((await ctx.storage.get(sessionID)) === execution) {
         console.warn(`[${id}] ${sessionID} is still failing after a repair attempt:\n${reason}`);
         return;
       }
 
+      await ctx.storage.set(sessionID, execution);
       await ctx.session.synthetic({
         sessionID,
         description: "Repository quality checks failed",
         text: reason,
-        metadata: { [id]: true },
       });
     });
 
