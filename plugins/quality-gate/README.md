@@ -35,9 +35,9 @@ Trust the hook definition where the client requires it (`/hooks` in Codex, hook 
 2. Collect changed and untracked paths with Git and map them to tool families (`js`, `py`, `rs`, `go`). Nothing changed, or only files outside those families? The stop is allowed immediately.
 3. Discover checks from the repository's tooling, or take them from `.quality-gate.json`.
 4. Run each check once, scoped to the changed paths when the command supports it, under one shared timeout budget.
-5. Cache a green verdict against the exact content fingerprint (HEAD, tracked diff, and untracked content), so finishing twice without new edits does not re-run the suite.
+5. Cache a green verdict against the exact content fingerprint (HEAD, the tracked diff in binary form, and every untracked path), so finishing twice without new edits does not re-run the suite. Whenever an input cannot be hashed - outside Git, before the first commit, or when a read fails - the fingerprint is dropped and nothing is cached.
 
-Failures block the stop with a reason listing each check, its command, exit code, and output tail. Missing tools are reported as unavailable and never counted as failures, and checks that cannot finish in time allow the stop rather than trapping the session.
+Failures block the stop with a reason listing each check, its command, exit code, and output tail. Missing tools are reported as unavailable, never counted as failures, and block a green verdict from being cached, so installing a missing tool re-runs the sweep. Checks that cannot finish in time allow the stop rather than trapping the session. Every stop attempt counts toward `max_blocks`; only two back-to-back deliveries of one stop (same session and turn within five seconds) collapse into one report.
 
 ## Configuration
 
@@ -62,18 +62,19 @@ Failures block the stop with a reason listing each check, its command, exit code
 | `checks[].name` | Label used in the blocked-stop reason. |
 | `checks[].command` | Shell command run from the repository root. Keep it check-only. `{files}` is replaced with the changed paths. |
 | `checks[].families` | Optional subset of `js`, `py`, `rs`, `go`; the check is skipped unless one of those families changed. |
-| `checks[].scope` | `files` appends the changed paths when the command has no `{files}` placeholder; `repo` (default) runs repository-wide. |
+| `checks[].scope` | `files` appends the changed paths when the command has no `{files}` placeholder; `repo` (default) runs repository-wide. A scoped command widens to `.` instead of running bare when there are no usable paths or more than 200.
+| `checks[].suffixes` | Optional file extensions, without a leading dot, that narrow scoped arguments, for example `["go"]` for `gofmt -l`. |
 | `checks[].empty_output_passes` | Fail on a zero exit with non-empty output, for tools such as `gofmt -l`. |
 | `max_blocks` | Blocked stops allowed for one set of changes before the stop is permitted with failures reported. Defaults to 3. |
-| `timeout_sec` | Total budget for one sweep, 1-600. Defaults to 100 seconds; the hook timeout is slightly longer. |
+| `timeout_sec` | Total budget for one sweep, 1-100 seconds, default 60. The bundled host timeouts are 120 (Codex) and 130 (Copilot) seconds, so the configured budget always leaves room to return a verdict. |
 | `enabled` | Set `false` to leave the plugin installed and inactive. |
 
 Discovery without configuration:
 
-- JavaScript and TypeScript: check-only format scripts (`fmt:check`, `format:check`), a `fmt`/`format` script that already passes `--check`, or a `dprint` wrapper run with `check`. A writer-only `fmt` script is skipped rather than executed; with no format script at all, the gate falls back to Bun's formatter from `bunfig.toml` or Prettier as a dependency. Then `lint` or `lint:check` (never a `--fix` variant), `typecheck`/`type-check`, and `test`, falling back to `check` when nothing else is declared. Package manager comes from the lockfile, and Rust or Go checks appear only when `Cargo.toml` or `go.mod` exists.
+- JavaScript and TypeScript: check-only format scripts (`fmt:check`, `format:check`), a `fmt`/`format` script that already passes `--check`, or a dprint wrapper translated to `dprint check`. A writing formatter such as `dprint fmt` or `bun fmt` is skipped rather than rewritten and run. With no format script at all, the gate falls back to Bun's formatter from `bunfig.toml` or Prettier as a dependency. Then `lint`/`lint:check`, `typecheck`/`type-check`, and `test`, falling back to `check` when nothing else is declared. Fixer-named scripts, scripts passing `--fix`, `--write`, or `-w`, and scripts forwarding to a fixer (`"lint": "npm run lint:fix"`) are rejected. Package manager comes from the lockfile, and Rust or Go checks appear only when `Cargo.toml` or `go.mod` exists.
 - Python: `uv run` when `uv.lock` or `[tool.uv]` is present, with ruff format and lint, black, mypy or pyright, and pytest from `pyproject.toml` and test directories.
 - Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
-- Go: `gofmt -l` on the changed files, `go vet ./...`, `go test ./...`.
+- Go: `gofmt -l` on the changed `.go` files, `go vet ./...`, `go test ./...`.
 
 To bypass the gate for one run, start the client with `QUALITY_GATE_DISABLE=1`. State lives in the plugin data directory (`PLUGIN_DATA`, otherwise `$CODEX_HOME/cache/scarypilot/quality-gate`) and stores only content fingerprints and block counters, never command output.
 
@@ -87,8 +88,9 @@ Example prompts:
 
 ## Limitations
 
-- Outside a Git repository the gate cannot scope changes, so it runs every discovered check repository-wide.
-- File-scoped commands receive at most 200 changed paths. Beyond that, the gate runs the command repository-wide instead, so `{files}` should degrade to a whole-repository scan.
+- Outside a Git repository the gate cannot scope changes or fingerprint content, so it runs every discovered check repository-wide on every stop and caches nothing.
+- Each discovered family keeps its own commands, so mixed JavaScript and Python edits never pass `.py` files to Prettier. Scoped arguments skip deleted paths, so removing a file does not fail a formatter, and `go.mod` edits still trigger `go vet` and `go test` without reaching `gofmt`.
+- File-scoped commands receive at most 200 changed paths. Beyond that, the gate widens to a repository scan, so `{files}` should degrade to a whole-repository run.
 - Windows file quoting follows `cmd.exe` rules. Prefer repository-wide commands on Windows.
 - Subagent stops are not gated by default. Add a `SubagentStop` entry to `hooks/copilot.json` in a local copy if that is wanted; the adapter already accepts the event.
 

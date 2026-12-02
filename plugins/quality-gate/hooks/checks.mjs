@@ -1,6 +1,8 @@
 // Portable quality-gate core: discovers a repository's checks, scopes them to the
 // agent's outstanding changes, runs them once per stop, and records verdicts so a
 // host stop hook can reuse a fresh green result instead of re-running the suite.
+// A green verdict is only ever reused when the fingerprint covers every input, and
+// the gate never runs a command that can rewrite files.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -16,14 +18,15 @@ import path from "node:path";
 
 export const CONFIG_FILE = ".quality-gate.json";
 export const DEFAULT_MAX_BLOCKS = 3;
-export const DEFAULT_TIMEOUT_SEC = 100;
-export const DUPLICATE_WINDOW_MS = 60_000;
+export const DEFAULT_TIMEOUT_SEC = 60;
+export const MAX_TIMEOUT_SEC = 100;
+export const DUPLICATE_WINDOW_MS = 5_000;
 
 export const FAMILIES = ["js", "py", "rs", "go"];
 
 const MAX_SCOPED_FILES = 200;
-const MAX_STATE_FILES = 200;
 const MAX_STATE_BYTES = 2 * 1024 * 1024;
+const MAX_GIT_BYTES = 32 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 const FAILURE_TAIL_CHARS = 4_000;
 const FAILURE_TAIL_LINES = 30;
@@ -82,10 +85,15 @@ const PACKAGE_MANAGERS = {
   yarn: { run: (script) => `yarn run ${script}`, exec: (bin) => `yarn ${bin}` },
 };
 
+const WRITE_FLAG =
+  /(?:^|[\s&|;()])(?:--fix|--write|--fix-types|--fix-errors|--unsafe|-w)(?:$|[\s&|;)])/;
+
+const FIXER_NAME = /(?:^|[:\-_])fix(?:$|[:\-_])/;
+
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
 function git(root, args, encoding = "utf8") {
-  const result = spawnSync("git", args, { cwd: root, encoding });
+  const result = spawnSync("git", args, { cwd: root, encoding, maxBuffer: MAX_GIT_BYTES });
 
   return result.status === 0 ? result.stdout : null;
 }
@@ -106,6 +114,10 @@ export function familyOf(file) {
 
 export function projectRoot(cwd) {
   const start = path.resolve(cwd);
+  const top = git(start, ["rev-parse", "--show-toplevel"]);
+
+  if (top && top.trim()) return path.resolve(top.trim());
+
   let directory = start;
 
   for (;;) {
@@ -145,32 +157,44 @@ export function groupByFamily(root, paths) {
   return grouped;
 }
 
+// Returns null whenever an input cannot be hashed, so a caller must treat the sweep
+// as uncached rather than reusing a green verdict over unknown content.
 export function fingerprint(root) {
   const digest = createHash("sha256");
   const marker = (value) => digest.update(Buffer.from(`\0${value}\0`, "utf8"));
 
-  marker(git(root, ["rev-parse", "HEAD"]) ?? "no-head");
-  digest.update(git(root, ["diff", "--no-ext-diff", "HEAD"], "buffer") ?? Buffer.alloc(0));
+  const head = git(root, ["rev-parse", "HEAD"]);
 
-  const untracked = (
-    gitList(root, ["ls-files", "-z", "--others", "--exclude-standard"]) ?? []
-  ).sort();
+  if (head === null) return null;
+  marker(`head:${head.trim()}`);
+
+  const diff = git(root, ["diff", "--no-ext-diff", "--binary", "HEAD"], "buffer");
+
+  if (diff === null) return null;
+  digest.update(diff);
+
+  const untracked = gitList(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
+
+  if (untracked === null) return null;
+  marker(`untracked:${untracked.length}`);
 
   let budget = MAX_STATE_BYTES;
 
-  for (const relative of untracked.slice(0, MAX_STATE_FILES)) {
+  for (const relative of untracked.sort()) {
     const file = path.join(root, relative);
+
+    marker(`path:${relative}`);
+
     let stats = null;
 
     try {
       stats = statSync(file);
     } catch {
-      marker(`unreadable:${relative}`);
-      continue;
+      return null;
     }
 
     if (!stats.isFile()) {
-      marker(`missing:${relative}`);
+      marker(`not-a-file:${relative}`);
       continue;
     }
 
@@ -184,16 +208,12 @@ export function fingerprint(root) {
     try {
       bytes = readFileSync(file);
     } catch {
-      marker(`unreadable:${relative}`);
-      continue;
+      return null;
     }
 
     budget -= bytes.length;
-    marker(relative);
     digest.update(bytes);
   }
-
-  if (untracked.length > MAX_STATE_FILES) marker(`overflow:${untracked.length}`);
 
   return digest.digest("hex");
 }
@@ -222,9 +242,13 @@ export function loadConfig(root) {
 
   if (
     parsed.timeout_sec !== undefined &&
-    !(Number.isInteger(parsed.timeout_sec) && parsed.timeout_sec > 0 && parsed.timeout_sec <= 600)
+    !(
+      Number.isInteger(parsed.timeout_sec) &&
+      parsed.timeout_sec > 0 &&
+      parsed.timeout_sec <= MAX_TIMEOUT_SEC
+    )
   )
-    reject("timeout_sec must be between 1 and 600");
+    reject(`timeout_sec must be between 1 and ${MAX_TIMEOUT_SEC}`);
 
   let checks = null;
 
@@ -250,6 +274,15 @@ export function loadConfig(root) {
       )
         reject(`${at}.families must list ${FAMILIES.join(", ")}`);
 
+      if (
+        check.suffixes !== undefined &&
+        (!Array.isArray(check.suffixes) ||
+          !check.suffixes.every(
+            (suffix) => typeof suffix === "string" && suffix && !suffix.includes("/"),
+          ))
+      )
+        reject(`${at}.suffixes must list file extensions`);
+
       if (check.scope !== undefined && check.scope !== "files" && check.scope !== "repo")
         reject(`${at}.scope must be "files" or "repo"`);
 
@@ -260,6 +293,7 @@ export function loadConfig(root) {
         name: check.name.trim(),
         command: check.command.trim(),
         families: check.families,
+        suffixes: check.suffixes?.map((suffix) => suffix.replace(/^\./, "").toLowerCase()),
         scope: check.scope,
         empty_output_passes: check.empty_output_passes ?? false,
       };
@@ -272,6 +306,18 @@ export function loadConfig(root) {
     timeout_sec: parsed.timeout_sec ?? DEFAULT_TIMEOUT_SEC,
     checks,
   };
+}
+
+function readPackageJson(root) {
+  const file = path.join(root, "package.json");
+
+  if (!existsSync(file)) return {};
+
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return {};
+  }
 }
 
 function packageManager(root) {
@@ -287,18 +333,6 @@ function packageManager(root) {
   return existsSync(path.join(root, "bunfig.toml")) ? "bun" : "npm";
 }
 
-function readPackageJson(root) {
-  const file = path.join(root, "package.json");
-
-  if (!existsSync(file)) return {};
-
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return {};
-  }
-}
-
 function hasDependency(root, name) {
   const manifest = readPackageJson(root);
 
@@ -307,50 +341,98 @@ function hasDependency(root, name) {
   );
 }
 
+// `"lint": "npm run lint:fix"` hides its writer behind a second script, so inspect the
+// whole chain before treating a script as read-only.
+function effectiveScript(scripts, name, depth = 0) {
+  const body = typeof scripts[name] === "string" ? scripts[name] : "";
+
+  if (!body || depth >= 4) return body;
+
+  let text = body;
+
+  for (const forwarded of body.matchAll(/(?:npm|bun|pnpm|yarn)\s+run\s+([A-Za-z0-9_.:-]+)/g)) {
+    const referenced = effectiveScript(scripts, forwarded[1], depth + 1);
+
+    if (referenced) text += ` ${referenced}`;
+  }
+
+  return text;
+}
+
+function readChecker(scripts, names) {
+  const checker = names.find((name) => {
+    const body = scripts[name];
+
+    return (
+      typeof body === "string" &&
+      body.trim() &&
+      !FIXER_NAME.test(name) &&
+      !WRITE_FLAG.test(effectiveScript(scripts, name))
+    );
+  });
+
+  return checker ? { name: checker, body: effectiveScript(scripts, checker) } : null;
+}
+
+// dprint writes with `fmt` and checks with `check`, so only a check-mode command ships.
+function dprintCheck(body) {
+  if (!/\bdprint\b/.test(body)) return null;
+
+  if (/\bcheck\b/.test(body)) return body;
+
+  if (/\bdprint\s+fmt\b/.test(body)) return body.replace(/\bdprint\s+fmt\b/, "dprint check");
+
+  return /\bfmt\b/.test(body) ? null : `${body} check`;
+}
+
 function jsChecks(root) {
-  const name = packageManager(root);
-  const manager = PACKAGE_MANAGERS[name];
-  const scripts = readPackageJson(root).scripts;
-  const declared = typeof scripts === "object" && scripts ? scripts : {};
-
-  const first = (candidates) =>
-    candidates.find((script) => typeof declared[script] === "string" && declared[script].trim());
-
+  const managerName = packageManager(root);
+  const manager = PACKAGE_MANAGERS[managerName];
+  const declared = readPackageJson(root).scripts;
+  const scripts = typeof declared === "object" && declared ? declared : {};
   const checks = [];
-  const formatCheck = first(["fmt:check", "format:check", "check:fmt", "check:format"]);
-  const formatWrite = first(["fmt", "format"]);
 
-  // A writer-only format script is never run: rewriting files during a stop is the gate's one hard limit.
-  if (formatCheck) checks.push({ name: "format", command: manager.run(formatCheck) });
-  else if (formatWrite && /(?:^|\s)--check(?:\s|$)/.test(declared[formatWrite]))
-    checks.push({ name: "format", command: manager.run(formatWrite) });
-  else if (formatWrite && /(?:^|\s)dprint\b/.test(declared[formatWrite]))
-    checks.push({ name: "format", command: `${manager.run(formatWrite)} check` });
-  else if (!formatWrite && name === "bun" && existsSync(path.join(root, "bunfig.toml")))
+  const formatCheck = readChecker(scripts, [
+    "fmt:check",
+    "format:check",
+    "check:fmt",
+    "check:format",
+  ]);
+
+  const formatWrite = readChecker(scripts, ["fmt", "format"]);
+
+  if (formatCheck) checks.push({ name: "format", command: manager.run(formatCheck.name) });
+  else if (formatWrite && /(?:^|[\s&|;])--check(?:$|[\s&|;])/.test(formatWrite.body))
+    checks.push({ name: "format", command: manager.run(formatWrite.name) });
+  else if (formatWrite && dprintCheck(formatWrite.body))
+    checks.push({ name: "format", command: dprintCheck(formatWrite.body) });
+  else if (!formatWrite && managerName === "bun" && existsSync(path.join(root, "bunfig.toml")))
     checks.push({ name: "format", command: "bun fmt --check {files}", scope: "files" });
   else if (!formatWrite && hasDependency(root, "prettier"))
-    checks.push({ name: "format", command: manager.exec("prettier --check {files}") });
+    checks.push({
+      name: "format",
+      command: manager.exec("prettier --check {files}"),
+      scope: "files",
+    });
 
-  const lint = ["lint", "lint:check"].find(
-    (script) =>
-      typeof declared[script] === "string" &&
-      declared[script].trim() &&
-      !/--fix\b/.test(declared[script]),
-  );
+  const lint = readChecker(scripts, ["lint", "lint:check", "check:lint"]);
 
-  if (lint) checks.push({ name: "lint", command: manager.run(lint) });
+  if (lint) checks.push({ name: "lint", command: manager.run(lint.name) });
 
-  const typecheck = first(["typecheck", "type-check"]);
+  const typecheck = readChecker(scripts, ["typecheck", "type-check"]);
 
-  if (typecheck) checks.push({ name: "typecheck", command: manager.run(typecheck) });
+  if (typecheck) checks.push({ name: "typecheck", command: manager.run(typecheck.name) });
 
-  const test = first(["test", "test:unit"]);
+  const test = readChecker(scripts, ["test", "test:unit"]);
 
-  if (test) checks.push({ name: "test", command: manager.run(test) });
-  else if (!lint && !typecheck && first(["check"]))
-    checks.push({ name: "check", command: manager.run("check") });
+  if (test) checks.push({ name: "test", command: manager.run(test.name) });
+  else if (!lint && !typecheck) {
+    const check = readChecker(scripts, ["check"]);
 
-  return checks;
+    if (check) checks.push({ name: "check", command: manager.run(check.name) });
+  }
+
+  return checks.map((check) => ({ ...check, families: ["js"] }));
 }
 
 function pythonChecks(root) {
@@ -380,7 +462,7 @@ function pythonChecks(root) {
 
   if (hasTests) checks.push({ name: "test", command: `${prefix}pytest` });
 
-  return checks;
+  return checks.map((check) => ({ ...check, families: ["py"] }));
 }
 
 function rustChecks() {
@@ -388,15 +470,21 @@ function rustChecks() {
     { name: "format", command: "cargo fmt --check" },
     { name: "lint", command: "cargo clippy --all-targets -- -D warnings" },
     { name: "test", command: "cargo test" },
-  ];
+  ].map((check) => ({ ...check, families: ["rs"] }));
 }
 
 function goChecks() {
   return [
-    { name: "format", command: "gofmt -l {files}", scope: "files", empty_output_passes: true },
+    {
+      name: "format",
+      command: "gofmt -l {files}",
+      scope: "files",
+      suffixes: ["go"],
+      empty_output_passes: true,
+    },
     { name: "lint", command: "go vet ./..." },
     { name: "test", command: "go test ./..." },
-  ];
+  ].map((check) => ({ ...check, families: ["go"] }));
 }
 
 export function planChecks(root, families) {
@@ -421,25 +509,62 @@ function quote(value) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+// Deleted paths stay in the plan so removals still trigger the repository's checks,
+// but a file-scoped command would fail on a path that no longer exists.
+function scopedFiles(root, check, source) {
+  if (source === null) return null;
+
+  const present = source.filter((relative) => existsSync(path.join(root, relative)));
+
+  if (!check.suffixes?.length) return present;
+
+  return present.filter((relative) =>
+    check.suffixes.includes(path.extname(relative).slice(1).toLowerCase()),
+  );
+}
+
+const repositoryScan = (command) =>
+  command.includes("{files}") ? command.replaceAll("{files}", ".").trim() : `${command} .`;
+
 export function renderCheck(check, files) {
   const scoped = check.scope === "files" || check.command.includes("{files}");
 
   if (!scoped) return check.command;
 
-  // A null list means the gate cannot enumerate changes, so let the tool scan the repository.
-  if (files === null) return check.command.replace("{files}", ".").trim();
+  // Without an enumerable change list, let the tool scan the repository.
+  if (files === null) return repositoryScan(check.command);
 
-  const selected = files.slice(0, MAX_SCOPED_FILES);
+  if (files.length > MAX_SCOPED_FILES) return repositoryScan(check.command);
 
-  if (selected.length === 0) return null;
+  const selected = files.map(quote).join(" ");
 
-  if (files.length > MAX_SCOPED_FILES) return check.command.replace("{files}", ".").trim();
-
-  const argument = selected.map(quote).join(" ");
+  if (!selected) return null;
 
   return check.command.includes("{files}")
-    ? check.command.replaceAll("{files}", argument)
-    : `${check.command} ${argument}`;
+    ? check.command.replaceAll("{files}", selected)
+    : `${check.command} ${selected}`;
+}
+
+export function renderPlan(root, checks, { grouped, paths }) {
+  const rendered = [];
+
+  for (const check of checks) {
+    if (check.families?.length && !check.families.some((family) => grouped.has(family))) continue;
+
+    const source =
+      paths === null
+        ? null
+        : check.families?.length
+          ? check.families.flatMap((family) => grouped.get(family) ?? [])
+          : paths;
+
+    const command = renderCheck(check, scopedFiles(root, check, source));
+
+    if (command === null) continue;
+    rendered.push({ ...check, command });
+  }
+
+  return rendered;
 }
 
 function outputTail(output) {
@@ -460,7 +585,7 @@ export function runChecks(
   for (const check of checks) {
     const remaining = deadline - now();
 
-    if (remaining <= 1_000) return { status: "timeout", results, failures };
+    if (remaining <= 0) return { status: "timeout", results, failures };
 
     const outcome = spawn(check.command, {
       cwd: root,
@@ -550,7 +675,9 @@ export function readState(dataRoot, root) {
     typeof parsed.watch !== "string" ||
     !Array.isArray(parsed.checks) ||
     typeof parsed.blocks !== "number" ||
-    (parsed.green !== null && typeof parsed.green !== "string")
+    (parsed.green !== null && typeof parsed.green !== "string") ||
+    (parsed.delivery !== undefined && typeof parsed.delivery !== "string") ||
+    (parsed.blocked_at !== undefined && typeof parsed.blocked_at !== "number")
   )
     return null;
 
@@ -611,33 +738,17 @@ export function evaluateStop(
     return allow("no checks apply to the changed files", { changed: paths.length });
 
   const print = fingerprint(root);
+  const watch = print ?? "incomplete";
   const state = dataRoot ? readState(dataRoot, root) : null;
 
-  if (state && state.green === print)
+  if (print && state && state.green === print)
     return allow("checks already passed for these changes", {
       cached: true,
       checks: checkNames(state),
     });
 
   const planned = config?.checks ?? planChecks(root, [...grouped.keys()]);
-  const runnable = [];
-
-  for (const check of planned) {
-    if (check.families?.length && !check.families.some((family) => grouped.has(family))) continue;
-
-    const files = check.families?.length
-      ? sweep
-        ? null
-        : check.families.flatMap((family) => grouped.get(family) ?? [])
-      : sweep
-        ? null
-        : paths;
-
-    const command = renderCheck(check, files);
-
-    if (command === null) continue;
-    runnable.push({ ...check, command });
-  }
+  const runnable = renderPlan(root, planned, { grouped, paths });
 
   if (runnable.length === 0)
     return allow("no checks apply to the changed files", { planned: planned.length });
@@ -654,28 +765,39 @@ export function evaluateStop(
 
   const maxBlocks = config?.max_blocks ?? DEFAULT_MAX_BLOCKS;
   const checked = outcome.results.map((result) => result.name);
-  const stamp = { version: 1, watch: print, checks: checked, blocks: 0, green: null };
+  const conclusive = outcome.results.every((result) => result.status === "passed");
+  const stamp = { version: 1, watch, checks: checked, blocks: 0, green: null };
 
   if (outcome.failures.length) {
-    // Two deliveries of one stop (Copilot's native name plus the Claude alias) report once.
+    const delivery = sha256(
+      [
+        event?.session_id ?? event?.sessionId ?? "",
+        event?.turn_id ?? event?.turnId ?? "",
+        JSON.stringify(outcome.failures),
+      ].join("\0"),
+    );
+
+    // Back-to-back deliveries of one stop (Copilot's native name plus the Claude alias)
+    // report once; a later stop is a new attempt even when the failures are identical.
     const duplicate =
       state &&
-      state.watch === print &&
-      state.green === null &&
-      state.block === sha256(JSON.stringify(outcome.failures)) &&
+      state.delivery === delivery &&
       typeof state.blocked_at === "number" &&
       now() - state.blocked_at < DUPLICATE_WINDOW_MS;
 
-    stamp.blocks = duplicate ? state.blocks : (state?.watch === print ? state.blocks : 0) + 1;
-    stamp.block = sha256(JSON.stringify(outcome.failures));
+    stamp.blocks = duplicate ? state.blocks : (state?.watch === watch ? state.blocks : 0) + 1;
+    stamp.delivery = delivery;
     stamp.blocked_at = duplicate ? state.blocked_at : now();
-  } else {
+  } else if (conclusive && print) {
     stamp.green = print;
   }
 
   if (dataRoot) writeState(dataRoot, root, stamp);
 
-  if (outcome.failures.length === 0) return allow("all checks passed", { checks: checked });
+  if (outcome.failures.length === 0)
+    return allow(conclusive ? "all checks passed" : "checks passed except unavailable tools", {
+      checks: checked,
+    });
 
   if (stamp.blocks > maxBlocks)
     return allow(`allowed after ${maxBlocks} blocked stops`, {

@@ -37,13 +37,14 @@ Add `.quality-gate.json` at the repository root:
 - `{files}` or `"scope": "files"` passes the changed paths for that check. Omit both to run repository-wide.
 - `families` limits a check to `js`, `py`, `rs`, or `go` changes, so docs-only edits finish without waiting on tooling.
 - `empty_output_passes: true` treats a zero exit plus non-empty output as a failure, for tools such as `gofmt -l`.
-- `timeout_sec` bounds the whole sweep, and the hook allows the stop if checks cannot finish in time.
+- `suffixes` narrows scoped arguments to file types, for example `["go"]` so a `go.mod` edit does not reach the Go formatter.
+- `timeout_sec` bounds the whole sweep (1-100 seconds, default 60), and the hook allows the stop if checks cannot finish in time.
 
 Without the file, the gate discovers checks from the repository's own tooling: `package.json` scripts, Bun or Prettier formatting, `uv`-based Python with ruff, black, mypy, pyright, and pytest, `cargo fmt`/`clippy`/`test`, and `gofmt`/`go vet`/`go test`.
 
 ## Limits
 
-- Blocked stops are capped so a gate cannot trap a session; after `max_blocks` the stop is allowed with the failures reported. `QUALITY_GATE_DISABLE=1` bypasses the gate for one process.
-- A green verdict is cached for the exact current changes, so finishing twice without new edits costs nothing. Any new edit re-runs the checks.
+- Blocked stops are capped so a gate cannot trap a session: every new stop counts, after `max_blocks` the stop is allowed with the failures reported, and `QUALITY_GATE_DISABLE=1` bypasses the gate for one process.
+- A green verdict is cached only when every check really ran and passed on fully fingerprinted content. Outside Git, before the first commit, or whenever a tool was unavailable, nothing is cached and the next stop re-runs the sweep.
 - The gate needs a Git repository to scope work. Outside one it runs every discovered check repository-wide, which is slow; prefer installing it in repositories.
 - Do not weaken a repository's documented validation commands to satisfy the gate; align the gate with them instead.
