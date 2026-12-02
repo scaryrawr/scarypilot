@@ -1354,3 +1354,101 @@ test("a duplicate delivery never re-runs the sweep", () => {
   assert.equal(again.reason, first.reason);
   assert.equal(run.ticks(), 1, "the duplicate reuses the recorded verdict instead of re-running");
 });
+
+test("unspaced operators and pipelines are judged invocation by invocation", () => {
+  const crowded = plain("js-crowded-format");
+
+  write(crowded, {
+    "package.json": JSON.stringify({ scripts: { fmt: "black .&&black --check ." } }),
+  });
+  assert.deepEqual(
+    planChecks(crowded, ["js"]),
+    [],
+    "an unspaced operator cannot hide a rewriting half behind a check-mode half",
+  );
+
+  const piped = plain("js-piped-test");
+
+  write(piped, {
+    "package.json": JSON.stringify({ scripts: { test: "node --test | tee log.txt && cargo fmt" } }),
+  });
+  assert.deepEqual(planChecks(piped, ["js"]), [], "every half of a pipeline is judged on its own");
+
+  const unbalanced = plain("js-unbalanced-lint");
+
+  write(unbalanced, { "package.json": JSON.stringify({ scripts: { lint: "eslint '." } }) });
+  assert.deepEqual(
+    planChecks(unbalanced, ["js"]),
+    [],
+    "nothing inside unbalanced quoting can be judged, so the script is skipped",
+  );
+});
+
+test("configured commands split at quoted shell boundaries", () => {
+  const directory = plain("config-ruff-pipe");
+
+  write(directory, {
+    ".quality-gate.json": JSON.stringify({
+      checks: [{ name: "lint", command: 'ruff check "src" | ruff check tests' }],
+    }),
+  });
+  assert.deepEqual(
+    loadConfig(directory).checks.map((check) => check.command),
+    ['ruff check --no-fix "src" | ruff check --no-fix tests'],
+    "a quoted path must not shield the invocation that follows the pipe",
+  );
+
+  write(directory, {
+    ".quality-gate.json": JSON.stringify({
+      checks: [{ name: "lint", command: "ruff check 'src" }],
+    }),
+  });
+  assert.throws(
+    () => loadConfig(directory),
+    /unbalanced quoting/,
+    "unbalanced quoting cannot be judged, so the configuration is rejected",
+  );
+});
+
+test("a duplicate queued behind a slow sweep is still one attempt", () => {
+  const run = counter("slow-duplicate");
+
+  const directory = configure(repository("slow-dup", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "test", command: `${run.command} && node -e "process.exit(1)"` }],
+    max_blocks: 2,
+  });
+
+  const dataRoot = path.join(workspace, "data-slow-duplicate");
+
+  write(directory, { "app.ts": "export const one = 2;\n" });
+
+  const event = { hook_event_name: "Stop", session_id: "s", turn_id: "t", cwd: directory };
+
+  const first = evaluateStop(event, {
+    dataRoot,
+    env: ENV,
+    now: clock([1_000_000, 1_000_001, 1_000_002, 1_008_000]),
+  });
+
+  assert.equal(first.blocks, 1);
+  assert.equal(
+    readState(dataRoot, directory).reported_at,
+    1_008_000,
+    "the report timestamp records when the sweep finished",
+  );
+
+  const queued = evaluateStop(event, { dataRoot, env: ENV, now: clock([1_008_500]) });
+
+  assert.equal(
+    queued.blocks,
+    1,
+    "a duplicate that arrives after a long sweep is inside the widened window",
+  );
+  assert.equal(queued.reason, first.reason);
+  assert.equal(run.ticks(), 1, "the widened window reuses the verdict instead of re-running");
+
+  const later = evaluateStop(event, { dataRoot, env: ENV, now: clock([1_014_000]) });
+
+  assert.equal(later.blocks, 2, "a stop outside the widened window is a new attempt");
+  assert.equal(run.ticks(), 2);
+});

@@ -293,6 +293,8 @@ export function loadConfig(root) {
       if (typeof check.command !== "string" || !check.command.trim())
         reject(`${at}.command must be a non-empty string`);
 
+      if (splitShell(check.command) === null) reject(`${at}.command has unbalanced quoting`);
+
       const command = forceReadOnly(check.command.trim());
 
       if (/\bruff\s+check\b/.test(command) && passesWriterFlag(command))
@@ -380,10 +382,6 @@ const SCRIPT_CALL =
 
 const EXECUTABLE_CALLS = new Set(["npx", "bunx", "exec", "x", "dlx"]);
 
-// Shell operators are captured so a command can be judged invocation by invocation and
-// rejoined without losing them.
-const SEGMENT = /(\s&&\s|\s\|\|\s|;|\n)/;
-
 // Tools that rewrite files unless their own arguments say otherwise, each paired with the
 // argument or subcommand that puts it in check mode: the gate only runs the check half.
 const WRITING_TOOLS = [
@@ -397,9 +395,68 @@ const WRITING_TOOLS = [
   [/(\b|\/)(?:bun|deno)\s+fmt\b/, /--check\b/],
 ];
 
+// Split a command at shell boundaries while respecting quoting, so unspaced operators and
+// pipelines are boundaries too. The result alternates text and operator, so joining rebuilds the
+// command exactly, and unbalanced quoting returns null because nothing inside it can be judged.
+function splitShell(text) {
+  const parts = [""];
+  let quote = null;
+  let index = 0;
+
+  const push = (chunk) => {
+    parts[parts.length - 1] += chunk;
+  };
+
+  while (index < text.length) {
+    const character = text[index];
+
+    if (character === "\\" && index + 1 < text.length) {
+      push(character + text[index + 1]);
+      index += 2;
+      continue;
+    }
+
+    if (quote) {
+      push(character);
+
+      if (character === quote) quote = null;
+      index++;
+      continue;
+    }
+
+    if (character === '"' || character === "'") {
+      quote = character;
+      push(character);
+      index++;
+      continue;
+    }
+
+    const operator = /^(?:&&|\|\||[;\n|])/.exec(text.slice(index));
+
+    const background =
+      character === "&" && text[index + 1] !== "&" && !parts[parts.length - 1].endsWith(">");
+
+    if (operator || background) {
+      const boundary = operator?.[0] ?? "&";
+
+      parts.push(boundary, "");
+      index += boundary.length;
+      continue;
+    }
+
+    push(character);
+    index++;
+  }
+
+  return quote === null ? parts : null;
+}
+
 function invocations(text) {
-  return text
-    .split(SEGMENT)
+  const parts = splitShell(text);
+
+  if (parts === null) return null;
+
+  return parts
     .filter((_, index) => index % 2 === 0)
     .map((segment) => segment.trim())
     .filter(Boolean);
@@ -408,7 +465,11 @@ function invocations(text) {
 // Every invocation in the chain must stand on its own: a lint script forwarding to
 // `dprint fmt .`, or a check script hiding behind `prettier --check .`, is never run.
 function checksOnly(bodies, requireCheckMode = false) {
-  const calls = bodies.flatMap((body) => invocations(body));
+  const groups = bodies.map((body) => invocations(body));
+
+  if (groups.some((calls) => calls === null)) return false;
+
+  const calls = groups.flat();
 
   const safe =
     calls.length > 0 && calls.every((call) => !writesIn(call) && !passesWriterFlag(call));
@@ -706,13 +767,12 @@ export function renderPlan(root, checks, { grouped, paths }) {
 // flag, so every ruff lint invocation carries its own explicit override; `ruff check src &&
 // ruff check tests` cannot leave the second half exposed.
 function forceReadOnly(command) {
-  return command
-    .split(SEGMENT)
+  return splitShell(command)
     .map((part, index) => {
       if (index % 2 !== 0) return part;
 
       return /\bruff\s+check\b/.test(part) && !/(?:^|\s)--no-fix(?:$|\s)/.test(part)
-        ? part.replace(/\bruff\s+check\b/, "ruff check --no-fix")
+        ? part.replace(/\bruff\s+check\b/g, "ruff check --no-fix")
         : part;
     })
     .join("");
@@ -881,7 +941,8 @@ export function readState(dataRoot, root) {
     (parsed.delivery !== undefined && typeof parsed.delivery !== "string") ||
     (parsed.blocked_at !== undefined && typeof parsed.blocked_at !== "number") ||
     (parsed.reported !== undefined &&
-      !parsed.reported.every((failure) => failure && typeof failure.name === "string"))
+      !parsed.reported.every((failure) => failure && typeof failure.name === "string")) ||
+    (parsed.reported_at !== undefined && typeof parsed.reported_at !== "number")
   )
     return null;
 
@@ -1012,12 +1073,16 @@ export function evaluateStop(
           ].join("\0"),
         );
 
+  // The window runs from arrival, widened by the sweep the previous attempt already paid for, so
+  // a second delivery queued behind a slow suite is still recognized as the same stop instead of
+  // a fresh attempt that re-runs the checks and burns another block.
   if (
     delivery !== null &&
     state?.delivery === delivery &&
     Array.isArray(state.reported) &&
     typeof state.blocked_at === "number" &&
-    arrival - state.blocked_at < DUPLICATE_WINDOW_MS
+    arrival - state.blocked_at <
+      DUPLICATE_WINDOW_MS + Math.max(0, (state.reported_at ?? state.blocked_at) - state.blocked_at)
   )
     return verdictFor(state.reported, state.blocks);
 
@@ -1036,6 +1101,8 @@ export function evaluateStop(
     kill,
   });
 
+  const finished = now();
+
   if (outcome.status === "timeout")
     return allow("checks did not finish before the timeout", { incomplete: outcome.results });
 
@@ -1050,6 +1117,7 @@ export function evaluateStop(
 
     if (delivery !== null) stamp.delivery = delivery;
     stamp.blocked_at = arrival;
+    stamp.reported_at = finished;
   } else if (conclusive && print) {
     stamp.green = print;
   }
