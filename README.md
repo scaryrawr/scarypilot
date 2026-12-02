@@ -126,8 +126,9 @@ Check published manifests and component paths with
 
 Shared plugins target Windows, macOS, and Linux with their documented prerequisites.
 Native extensions require Node.js 22.18.0 or later and a Copilot host that supports
-extensions. Platform CI checks extension startup and runtime contracts; it does not
-prove that an external service, browser bridge, or capture device is available.
+extensions. Platform CI runs on Linux and Windows and checks extension startup and
+runtime contracts; macOS is not currently covered by CI. These checks do not prove
+that an external service, browser bridge, or capture device is available.
 
 | Plugins | Platform requirements |
 | --- | --- |
@@ -150,6 +151,13 @@ Use the host shell's quoting and environment syntax, quote absolute helper paths
 and use bundled Node.js helpers where available.
 
 ## Contributing
+
+The Code quality workflow runs separate `Formatting` and `Lint` checks on every
+pull request. Both are required by the default branch's repository ruleset before
+merging. Formatting checks changed files against the pull request's base commit
+using `bun fmt --check --changed=<base-sha>`; lint checks the repository with
+`bun run lint`. Keep these check names stable when editing the workflow, or update
+the required status checks in the repository ruleset to match.
 
 Copilot's repository `agentStop` hook shares `.quality-gate.json` and the portable
 runner from the [quality-gate plugin](./plugins/quality-gate/README.md): formatting
