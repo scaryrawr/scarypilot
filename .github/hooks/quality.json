@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "node tools/copilot-stop.mjs",
+        "cwd": ".",
+        "timeoutSec": 150
+      }
+    ]
+  }
+}

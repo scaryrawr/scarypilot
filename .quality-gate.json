@@ -2,7 +2,7 @@
   "checks": [
     {
       "name": "format",
-      "command": "bun fmt --check {files}",
+      "command": "bun fmt --check --changed=main",
       "families": ["js"]
     },
     {
