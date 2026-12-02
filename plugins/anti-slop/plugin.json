@@ -1,20 +1,12 @@
 {
   "name": "anti-slop",
   "description": "Bundled Anti-Slop checks after edits, plus pre-edit guardrails, without repository lint setup.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": {
     "name": "Mike Wallio"
   },
   "license": "MIT",
-  "keywords": [
-    "copilot",
-    "typescript",
-    "javascript",
-    "lint",
-    "code-quality"
-  ],
-  "skills": [
-    "skills/"
-  ],
+  "keywords": ["copilot", "typescript", "javascript", "lint", "code-quality"],
+  "skills": ["skills/"],
   "hooks": "hooks/copilot.json"
 }
