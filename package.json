@@ -11,7 +11,7 @@
     "check": "turbo run check",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix --allow all --deny anti-slop/require-readable-spacing .",
-    "test": "node --test tools/plugin-manifests.test.mjs tools/opencode-plugins.test.mjs tools/copilot-stop.test.mjs"
+    "test": "node --test tools/plugin-manifests.test.mjs tools/opencode-plugins.test.mjs tools/copilot-stop.test.mjs tools/opencode-stop.test.mjs"
   },
   "devEngines": {
     "packageManager": {

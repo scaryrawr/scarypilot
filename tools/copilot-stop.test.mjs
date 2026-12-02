@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { checkStop } from "./copilot-stop.mjs";
+import { checkRepositoryQuality } from "./repository-quality.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -44,6 +45,24 @@ test("the strict hook runs the shared configuration with the portable runner's t
 
   assert.equal(calls, 1);
   assert.deepEqual(result, {});
+});
+
+test("OpenCode can run just format and lint from the shared configuration", () => {
+  const result = checkRepositoryQuality(["format", "lint"], (cwd, checks, options) => {
+    assert.equal(cwd, root);
+    assert.deepEqual(
+      checks.map((check) => check.command),
+      ["bun fmt --check --changed=main", "bun run lint"],
+    );
+    assert.equal(options.timeoutSec, 100);
+
+    return failed(checks);
+  });
+
+  assert.equal(result.decision, "block");
+  assert.match(result.reason, /format needs repair/);
+  assert.match(result.reason, /lint needs repair/);
+  assert.doesNotMatch(result.reason, /test needs repair/);
 });
 
 test("all failures reach the continuation prompt with their commands and diagnostic tails", () => {
