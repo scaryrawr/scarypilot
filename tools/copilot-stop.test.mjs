@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { checkStop } from "./copilot-stop.mjs";
+
+const root = path.resolve(import.meta.dirname, "..");
+
+function passed(checks) {
+  return {
+    status: "passed",
+    results: checks.map((check) => ({ ...check, status: "passed" })),
+    failures: [],
+  };
+}
+
+function failed(checks) {
+  return {
+    status: "failed",
+    results: checks.map((check) => ({ ...check, status: "failed" })),
+    failures: checks.map((check) => ({
+      ...check,
+      code: 1,
+      tail: `${check.name} needs repair`,
+    })),
+  };
+}
+
+test("the strict hook runs the shared configuration with the portable runner's timeout", () => {
+  let calls = 0;
+
+  const result = checkStop({ stop_hook_active: false }, (cwd, checks, options) => {
+    calls++;
+    assert.equal(cwd, root);
+    assert.deepEqual(
+      checks.map((check) => check.command),
+      ["bun fmt --check --changed=main", "bun run lint", "bun run test"],
+    );
+    assert.equal(options.timeoutSec, 100);
+
+    return passed(checks);
+  });
+
+  assert.equal(calls, 1);
+  assert.deepEqual(result, {});
+});
+
+test("all failures reach the continuation prompt with their commands and diagnostic tails", () => {
+  const result = checkStop({}, (_cwd, checks) => failed(checks));
+
+  assert.equal(result.decision, "block");
+
+  for (const name of ["format", "lint", "test"]) {
+    assert.ok(result.reason.includes(`${name} needs repair`));
+  }
+
+  assert.match(result.reason, /\$ bun fmt --check --changed=main \(exit 1\)/);
+  assert.match(result.reason, /\$ bun run lint \(exit 1\)/);
+  assert.match(result.reason, /\$ bun run test \(exit 1\)/);
+});
+
+test("missing tools block completion even when the shared runner reports no failing checks", () => {
+  const result = checkStop({}, (_cwd, checks) => {
+    const outcome = passed(checks);
+    outcome.results[1].status = "unavailable";
+
+    return outcome;
+  });
+
+  assert.equal(result.decision, "block");
+  assert.match(result.reason, /\$ bun run lint\nTool unavailable/);
+});
+
+test("timeouts block completion and identify every unfinished check", () => {
+  const result = checkStop({}, (_cwd, checks) => ({
+    status: "timeout",
+    results: [{ ...checks[0], status: "passed" }],
+    failures: [],
+  }));
+
+  assert.equal(result.decision, "block");
+  assert.match(result.reason, /did not finish within 100 seconds/);
+  assert.match(result.reason, /\$ bun run lint/);
+  assert.match(result.reason, /\$ bun run test/);
+});
+
+test("repair turns keep blocking beyond the plugin's retry budget until every check passes", () => {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    let calls = 0;
+
+    const result = checkStop({ stop_hook_active: true }, (_cwd, checks) => {
+      calls++;
+
+      return attempt < 9 ? failed(checks) : passed(checks);
+    });
+
+    assert.equal(calls, 1);
+
+    if (attempt < 9) {
+      assert.equal(result.decision, "block");
+      assert.match(result.reason, /needs repair/);
+    } else {
+      assert.deepEqual(result, {});
+    }
+  }
+});
+
+test("configured command emits blocking JSON for invalid input", () => {
+  const config = JSON.parse(readFileSync(path.join(root, ".github/hooks/quality.json"), "utf8"));
+  const [hook] = config.hooks.agentStop;
+
+  for (const input of ["not json", '{"stop_hook_active":"false"}', "null"]) {
+    const result = spawnSync(hook.command, {
+      shell: true,
+      cwd: path.resolve(root, hook.cwd),
+      input,
+      encoding: "utf8",
+    });
+
+    assert.equal(result.status, 0);
+    assert.equal(JSON.parse(result.stdout).decision, "block");
+    assert.match(result.stderr, /Copilot stop hook failed/);
+  }
+});

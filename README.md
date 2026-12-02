@@ -151,6 +151,21 @@ and use bundled Node.js helpers where available.
 
 ## Contributing
 
+Copilot's repository `agentStop` hook shares `.quality-gate.json` and the portable
+runner from the [quality-gate plugin](./plugins/quality-gate/README.md): formatting
+against the local `main` branch, repository lint, and tests. The repository adapter
+runs every configured check on every stop attempt, including repair turns with
+`stop_hook_active` set. Unlike the plugin's bounded, fail-open policy, it blocks on
+failures, unavailable tools, invalid or disabled configuration, and timeouts;
+`max_blocks` and `QUALITY_GATE_DISABLE` do not bypass this repository hook.
+Copilot itself has an eight-continuation safety cap that repository hooks cannot
+override.
+
+The checks are read-only and require Bun and workspace dependencies
+(`bun install --frozen-lockfile`). Formatting follows `bunfig.toml` exclusions.
+Run `bun fmt --changed=main` to fix formatting and rerun all configured checks
+after repairs. The runner shares the configured `timeout_sec` budget across checks.
+
 Interested in adding plugins to this marketplace? Check out the plugin development documentation:
 
 - [Plugin Architecture Guide](./AGENTS.md)
