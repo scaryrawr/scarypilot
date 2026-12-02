@@ -1,6 +1,6 @@
 {
   "name": "quality-gate",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Stop-hook gates that require formatting, lint, typecheck, and tests to pass before an agent finishes.",
   "author": {
     "name": "Mike Wallio"

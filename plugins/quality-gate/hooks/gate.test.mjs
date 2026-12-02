@@ -13,8 +13,11 @@ import {
   projectRoot,
   renderCheck,
   renderPlan,
+  runChecks,
+  stopTree,
+  toolMissing,
 } from "./checks.mjs";
-import { handleEvent } from "./gate.mjs";
+import { allowanceNotes, handleEvent } from "./gate.mjs";
 
 const workspace = mkdtempSync(path.join(os.tmpdir(), "quality-gate-"));
 const gateScript = fileURLToPath(new URL("./gate.mjs", import.meta.url));
@@ -76,6 +79,14 @@ function stop(
     { hook_event_name: "Stop", session_id: "session-1", cwd: directory },
     { dataRoot, env, now },
   );
+}
+
+const NOISY_FAIL = "node -e \"console.error('took ' + Date.now() + 'ms'); process.exit(1)\"";
+
+function collector() {
+  const lines = [];
+
+  return { lines, write: (text) => lines.push(text) };
 }
 
 function counter(name) {
@@ -268,6 +279,9 @@ test("unavailable tools are never cached as a green verdict", () => {
 
   assert.equal(first.block, false);
   assert.equal(first.note, "checks passed except unavailable tools");
+  assert.deepEqual(first.unavailable, [
+    { name: "lint", command: "quality-gate-absent-tool --check" },
+  ]);
   assert.equal(
     second.cached,
     undefined,
@@ -478,19 +492,25 @@ test("writer commands and fixer aliases are never selected", () => {
   ]);
 });
 
-test("dprint wrappers are translated into check mode", () => {
+test("dprint wrappers are translated into a package-manager check run", () => {
   const wrapper = plain("js-dprint");
 
-  write(wrapper, { "package.json": JSON.stringify({ scripts: { fmt: "dprint fmt ." } }) });
+  write(wrapper, {
+    "package.json": JSON.stringify({ scripts: { fmt: "dprint fmt ." } }),
+    "bun.lock": "",
+  });
   assert.deepEqual(planChecks(wrapper, ["js"]), [
-    { name: "format", command: "dprint check .", families: ["js"] },
+    { name: "format", command: "bun x dprint check .", families: ["js"] },
   ]);
 
-  const bare = plain("js-dprint-bare");
+  const npm = plain("js-dprint-npm");
 
-  write(bare, { "package.json": JSON.stringify({ scripts: { fmt: "dprint" } }) });
-  assert.deepEqual(planChecks(bare, ["js"]), [
-    { name: "format", command: "dprint check", families: ["js"] },
+  write(npm, {
+    "package.json": JSON.stringify({ scripts: { fmt: "dprint check ." } }),
+    "package-lock.json": "{}\n",
+  });
+  assert.deepEqual(planChecks(npm, ["js"]), [
+    { name: "format", command: "npx --no-install dprint check .", families: ["js"] },
   ]);
 
   const writer = plain("js-dprint-writer");
@@ -505,6 +525,21 @@ test("dprint wrappers are translated into check mode", () => {
     [],
     "a writing formatter is skipped rather than rewritten",
   );
+
+  for (const [name, scripts] of [
+    ["compound", { fmt: "dprint fmt . && npm run check" }],
+    ["forwarded", { fmt: "npm run fmt:all", "fmt:all": "dprint fmt ." }],
+    ["bare", { fmt: "dprint" }],
+  ]) {
+    const directory = plain(`js-dprint-${name}`);
+
+    write(directory, { "package.json": JSON.stringify({ scripts }) });
+    assert.deepEqual(
+      planChecks(directory, ["js"]),
+      [],
+      `a ${name} dprint script is skipped, never rewritten into a command`,
+    );
+  }
 });
 
 test("scoped arguments skip deleted paths and stay inside the check's file types", () => {
@@ -608,7 +643,12 @@ test("checks are discovered from Python, Rust, and Go projects", () => {
   });
   assert.deepEqual(
     planChecks(python, ["py"]).map((check) => check.command),
-    ["uv run ruff format --check .", "uv run ruff check .", "uv run mypy .", "uv run pytest"],
+    [
+      "uv run ruff format --check .",
+      "uv run ruff check --no-fix .",
+      "uv run mypy .",
+      "uv run pytest",
+    ],
   );
 
   const cargo = plain("rs");
@@ -725,4 +765,379 @@ test("the adapter blocks Codex and Copilot stop events and ignores other events"
 
   assert.equal(run.status, 0, run.stderr);
   assert.equal(JSON.parse(run.stdout).decision, "block");
+});
+
+test("content that cannot be hashed leaves no fingerprint", () => {
+  const directory = repository("oversized", { "app.ts": "export const one = 1;\n" });
+
+  const settled = fingerprint(directory);
+
+  write(directory, { "extra.bin": "x".repeat(2 * 1024 * 1024 + 8) });
+  assert.equal(
+    fingerprint(directory),
+    null,
+    "a file beyond the byte budget must drop the fingerprint rather than fall back to metadata",
+  );
+
+  rmSync(path.join(directory, "extra.bin"));
+  assert.equal(fingerprint(directory), settled, "the fingerprint returns once content is readable");
+});
+
+test("forwarded shorthand and lifecycle hooks are screened before running", () => {
+  const shorthand = plain("js-shorthand");
+
+  write(shorthand, {
+    "package.json": JSON.stringify({
+      scripts: { lint: "yarn lint:fix", "lint:fix": "eslint --fix ." },
+    }),
+    "yarn.lock": "",
+  });
+  assert.deepEqual(
+    planChecks(shorthand, ["js"]),
+    [],
+    "a shorthand forward to a fixer must not be run",
+  );
+
+  const lifecycle = plain("js-lifecycle");
+
+  write(lifecycle, {
+    "package.json": JSON.stringify({
+      scripts: { lint: "eslint .", prelint: "prettier --write ." },
+    }),
+  });
+  assert.deepEqual(
+    planChecks(lifecycle, ["js"]),
+    [],
+    "an implicit pre-hook that writes makes the script unsafe",
+  );
+
+  const post = plain("js-postlifecycle");
+
+  write(post, {
+    "package.json": JSON.stringify({ scripts: { lint: "eslint .", postlint: "npm run format" } }),
+  });
+  assert.deepEqual(
+    planChecks(post, ["js"]),
+    [],
+    "an implicit post-hook that forwards to an unknown script cannot be proven read-only",
+  );
+
+  const quiet = plain("js-quietlifecycle");
+
+  write(quiet, {
+    "package.json": JSON.stringify({ scripts: { lint: "eslint .", prelint: "echo checking" } }),
+  });
+  assert.deepEqual(
+    planChecks(quiet, ["js"]),
+    [{ name: "lint", command: "npm run lint", families: ["js"] }],
+    "a read-only lifecycle hook keeps the check",
+  );
+
+  const scoped = plain("js-scopedforward");
+
+  write(scoped, {
+    "package.json": JSON.stringify({
+      scripts: { lint: "npm --prefix packages/app run lint", "lint:fix": "eslint --fix ." },
+    }),
+    "package-lock.json": "{}\n",
+  });
+  assert.deepEqual(
+    planChecks(scoped, ["js"]),
+    [],
+    "a forward into another directory inspects the wrong script",
+  );
+});
+
+test("declared ruff linting cannot rewrite files", () => {
+  const directory = plain("config-ruff");
+
+  write(directory, {
+    ".quality-gate.json": JSON.stringify({ checks: [{ name: "lint", command: "ruff check ." }] }),
+  });
+  assert.deepEqual(
+    loadConfig(directory).checks.map((check) => check.command),
+    ["ruff check --no-fix ."],
+    "a configured fix mode is always overridden",
+  );
+
+  write(directory, {
+    ".quality-gate.json": JSON.stringify({
+      checks: [{ name: "lint", command: "ruff check --fix ." }],
+    }),
+  });
+  assert.throws(() => loadConfig(directory), /rewrite files/);
+});
+
+test("a timed-out check stops its whole process tree", () => {
+  const killed = [];
+  const spawn = () => ({ status: null, signal: "SIGTERM", pid: 4_321 });
+  const kill = (command, args) => killed.push([command, ...args]);
+
+  const outcome = runChecks("/repo", [{ name: "test", command: "bun test" }], {
+    spawn,
+    kill,
+    platform: "win32",
+    now: () => 1_000,
+  });
+
+  assert.equal(outcome.status, "timeout");
+  assert.deepEqual(killed, [["taskkill", "/PID", "4321", "/T", "/F"]]);
+
+  const started = [];
+
+  const capture = (command, options) => {
+    started.push(options);
+
+    return { status: 0, stdout: "", stderr: "" };
+  };
+
+  runChecks("/repo", [{ name: "lint", command: "bun run lint" }], {
+    spawn: capture,
+    platform: "linux",
+    now: () => 1_000,
+  });
+  assert.equal(
+    started[0].detached,
+    true,
+    "a POSIX check leads its own process group so children can be stopped with it",
+  );
+
+  assert.equal(stopTree(undefined, { platform: "linux" }), false);
+  assert.equal(stopTree(4_294_967_295, { platform: "linux" }), false);
+});
+
+test("a missing tool is unavailable on Windows shells too", () => {
+  assert.equal(toolMissing({ status: 127, output: "", platform: "linux" }), true);
+  assert.equal(
+    toolMissing({
+      status: 9009,
+      output: "'uv' is not recognized as an internal or external command.",
+      platform: "win32",
+    }),
+    true,
+  );
+  assert.equal(
+    toolMissing({
+      status: 1,
+      output:
+        "uv : The term 'uv' is not recognized as the name of a cmdlet, function, script file, or executable program.",
+      platform: "win32",
+    }),
+    true,
+  );
+  assert.equal(
+    toolMissing({ status: 1, output: "2 tests failed", platform: "win32" }),
+    false,
+    "an ordinary Windows failure stays a check failure",
+  );
+
+  const spawn = () => ({
+    status: 1,
+    stdout: "",
+    stderr: "'cargo' is not recognized as an internal or external command.\r\n",
+  });
+
+  const outcome = runChecks("/repo", [{ name: "lint", command: "cargo clippy" }], {
+    spawn,
+    platform: "win32",
+    now: () => 1_000,
+  });
+
+  assert.equal(outcome.status, "passed");
+  assert.deepEqual(outcome.results, [
+    { name: "lint", command: "cargo clippy", status: "unavailable" },
+  ]);
+});
+
+test("changing failure output cannot split one stop across two attempts", () => {
+  const directory = configure(repository("noisy", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: NOISY_FAIL }],
+    max_blocks: 2,
+  });
+
+  const dataRoot = path.join(workspace, "data-noisy");
+
+  write(directory, { "app.ts": "export const one = 2;\n" });
+
+  const attempt = (now) =>
+    evaluateStop(
+      { hook_event_name: "Stop", session_id: "session-1", turn_id: "turn-1", cwd: directory },
+      { dataRoot, env: ENV, now: () => now },
+    );
+
+  const first = attempt(1_000_000);
+  const again = attempt(1_002_000);
+
+  assert.equal(first.blocks, 1);
+  assert.equal(again.blocks, 1, "a second delivery whose output differs is still the same stop");
+
+  const later = attempt(1_020_000);
+
+  assert.equal(later.blocks, 2, "a later stop is a new attempt");
+});
+
+test("new content inside the duplicate window starts a fresh budget", () => {
+  const directory = configure(repository("fresh", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: FAIL }],
+    max_blocks: 1,
+  });
+
+  const dataRoot = path.join(workspace, "data-fresh");
+
+  write(directory, { "app.ts": "export const one = 2;\n" });
+
+  const attempt = (turn, now) =>
+    evaluateStop(
+      { hook_event_name: "Stop", session_id: "session-1", turn_id: turn, cwd: directory },
+      { dataRoot, env: ENV, now: () => now },
+    );
+
+  assert.equal(attempt("turn-1", 1_000_000).block, true);
+  assert.equal(attempt("turn-2", 1_001_000).exhausted, true);
+
+  write(directory, { "app.ts": "export const one = 3;\n" });
+  const renewed = attempt("turn-2", 1_001_500);
+
+  assert.equal(renewed.block, true, "edited content must not inherit an exhausted budget");
+  assert.equal(renewed.blocks, 1);
+});
+
+test("fail-open verdicts explain themselves on stderr", () => {
+  const broken = configure(repository("stderr-broken", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint" }],
+  });
+
+  write(broken, { "app.ts": "export const one = 2;\n" });
+
+  const invalid = collector();
+
+  assert.deepEqual(
+    handleEvent(
+      { hook_event_name: "Stop", cwd: broken },
+      { dataRoot: path.join(workspace, "data-stderr-broken"), env: ENV, stderr: invalid },
+    ),
+    {},
+  );
+  assert.match(invalid.lines.join(""), /invalid \.quality-gate\.json/);
+
+  const red = configure(repository("stderr-red", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: FAIL }],
+    max_blocks: 1,
+  });
+
+  const dataRoot = path.join(workspace, "data-stderr-red");
+
+  write(red, { "app.ts": "export const one = 2;\n" });
+
+  const exhausted = collector();
+
+  handleEvent(
+    { hook_event_name: "Stop", session_id: "s", turn_id: "t", cwd: red },
+    {
+      dataRoot,
+      env: ENV,
+      now: () => 1_000_000,
+      stderr: collector(),
+    },
+  );
+
+  handleEvent(
+    { hook_event_name: "Stop", session_id: "s", turn_id: "t2", cwd: red },
+    {
+      dataRoot,
+      env: ENV,
+      now: () => 1_020_000,
+      stderr: exhausted,
+    },
+  );
+
+  assert.match(exhausted.lines.join(""), /allowed after 1 blocked stop/);
+  assert.match(exhausted.lines.join(""), /still failing: lint .*exited 1/);
+
+  const slow = configure(repository("stderr-slow", { "app.ts": "export const one = 1;\n" }), {
+    checks: [
+      { name: "lint", command: 'node -e "process.exit(0)"' },
+      { name: "test", command: "sleep 3" },
+    ],
+    timeout_sec: 2,
+  });
+
+  write(slow, { "app.ts": "export const one = 2;\n" });
+
+  const timedOut = collector();
+
+  handleEvent(
+    { hook_event_name: "Stop", cwd: slow },
+    {
+      dataRoot: path.join(workspace, "data-stderr-slow"),
+      env: ENV,
+      now: () => 1_000_000,
+      stderr: timedOut,
+    },
+  );
+
+  assert.match(timedOut.lines.join(""), /did not finish before the timeout/);
+  assert.match(timedOut.lines.join(""), /ran before the timeout: lint/);
+
+  const missing = configure(repository("stderr-missing", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: "quality-gate-absent-tool --check" }],
+  });
+
+  write(missing, { "app.ts": "export const one = 2;\n" });
+
+  const skipped = collector();
+
+  handleEvent(
+    { hook_event_name: "Stop", cwd: missing },
+    {
+      dataRoot: path.join(workspace, "data-stderr-missing"),
+      env: ENV,
+      now: () => 1_000_000,
+      stderr: skipped,
+    },
+  );
+
+  assert.match(skipped.lines.join(""), /skipped lint: tool unavailable/);
+
+  const quiet = configure(repository("stderr-quiet", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: 'node -e "process.exit(0)"' }],
+  });
+
+  write(quiet, { "app.ts": "export const one = 2;\n" });
+
+  const silent = collector();
+
+  handleEvent(
+    { hook_event_name: "Stop", cwd: quiet },
+    {
+      dataRoot: path.join(workspace, "data-stderr-quiet"),
+      env: ENV,
+      now: () => 1_000_000,
+      stderr: silent,
+    },
+  );
+  assert.deepEqual(silent.lines, [], "a green sweep stays quiet");
+
+  assert.deepEqual(
+    allowanceNotes({ block: false, note: "no outstanding changes", root: "/repo" }),
+    [],
+  );
+});
+
+test("the command line adapter reports fail-open verdicts too", () => {
+  const directory = configure(repository("cli-stderr", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint" }],
+  });
+
+  write(directory, { "app.ts": "export const one = 2;\n" });
+
+  const run = spawnSync(process.execPath, [gateScript], {
+    input: JSON.stringify({ hook_event_name: "Stop", session_id: "cli", cwd: directory }),
+    encoding: "utf8",
+    env: { ...ENV, PLUGIN_DATA: path.join(workspace, "data-cli-stderr") },
+  });
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), {});
+  assert.match(run.stderr, /invalid \.quality-gate\.json/);
 });

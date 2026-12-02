@@ -25,7 +25,7 @@ export const DUPLICATE_WINDOW_MS = 5_000;
 export const FAMILIES = ["js", "py", "rs", "go"];
 
 const MAX_SCOPED_FILES = 200;
-const MAX_STATE_BYTES = 2 * 1024 * 1024;
+const MAX_FINGERPRINT_BYTES = 2 * 1024 * 1024;
 const MAX_GIT_BYTES = 32 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 const FAILURE_TAIL_CHARS = 4_000;
@@ -86,7 +86,7 @@ const PACKAGE_MANAGERS = {
 };
 
 const WRITE_FLAG =
-  /(?:^|[\s&|;()])(?:--fix|--write|--fix-types|--fix-errors|--unsafe|-w)(?:$|[\s&|;)])/;
+  /(?:^|[\s&|;()])(?:--fix|--fix-only|--write|--fix-types|--fix-errors|--unsafe|-w)(?:$|[\s&|;)])/;
 
 const FIXER_NAME = /(?:^|[:\-_])fix(?:$|[:\-_])/;
 
@@ -178,7 +178,7 @@ export function fingerprint(root) {
   if (untracked === null) return null;
   marker(`untracked:${untracked.length}`);
 
-  let budget = MAX_STATE_BYTES;
+  let budget = MAX_FINGERPRINT_BYTES;
 
   for (const relative of untracked.sort()) {
     const file = path.join(root, relative);
@@ -198,10 +198,9 @@ export function fingerprint(root) {
       continue;
     }
 
-    if (stats.size > budget) {
-      marker(`meta:${relative}:${stats.size}:${Math.round(stats.mtimeMs)}`);
-      continue;
-    }
+    // Size and modification time are not a content hash, so a file that cannot fit the
+    // budget makes the whole fingerprint incomplete instead of quietly weakening it.
+    if (stats.size > budget) return null;
 
     let bytes = null;
 
@@ -267,6 +266,11 @@ export function loadConfig(root) {
       if (typeof check.command !== "string" || !check.command.trim())
         reject(`${at}.command must be a non-empty string`);
 
+      const command = forceReadOnly(check.command.trim());
+
+      if (/\bruff\s+check\b/.test(command) && WRITE_FLAG.test(command))
+        reject(`${at}.command must not let ruff rewrite files`);
+
       if (
         check.families !== undefined &&
         (!Array.isArray(check.families) ||
@@ -291,7 +295,7 @@ export function loadConfig(root) {
 
       return {
         name: check.name.trim(),
-        command: check.command.trim(),
+        command,
         families: check.families,
         suffixes: check.suffixes?.map((suffix) => suffix.replace(/^\./, "").toLowerCase()),
         scope: check.scope,
@@ -341,48 +345,106 @@ function hasDependency(root, name) {
   );
 }
 
-// `"lint": "npm run lint:fix"` hides its writer behind a second script, so inspect the
-// whole chain before treating a script as read-only.
-function effectiveScript(scripts, name, depth = 0) {
-  const body = typeof scripts[name] === "string" ? scripts[name] : "";
+// A script body can forward to another script, and npm, pnpm, and Bun also run implicit
+// `pre` and `post` hooks around it, so every body that will actually execute must be proven
+// read-only before the gate runs it.
+const SCRIPT_CALL =
+  /\b(npm|npx|bunx|bun|pnpm|yarn)(?:\s+-{1,2}[A-Za-z][A-Za-z0-9-]*(?:[ =]\S+)?)*\s+(?:(run|exec|x|dlx)\s+)?(?:-{1,2}[A-Za-z][A-Za-z0-9-]*(?:[ =]\S+)?\s+)*([A-Za-z][A-Za-z0-9_.:*/-]*)/g;
 
-  if (!body || depth >= 4) return body;
+const EXECUTABLE_CALLS = new Set(["npx", "bunx", "exec", "x", "dlx"]);
 
-  let text = body;
+const CHECK_FLAG = /(?:^|[\s&|;])--check(?:$|[\s&|;])/;
 
-  for (const forwarded of body.matchAll(/(?:npm|bun|pnpm|yarn)\s+run\s+([A-Za-z0-9_.:-]+)/g)) {
-    const referenced = effectiveScript(scripts, forwarded[1], depth + 1);
+// A flag that points a package manager at another directory makes the referenced script a
+// different file than the one being inspected, so the chain cannot be judged from here.
+const OTHER_DIRECTORY = /(?:^|[\s&|;])(?:--prefix|-C|--dir|--cwd|--filter)(?:$|[\s=])/;
 
-    if (referenced) text += ` ${referenced}`;
+// `npx <bin>` and the `exec`/`x`/`dlx` forms run an executable whose flags are screened
+// below; every other package-manager call, including shorthand such as `yarn lint:fix`, names
+// a script whose body has to be inspected. A call that repeats its own script name instead
+// names the package manager's built-in subcommand, such as `bun fmt` inside `"fmt"`.
+function forwardedScripts(body, self) {
+  const names = [];
+
+  for (const [, manager, keyword, name] of body.matchAll(SCRIPT_CALL)) {
+    if (EXECUTABLE_CALLS.has(manager) || EXECUTABLE_CALLS.has(keyword) || name === self) continue;
+
+    names.push(name);
   }
 
-  return text;
+  return names;
+}
+
+// Returns every body that will run for a script, or null when any part of its chain is
+// unknown, cyclic, or scoped to another directory. The result is inspection text that is
+// never executed.
+function scriptBodies(scripts, name, depth = 0, seen = new Set()) {
+  const body = typeof scripts[name] === "string" ? scripts[name].trim() : "";
+
+  if (!body || depth >= 4 || seen.has(name) || OTHER_DIRECTORY.test(body)) return null;
+
+  seen.add(name);
+
+  const bodies = [body];
+
+  for (const referenced of forwardedScripts(body, name)) {
+    const nested = scriptBodies(scripts, referenced, depth + 1, new Set(seen));
+
+    if (nested === null) return null;
+    bodies.push(...nested);
+  }
+
+  for (const hook of [`pre${name}`, `post${name}`]) {
+    if (typeof scripts[hook] !== "string") continue;
+
+    const nested = scriptBodies(scripts, hook, depth + 1, new Set(seen));
+
+    if (nested === null) return null;
+    bodies.push(...nested);
+  }
+
+  return bodies;
 }
 
 function readChecker(scripts, names) {
-  const checker = names.find((name) => {
-    const body = scripts[name];
+  for (const name of names) {
+    if (FIXER_NAME.test(name)) continue;
 
-    return (
-      typeof body === "string" &&
-      body.trim() &&
-      !FIXER_NAME.test(name) &&
-      !WRITE_FLAG.test(effectiveScript(scripts, name))
-    );
-  });
+    const bodies = scriptBodies(scripts, name);
 
-  return checker ? { name: checker, body: effectiveScript(scripts, checker) } : null;
+    if (bodies === null) continue;
+
+    if (bodies.some((body) => WRITE_FLAG.test(body) || FIXER_NAME.test(body))) continue;
+
+    return { name, body: scripts[name].trim(), bodies };
+  }
+
+  return null;
 }
 
-// dprint writes with `fmt` and checks with `check`, so only a check-mode command ships.
-function dprintCheck(body) {
-  if (!/\bdprint\b/.test(body)) return null;
+// dprint writes with `fmt` and checks with `check`, so a wrapper is usable only when the
+// whole script is one dprint invocation. The translated command runs through the package
+// manager so a project-local install resolves, and compound or forwarded bodies are skipped
+// because assembled inspection text is not executable code.
+const DPRINT_CALL =
+  /^(?:(?:npm|bun|pnpm|yarn)\s+(?:run\s+|x\s+|exec\s+)|(?:npx|bunx)\s+)?dprint\s+(?:fmt|check)\b(.*)$/;
 
-  if (/\bcheck\b/.test(body)) return body;
+function dprintCheck(scripts, manager) {
+  for (const name of ["fmt", "format"]) {
+    const body = typeof scripts[name] === "string" ? scripts[name].trim() : "";
 
-  if (/\bdprint\s+fmt\b/.test(body)) return body.replace(/\bdprint\s+fmt\b/, "dprint check");
+    if (!body || /[&|;`$(]/.test(body)) continue;
 
-  return /\bfmt\b/.test(body) ? null : `${body} check`;
+    const call = DPRINT_CALL.exec(body);
+
+    if (!call) continue;
+
+    const args = call[1].trim();
+
+    return manager.exec(`dprint check${args ? ` ${args}` : ""}`);
+  }
+
+  return null;
 }
 
 function jsChecks(root) {
@@ -400,12 +462,12 @@ function jsChecks(root) {
   ]);
 
   const formatWrite = readChecker(scripts, ["fmt", "format"]);
+  const wrapper = dprintCheck(scripts, manager);
 
   if (formatCheck) checks.push({ name: "format", command: manager.run(formatCheck.name) });
-  else if (formatWrite && /(?:^|[\s&|;])--check(?:$|[\s&|;])/.test(formatWrite.body))
+  else if (formatWrite?.bodies.some((body) => CHECK_FLAG.test(body)))
     checks.push({ name: "format", command: manager.run(formatWrite.name) });
-  else if (formatWrite && dprintCheck(formatWrite.body))
-    checks.push({ name: "format", command: dprintCheck(formatWrite.body) });
+  else if (wrapper) checks.push({ name: "format", command: wrapper });
   else if (!formatWrite && managerName === "bun" && existsSync(path.join(root, "bunfig.toml")))
     checks.push({ name: "format", command: "bun fmt --check {files}", scope: "files" });
   else if (!formatWrite && hasDependency(root, "prettier"))
@@ -446,7 +508,7 @@ function pythonChecks(root) {
 
   if (/\[tool\.ruff\b/.test(text)) {
     checks.push({ name: "format", command: `${prefix}ruff format --check .` });
-    checks.push({ name: "lint", command: `${prefix}ruff check .` });
+    checks.push({ name: "lint", command: `${prefix}ruff check --no-fix .` });
   } else if (/\[tool\.black\b/.test(text)) {
     checks.push({ name: "format", command: `${prefix}black --check .` });
   }
@@ -567,16 +629,68 @@ export function renderPlan(root, checks, { grouped, paths }) {
   return rendered;
 }
 
+// `[tool.ruff] fix = true` makes a plain `ruff check` rewrite files without any `--fix`
+// flag, so every ruff lint invocation carries an explicit override.
+function forceReadOnly(command) {
+  if (/\bruff\s+check\b/.test(command) && !/(?:^|\s)--no-fix(?:$|\s)/.test(command))
+    return command.replace(/\bruff\s+check\b/, (call) => `${call} --no-fix`);
+
+  return command;
+}
+
 function outputTail(output) {
   const text = output.length > FAILURE_TAIL_CHARS ? output.slice(-FAILURE_TAIL_CHARS) : output;
 
   return text.trimEnd().split("\n").slice(-FAILURE_TAIL_LINES).join("\n");
 }
 
+// A timeout on a `shell: true` command only stops the shell, leaving its children running,
+// so each check leads its own process group and the whole tree is stopped together.
+export function stopTree(pid, { platform = process.platform, run = spawnSync } = {}) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+
+  if (platform === "win32") {
+    run("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+
+    return true;
+  }
+
+  let stopped = false;
+
+  for (const target of [-pid, pid]) {
+    try {
+      process.kill(target, "SIGKILL");
+      stopped = true;
+    } catch {
+      // The process or its group already exited.
+    }
+  }
+
+  return stopped;
+}
+
+const MISSING_TOOL_MESSAGE =
+  /not recognized as (?:an internal or external command|the name of a cmdlet, function, script file, or executable program)|cannot find the (?:path|file) specified|command not found|ResourceUnavailable/i;
+
+// POSIX shells report an absent command as status 127, while cmd.exe uses 9009 and PowerShell
+// uses 1 with a recognizable message, so absent tools are never read as check failures.
+export function toolMissing({ status, output, platform = process.platform }) {
+  if (platform !== "win32") return status === 127;
+
+  return status === 9009 || (status === 1 && MISSING_TOOL_MESSAGE.test(output));
+}
+
 export function runChecks(
   root,
   checks,
-  { timeoutSec = DEFAULT_TIMEOUT_SEC, spawn = spawnSync, env = process.env, now = Date.now } = {},
+  {
+    timeoutSec = DEFAULT_TIMEOUT_SEC,
+    spawn = spawnSync,
+    env = process.env,
+    now = Date.now,
+    platform = process.platform,
+    kill = spawnSync,
+  } = {},
 ) {
   const deadline = now() + timeoutSec * 1000;
   const results = [];
@@ -593,20 +707,28 @@ export function runChecks(
       shell: true,
       timeout: remaining,
       maxBuffer: MAX_OUTPUT_BYTES,
+      detached: platform !== "win32",
       env: { ...env, QUALITY_GATE: "1" },
     });
 
     const code = outcome.error?.code;
 
-    if (outcome.signal || code === "ETIMEDOUT" || code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
-      return { status: "timeout", results, failures };
+    const interrupted =
+      outcome.signal ||
+      outcome.status === null ||
+      outcome.status === undefined ||
+      code === "ETIMEDOUT" ||
+      code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
 
-    if (outcome.status === null || outcome.status === undefined)
+    if (interrupted) {
+      stopTree(outcome.pid, { platform, run: kill });
+
       return { status: "timeout", results, failures };
+    }
 
     const output = `${outcome.stdout ?? ""}${outcome.stderr ?? ""}`;
 
-    if (outcome.status === 127) {
+    if (toolMissing({ status: outcome.status, output, platform })) {
       results.push({ name: check.name, command: check.command, status: "unavailable" });
       continue;
     }
@@ -706,7 +828,14 @@ function checkNames(state) {
 
 export function evaluateStop(
   event,
-  { dataRoot, spawn = spawnSync, env = process.env, now = Date.now } = {},
+  {
+    dataRoot,
+    spawn = spawnSync,
+    env = process.env,
+    now = Date.now,
+    platform = process.platform,
+    kill = spawnSync,
+  } = {},
 ) {
   const cwd = typeof event?.cwd === "string" && event.cwd ? event.cwd : process.cwd();
   const root = projectRoot(cwd);
@@ -758,6 +887,8 @@ export function evaluateStop(
     spawn,
     env,
     now,
+    platform,
+    kill,
   });
 
   if (outcome.status === "timeout")
@@ -765,28 +896,35 @@ export function evaluateStop(
 
   const maxBlocks = config?.max_blocks ?? DEFAULT_MAX_BLOCKS;
   const checked = outcome.results.map((result) => result.name);
+  const unavailable = outcome.results.filter((result) => result.status === "unavailable");
   const conclusive = outcome.results.every((result) => result.status === "passed");
   const stamp = { version: 1, watch, checks: checked, blocks: 0, green: null };
 
   if (outcome.failures.length) {
-    const delivery = sha256(
-      [
-        event?.session_id ?? event?.sessionId ?? "",
-        event?.turn_id ?? event?.turnId ?? "",
-        JSON.stringify(outcome.failures),
-      ].join("\0"),
-    );
+    // Two deliveries of one stop (Copilot's native name plus the Claude-compatible alias)
+    // report once. The key pairs the stop's identity with the content fingerprint, so
+    // changing output cannot split one delivery across two attempts and new content cannot
+    // inherit an exhausted budget. Without a fingerprint, every attempt is counted.
+    const delivery =
+      print === null
+        ? null
+        : sha256(
+            [
+              event?.session_id ?? event?.sessionId ?? "",
+              event?.turn_id ?? event?.turnId ?? "",
+              print,
+            ].join("\0"),
+          );
 
-    // Back-to-back deliveries of one stop (Copilot's native name plus the Claude alias)
-    // report once; a later stop is a new attempt even when the failures are identical.
     const duplicate =
-      state &&
-      state.delivery === delivery &&
+      delivery !== null &&
+      state?.delivery === delivery &&
       typeof state.blocked_at === "number" &&
       now() - state.blocked_at < DUPLICATE_WINDOW_MS;
 
     stamp.blocks = duplicate ? state.blocks : (state?.watch === watch ? state.blocks : 0) + 1;
-    stamp.delivery = delivery;
+
+    if (delivery !== null) stamp.delivery = delivery;
     stamp.blocked_at = duplicate ? state.blocked_at : now();
   } else if (conclusive && print) {
     stamp.green = print;
@@ -797,6 +935,7 @@ export function evaluateStop(
   if (outcome.failures.length === 0)
     return allow(conclusive ? "all checks passed" : "checks passed except unavailable tools", {
       checks: checked,
+      unavailable: unavailable.map((result) => ({ name: result.name, command: result.command })),
     });
 
   if (stamp.blocks > maxBlocks)

@@ -17,6 +17,8 @@ A blocked stop lists each failing check with its command, exit code, and output 
 
 Formatting failures are usually fixed by the repository's own formatter command; the gate only ever runs check modes.
 
+An allowed stop is not always a green sweep. When the gate cannot judge the work it allows the stop and writes an explanation to stderr: invalid `.quality-gate.json`, a sweep that ran out of time, tools that were unavailable and therefore skipped, a deliberate opt-out, or red checks released by the block budget. Read those lines as unfinished work: reproduce the named command, fix it, and finish again rather than treating the quiet verdict as success.
+
 ## Configure checks
 
 Add `.quality-gate.json` at the repository root:
@@ -33,18 +35,19 @@ Add `.quality-gate.json` at the repository root:
 }
 ```
 
-- `checks` replaces discovery entirely. Keep every command read-only or check-only; the gate never runs a fixer.
+- `checks` replaces discovery entirely. Keep every command read-only or check-only; the gate never runs a fixer, and a `ruff check` command is always given `--no-fix` so a repository's fix configuration cannot rewrite files mid-gate.
 - `{files}` or `"scope": "files"` passes the changed paths for that check. Omit both to run repository-wide.
 - `families` limits a check to `js`, `py`, `rs`, or `go` changes, so docs-only edits finish without waiting on tooling.
 - `empty_output_passes: true` treats a zero exit plus non-empty output as a failure, for tools such as `gofmt -l`.
 - `suffixes` narrows scoped arguments to file types, for example `["go"]` so a `go.mod` edit does not reach the Go formatter.
 - `timeout_sec` bounds the whole sweep (1-100 seconds, default 60), and the hook allows the stop if checks cannot finish in time.
 
-Without the file, the gate discovers checks from the repository's own tooling: `package.json` scripts, Bun or Prettier formatting, `uv`-based Python with ruff, black, mypy, pyright, and pytest, `cargo fmt`/`clippy`/`test`, and `gofmt`/`go vet`/`go test`.
+Without the file, the gate discovers checks from the repository's own tooling: `package.json` scripts, Bun or Prettier formatting, `uv`-based Python with ruff, black, mypy, pyright, and pytest, `cargo fmt`/`clippy`/`test`, and `gofmt`/`go vet`/`go test`. A discovered script is skipped unless every body it would run - its own body, the scripts it forwards to, and its implicit `pre`/`post` hooks - is read-only, and a dprint wrapper is only translated when the script is a single dprint invocation.
 
 ## Limits
 
 - Blocked stops are capped so a gate cannot trap a session: every new stop counts, after `max_blocks` the stop is allowed with the failures reported, and `QUALITY_GATE_DISABLE=1` bypasses the gate for one process.
-- A green verdict is cached only when every check really ran and passed on fully fingerprinted content. Outside Git, before the first commit, or whenever a tool was unavailable, nothing is cached and the next stop re-runs the sweep.
+- A green verdict is cached only when every check really ran and passed on fully fingerprinted content. Outside Git, before the first commit, when untracked content overruns the fingerprint budget, or whenever a tool was unavailable, nothing is cached and the next stop re-runs the sweep.
+- Duplicate deliveries of one stop collapse into one block report using the session, the turn, and the content fingerprint, so identical output across deliveries is still reported once and edited content always starts a fresh budget.
 - The gate needs a Git repository to scope work. Outside one it runs every discovered check repository-wide, which is slow; prefer installing it in repositories.
 - Do not weaken a repository's documented validation commands to satisfy the gate; align the gate with them instead.

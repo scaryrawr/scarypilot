@@ -10,6 +10,16 @@ import { evaluateStop } from "./checks.mjs";
 
 const STOP_EVENTS = new Set(["Stop", "agentStop", "SubagentStop"]);
 
+// Quiet verdicts are the normal outcome; anything else that allows a stop has to explain
+// itself, so a skipped sweep, a missing tool, or a red check that rode out the budget is
+// never indistinguishable from a passing one.
+const QUIET_NOTES = new Set([
+  "all checks passed",
+  "checks already passed for these changes",
+  "no outstanding changes",
+  "no checks apply to the changed files",
+]);
+
 export function dataDirectory(env = process.env) {
   if (env.PLUGIN_DATA) return path.resolve(env.PLUGIN_DATA);
 
@@ -19,6 +29,23 @@ export function dataDirectory(env = process.env) {
     "scarypilot",
     "quality-gate",
   );
+}
+
+export function allowanceNotes(verdict) {
+  if (verdict.block || QUIET_NOTES.has(verdict.note)) return [];
+
+  const lines = [`quality-gate allowed the stop: ${verdict.note} (in ${verdict.root})`];
+
+  for (const check of verdict.unavailable ?? [])
+    lines.push(`  skipped ${check.name}: tool unavailable (${check.command})`);
+
+  for (const result of verdict.incomplete ?? [])
+    lines.push(`  ran before the timeout: ${result.name} (${result.command})`);
+
+  for (const failure of verdict.failures ?? [])
+    lines.push(`  still failing: ${failure.name} (${failure.command}) exited ${failure.code}`);
+
+  return lines;
 }
 
 export function handleEvent(event, options = {}) {
@@ -40,8 +67,14 @@ export function handleEvent(event, options = {}) {
       env,
       spawn: options.spawn,
       now: options.now,
+      platform: options.platform,
+      kill: options.kill,
     },
   );
+
+  const notes = allowanceNotes(verdict);
+
+  if (notes.length) (options.stderr ?? process.stderr).write(`${notes.join("\n")}\n`);
 
   return verdict.block ? { decision: "block", reason: verdict.reason } : {};
 }
