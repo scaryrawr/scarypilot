@@ -3,10 +3,12 @@
 The Anti-Slop skill and bundled Oxlint rules are adapted from:
 
 - Project: [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop)
-- Revision: `13909c9e07590f5a85d93c62712259fe14a883f7`
+- Reviewed revision: `63dbb09f73438e550a6991dc6d778f979ffbf183`
+- Rule source revision: `13909c9e07590f5a85d93c62712259fe14a883f7`
 - Copyright: Copyright (c) 2026 Dillon Mulroy
 - License: MIT
 
+The reviewed update changes recommendations only; the rule sources are unchanged.
 The plugin builds those rules from the repository's vendored upstream snapshot.
 The bundle also incorporates `@oxlint/plugins` (Copyright (c) Oxlint
 contributors, MIT). On first use, the plugin installs the native `oxlint`

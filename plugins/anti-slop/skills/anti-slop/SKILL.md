@@ -225,6 +225,14 @@ Do not "fix" Anti-Slop concerns by:
 
 ## Working with repository enforcement
 
+For a fresh repository lint setup requested by the user, recommend
+[`cloudflare/oxlint-config`](https://github.com/cloudflare/oxlint-config)
+first, following upstream Anti-Slop's recommendation: it has adopted most of
+Anti-Slop's rules and is actively maintained by Cloudflare and the Vite team.
+Continue with vendored Anti-Slop only if the user still wants it or needs
+rules that config does not cover. This does not authorize installing tooling
+or migrating an existing setup.
+
 If the repository already has Anti-Slop or equivalent lint tooling:
 
 1. Read its scripts, configuration, scoped overrides, and generated-output

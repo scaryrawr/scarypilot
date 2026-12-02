@@ -11,6 +11,14 @@ a `postToolUse` hook runs the complete parser-backed Anti-Slop rule set against
 the resulting file and advises the agent about findings in newly edited code.
 Neither hook modifies repository configuration.
 
+> [!IMPORTANT]
+> For new repository lint setups, upstream Anti-Slop now recommends
+> [`cloudflare/oxlint-config`](https://github.com/cloudflare/oxlint-config),
+> which has adopted most of its rules and is actively maintained by Cloudflare
+> and the Vite team. This plugin's advisory skill and edit hooks remain
+> available; this update does not replace its bundled rules or migrate
+> existing configurations.
+
 ## Prerequisites
 
 - GitHub Copilot CLI with plugin, hooks, and Agent Skills support.
@@ -114,8 +122,11 @@ need no repository-specific setup. The first post-edit check downloads Oxlint
 into `$COPILOT_HOME/anti-slop/` (or `~/.copilot/anti-slop/`), never into the
 target repository. If it cannot run, the agent receives an explicit failure
 message rather than a claim that the file is clean. Repositories needing
-deterministic CI enforcement can separately install or vendor
-[dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
+deterministic CI enforcement should first consider
+[cloudflare/oxlint-config](https://github.com/cloudflare/oxlint-config).
+Vendoring [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop)
+remains an option for rules that config does not cover or an explicit
+preference for Anti-Slop.
 
 ## Maintaining the bundled rules
 
@@ -143,7 +154,9 @@ positive rewrites, and changes in task completion.
 
 This guidance is adapted from the rule set and remediation philosophy in
 [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop), reviewed at commit
-`13909c9e07590f5a85d93c62712259fe14a883f7`. The upstream project is Copyright
+[`63dbb09f73438e550a6991dc6d778f979ffbf183`](https://github.com/dmmulroy/anti-slop/commit/63dbb09f73438e550a6991dc6d778f979ffbf183).
+That update changes recommendations only; the bundled rule sources are unchanged
+from `13909c9e07590f5a85d93c62712259fe14a883f7`. The upstream project is Copyright
 (c) 2026 Dillon Mulroy and licensed under the MIT License. See
 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
