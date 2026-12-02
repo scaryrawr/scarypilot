@@ -1452,3 +1452,95 @@ test("a duplicate queued behind a slow sweep is still one attempt", () => {
   assert.equal(later.blocks, 2, "a stop outside the widened window is a new attempt");
   assert.equal(run.ticks(), 2);
 });
+
+test("a stop without a turn id is identified by its timestamp", () => {
+  const run = counter("timestamped");
+
+  const directory = configure(repository("timestamped", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "test", command: `${run.command} && node -e "process.exit(1)"` }],
+    max_blocks: 2,
+  });
+
+  const dataRoot = path.join(workspace, "data-timestamped");
+
+  write(directory, { "app.ts": "export const one = 2;\n" });
+
+  const native = {
+    hook_event_name: "agentStop",
+    sessionId: "s",
+    timestamp: 1_700_000_000_000,
+    cwd: directory,
+  };
+
+  const alias = {
+    hookEventName: "Stop",
+    session_id: "s",
+    timestamp: "2023-11-14T22:13:20.000Z",
+    cwd: directory,
+  };
+
+  const first = evaluateStop(native, {
+    dataRoot,
+    env: ENV,
+    now: clock([1_000_000, 1_000_001, 1_000_002, 1_001_000]),
+  });
+
+  assert.equal(first.blocks, 1);
+  assert.equal(run.ticks(), 1);
+
+  const again = evaluateStop(alias, { dataRoot, env: ENV, now: clock([1_001_500]) });
+
+  assert.equal(
+    again.blocks,
+    1,
+    "the alias delivery of one stop is recognized from the same instant in either timestamp form",
+  );
+  assert.equal(again.reason, first.reason);
+  assert.equal(run.ticks(), 1, "the alias replay does not run the sweep again");
+
+  const retry = evaluateStop(
+    { ...native, timestamp: 1_700_000_002_000 },
+    {
+      dataRoot,
+      env: ENV,
+      now: clock([1_002_000, 1_002_001, 1_002_002, 1_002_500]),
+    },
+  );
+
+  assert.equal(
+    retry.blocks,
+    2,
+    "a successive stop on unchanged content is a new attempt, not a replayed verdict",
+  );
+  assert.equal(run.ticks(), 2);
+});
+
+test("an event that names no stop never replays a verdict", () => {
+  const directory = configure(repository("nameless", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: FAIL }],
+    max_blocks: 2,
+  });
+
+  const dataRoot = path.join(workspace, "data-nameless");
+
+  write(directory, { "app.ts": "export const one = 2;\n" });
+
+  const attempt = (now) =>
+    evaluateStop(
+      { hook_event_name: "Stop", session_id: "s", cwd: directory },
+      { dataRoot, env: ENV, now: () => now },
+    );
+
+  assert.equal(attempt(1_000_000).blocks, 1);
+  assert.equal(
+    attempt(1_000_500).blocks,
+    2,
+    "two stops with neither a turn id nor a timestamp are two attempts",
+  );
+  assert.equal(
+    attempt(1_001_000).exhausted,
+    true,
+    "the budget is spent instead of replaying one block forever",
+  );
+  assert.equal(readState(dataRoot, directory).delivery, undefined);
+});

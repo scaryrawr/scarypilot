@@ -988,6 +988,33 @@ function changeToken(root, paths) {
   return `incomplete:${digest.digest("hex")}`;
 }
 
+// Hosts name a stop differently: Codex carries a turn id, the native Copilot payload carries a
+// session plus a timestamp and no turn id, and the Claude-compatible alias may carry either form.
+// Identity is taken in that order, and an event with nothing identifying it is never deduplicated,
+// because replaying an old verdict over two different stops would keep the gate blocking without
+// ever spending its budget.
+function stopIdentity(event) {
+  const turn = event?.turn_id ?? event?.turnId ?? "";
+
+  if (typeof turn === "string" && turn.trim()) return `turn:${turn.trim()}`;
+
+  return stopStamp(event?.timestamp ?? event?.hook_event_time ?? event?.hookEventTime);
+}
+
+// Timestamps arrive as epoch milliseconds or as an ISO-ish string, and both forms are read as the
+// same instant so the alias delivery of one stop keeps the same identity.
+function stopStamp(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return `stop:${Math.round(value)}`;
+
+  if (typeof value !== "string" || !value.trim()) return null;
+
+  const text = value.trim();
+  const parsed = Date.parse(text);
+  const millis = Number.isFinite(parsed) ? parsed : Number(text);
+
+  return Number.isFinite(millis) ? `stop:${Math.round(millis)}` : null;
+}
+
 function checkNames(state) {
   return Array.isArray(state?.checks)
     ? state.checks.filter((name) => typeof name === "string")
@@ -1059,19 +1086,16 @@ export function evaluateStop(
     });
 
   // Two deliveries of one stop (Copilot's native name plus the Claude-compatible alias) report
-  // once. The key pairs the stop's identity with the content fingerprint, and the window is
-  // measured from arrival, so a slow suite is neither re-run nor charged a second attempt.
-  // Without a fingerprint every attempt is counted, because nothing proves they are the same.
+  // once. The key pairs the stop's own identity - turn id, otherwise the stop timestamp - with the
+  // content fingerprint, and the window is measured from arrival, so a slow suite is neither re-run
+  // nor charged a second attempt. Without a fingerprint or without anything naming the stop, every
+  // attempt is counted, because nothing proves two events are the same stop.
+  const identity = stopIdentity(event);
+
+  const session = event?.session_id ?? event?.sessionId ?? "";
+
   const delivery =
-    print === null
-      ? null
-      : sha256(
-          [
-            event?.session_id ?? event?.sessionId ?? "",
-            event?.turn_id ?? event?.turnId ?? "",
-            print,
-          ].join("\0"),
-        );
+    print === null || identity === null ? null : sha256([session, identity, print].join("\0"));
 
   // The window runs from arrival, widened by the sweep the previous attempt already paid for, so
   // a second delivery queued behind a slow suite is still recognized as the same stop instead of
