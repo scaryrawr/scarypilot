@@ -85,8 +85,32 @@ const PACKAGE_MANAGERS = {
   yarn: { run: (script) => `yarn run ${script}`, exec: (bin) => `yarn ${bin}` },
 };
 
-const WRITE_FLAG =
-  /(?:^|[\s&|;()])(?:--fix|--fix-only|--write|--fix-types|--fix-errors|--unsafe|-w)(?:$|[\s&|;)])/;
+const WRITER_FLAGS = new Set([
+  "--fix",
+  "--fix-only",
+  "--write",
+  "--fix-types",
+  "--fix-errors",
+  "--unsafe",
+  "-w",
+]);
+
+const CHECK_ARGUMENTS = new Set(["--check", "--list-different", "--dry-run", "--no-fix", "-l"]);
+
+const CHECK_SUBCOMMAND =
+  /(?:^|\s)(?:dprint|biome|ruff|black|prettier|taplo|deno|bun|cargo)\s+check\b/;
+
+// The shell strips quotes and tools read `--flag=value` as `--flag`, so arguments are read the
+// way the tool sees them instead of as bare space-delimited text.
+function argumentsOf(text) {
+  return (text.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(
+    (token) => token.replace(/^(['"])(.*?)\1$/s, "$2").split("=")[0],
+  );
+}
+
+function passesWriterFlag(text) {
+  return argumentsOf(text).some((word) => WRITER_FLAGS.has(word));
+}
 
 const FIXER_NAME = /(?:^|[:\-_])fix(?:$|[:\-_])/;
 
@@ -133,7 +157,8 @@ export function projectRoot(cwd) {
 
 export function changedPaths(root) {
   const tracked =
-    gitList(root, ["diff", "--name-only", "HEAD", "-z"]) ?? gitList(root, ["ls-files", "-z"]);
+    gitList(root, ["diff", "--no-renames", "--name-only", "HEAD", "-z"]) ??
+    gitList(root, ["ls-files", "-z"]);
 
   const untracked = gitList(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
 
@@ -168,7 +193,9 @@ export function fingerprint(root) {
   if (head === null) return null;
   marker(`head:${head.trim()}`);
 
-  const diff = git(root, ["diff", "--no-ext-diff", "--binary", "HEAD"], "buffer");
+  // Rename detection is off so a rename reports both sides as content, keeping the fingerprint
+  // and the changed-path list honest about the file that disappeared.
+  const diff = git(root, ["diff", "--no-ext-diff", "--no-renames", "--binary", "HEAD"], "buffer");
 
   if (diff === null) return null;
   digest.update(diff);
@@ -268,7 +295,7 @@ export function loadConfig(root) {
 
       const command = forceReadOnly(check.command.trim());
 
-      if (/\bruff\s+check\b/.test(command) && WRITE_FLAG.test(command))
+      if (/\bruff\s+check\b/.test(command) && passesWriterFlag(command))
         reject(`${at}.command must not let ruff rewrite files`);
 
       if (
@@ -353,7 +380,51 @@ const SCRIPT_CALL =
 
 const EXECUTABLE_CALLS = new Set(["npx", "bunx", "exec", "x", "dlx"]);
 
-const CHECK_FLAG = /(?:^|[\s&|;])--check(?:$|[\s&|;])/;
+// Shell operators are captured so a command can be judged invocation by invocation and
+// rejoined without losing them.
+const SEGMENT = /(\s&&\s|\s\|\|\s|;|\n)/;
+
+// Tools that rewrite files unless their own arguments say otherwise, each paired with the
+// argument or subcommand that puts it in check mode: the gate only runs the check half.
+const WRITING_TOOLS = [
+  [/(\b|\/)dprint\b/, /\bdprint(?:\s+-{1,2}[A-Za-z][A-Za-z0-9-]*)*\s+check\b/],
+  [/(\b|\/)prettier\b/, /--(?:check|list-different)\b/],
+  [/(\b|\/)black\b/, /--check\b/],
+  [/(\b|\/)ruff\s+format\b/, /--check\b/],
+  [/(\b|\/)ruff\s+check\b/, /--no-fix\b/],
+  [/(\b|\/)(?:gofmt|goimports)\b/, /(?:\s-l\b|\s--list\b)/],
+  [/(\b|\/)cargo\s+fmt\b/, /--check\b/],
+  [/(\b|\/)(?:bun|deno)\s+fmt\b/, /--check\b/],
+];
+
+function invocations(text) {
+  return text
+    .split(SEGMENT)
+    .filter((_, index) => index % 2 === 0)
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+}
+
+// Every invocation in the chain must stand on its own: a lint script forwarding to
+// `dprint fmt .`, or a check script hiding behind `prettier --check .`, is never run.
+function checksOnly(bodies, requireCheckMode = false) {
+  const calls = bodies.flatMap((body) => invocations(body));
+
+  const safe =
+    calls.length > 0 && calls.every((call) => !writesIn(call) && !passesWriterFlag(call));
+
+  if (!safe) return false;
+
+  return !requireCheckMode || calls.some((call) => inCheckMode(call));
+}
+
+function writesIn(call) {
+  return WRITING_TOOLS.some(([tool, checkMode]) => tool.test(call) && !checkMode.test(call));
+}
+
+function inCheckMode(call) {
+  return argumentsOf(call).some((word) => CHECK_ARGUMENTS.has(word)) || CHECK_SUBCOMMAND.test(call);
+}
 
 // A flag that points a package manager at another directory makes the referenced script a
 // different file than the one being inspected, so the chain cannot be judged from here.
@@ -414,7 +485,9 @@ function readChecker(scripts, names) {
 
     if (bodies === null) continue;
 
-    if (bodies.some((body) => WRITE_FLAG.test(body) || FIXER_NAME.test(body))) continue;
+    if (bodies.some((body) => FIXER_NAME.test(body))) continue;
+
+    if (!checksOnly(bodies)) continue;
 
     return { name, body: scripts[name].trim(), bodies };
   }
@@ -465,7 +538,7 @@ function jsChecks(root) {
   const wrapper = dprintCheck(scripts, manager);
 
   if (formatCheck) checks.push({ name: "format", command: manager.run(formatCheck.name) });
-  else if (formatWrite?.bodies.some((body) => CHECK_FLAG.test(body)))
+  else if (formatWrite && checksOnly(formatWrite.bodies, true))
     checks.push({ name: "format", command: manager.run(formatWrite.name) });
   else if (wrapper) checks.push({ name: "format", command: wrapper });
   else if (!formatWrite && managerName === "bun" && existsSync(path.join(root, "bunfig.toml")))
@@ -630,12 +703,19 @@ export function renderPlan(root, checks, { grouped, paths }) {
 }
 
 // `[tool.ruff] fix = true` makes a plain `ruff check` rewrite files without any `--fix`
-// flag, so every ruff lint invocation carries an explicit override.
+// flag, so every ruff lint invocation carries its own explicit override; `ruff check src &&
+// ruff check tests` cannot leave the second half exposed.
 function forceReadOnly(command) {
-  if (/\bruff\s+check\b/.test(command) && !/(?:^|\s)--no-fix(?:$|\s)/.test(command))
-    return command.replace(/\bruff\s+check\b/, (call) => `${call} --no-fix`);
+  return command
+    .split(SEGMENT)
+    .map((part, index) => {
+      if (index % 2 !== 0) return part;
 
-  return command;
+      return /\bruff\s+check\b/.test(part) && !/(?:^|\s)--no-fix(?:$|\s)/.test(part)
+        ? part.replace(/\bruff\s+check\b/, "ruff check --no-fix")
+        : part;
+    })
+    .join("");
 }
 
 function outputTail(output) {
@@ -799,7 +879,9 @@ export function readState(dataRoot, root) {
     typeof parsed.blocks !== "number" ||
     (parsed.green !== null && typeof parsed.green !== "string") ||
     (parsed.delivery !== undefined && typeof parsed.delivery !== "string") ||
-    (parsed.blocked_at !== undefined && typeof parsed.blocked_at !== "number")
+    (parsed.blocked_at !== undefined && typeof parsed.blocked_at !== "number") ||
+    (parsed.reported !== undefined &&
+      !parsed.reported.every((failure) => failure && typeof failure.name === "string"))
   )
     return null;
 
@@ -820,6 +902,31 @@ export function writeState(dataRoot, root, state) {
   }
 }
 
+// A fingerprint that cannot be computed still needs a token that moves when the work changes,
+// so a blocked budget resets on new edits. Metadata is enough for that: it is never used to
+// reuse or persist a green verdict, which always requires the real fingerprint.
+function changeToken(root, paths) {
+  if (paths === null) return "incomplete";
+
+  const digest = createHash("sha256");
+
+  for (const relative of [...paths].sort()) {
+    let mark = "unreadable";
+
+    try {
+      const stats = statSync(path.join(root, relative));
+
+      mark = `${stats.size}:${Math.round(stats.mtimeMs)}`;
+    } catch {
+      // A path that vanished is still a change worth counting.
+    }
+
+    digest.update(`${relative}\0${mark}\n`);
+  }
+
+  return `incomplete:${digest.digest("hex")}`;
+}
+
 function checkNames(state) {
   return Array.isArray(state?.checks)
     ? state.checks.filter((name) => typeof name === "string")
@@ -837,6 +944,7 @@ export function evaluateStop(
     kill = spawnSync,
   } = {},
 ) {
+  const arrival = now();
   const cwd = typeof event?.cwd === "string" && event.cwd ? event.cwd : process.cwd();
   const root = projectRoot(cwd);
   const allow = (note, extra = {}) => ({ block: false, note, root, ...extra });
@@ -867,14 +975,51 @@ export function evaluateStop(
     return allow("no checks apply to the changed files", { changed: paths.length });
 
   const print = fingerprint(root);
-  const watch = print ?? "incomplete";
+  const watch = print ?? changeToken(root, paths);
   const state = dataRoot ? readState(dataRoot, root) : null;
+  const maxBlocks = config?.max_blocks ?? DEFAULT_MAX_BLOCKS;
+
+  const verdictFor = (failures, blocks) =>
+    blocks > maxBlocks
+      ? allow(`allowed after ${maxBlocks} blocked stops`, { failures, exhausted: true })
+      : {
+          block: true,
+          root,
+          failures,
+          blocks,
+          max_blocks: maxBlocks,
+          reason: failureReason(failures, { root, blocks, maxBlocks }),
+        };
 
   if (print && state && state.green === print)
     return allow("checks already passed for these changes", {
       cached: true,
       checks: checkNames(state),
     });
+
+  // Two deliveries of one stop (Copilot's native name plus the Claude-compatible alias) report
+  // once. The key pairs the stop's identity with the content fingerprint, and the window is
+  // measured from arrival, so a slow suite is neither re-run nor charged a second attempt.
+  // Without a fingerprint every attempt is counted, because nothing proves they are the same.
+  const delivery =
+    print === null
+      ? null
+      : sha256(
+          [
+            event?.session_id ?? event?.sessionId ?? "",
+            event?.turn_id ?? event?.turnId ?? "",
+            print,
+          ].join("\0"),
+        );
+
+  if (
+    delivery !== null &&
+    state?.delivery === delivery &&
+    Array.isArray(state.reported) &&
+    typeof state.blocked_at === "number" &&
+    arrival - state.blocked_at < DUPLICATE_WINDOW_MS
+  )
+    return verdictFor(state.reported, state.blocks);
 
   const planned = config?.checks ?? planChecks(root, [...grouped.keys()]);
   const runnable = renderPlan(root, planned, { grouped, paths });
@@ -894,38 +1039,17 @@ export function evaluateStop(
   if (outcome.status === "timeout")
     return allow("checks did not finish before the timeout", { incomplete: outcome.results });
 
-  const maxBlocks = config?.max_blocks ?? DEFAULT_MAX_BLOCKS;
   const checked = outcome.results.map((result) => result.name);
   const unavailable = outcome.results.filter((result) => result.status === "unavailable");
   const conclusive = outcome.results.every((result) => result.status === "passed");
   const stamp = { version: 1, watch, checks: checked, blocks: 0, green: null };
 
   if (outcome.failures.length) {
-    // Two deliveries of one stop (Copilot's native name plus the Claude-compatible alias)
-    // report once. The key pairs the stop's identity with the content fingerprint, so
-    // changing output cannot split one delivery across two attempts and new content cannot
-    // inherit an exhausted budget. Without a fingerprint, every attempt is counted.
-    const delivery =
-      print === null
-        ? null
-        : sha256(
-            [
-              event?.session_id ?? event?.sessionId ?? "",
-              event?.turn_id ?? event?.turnId ?? "",
-              print,
-            ].join("\0"),
-          );
-
-    const duplicate =
-      delivery !== null &&
-      state?.delivery === delivery &&
-      typeof state.blocked_at === "number" &&
-      now() - state.blocked_at < DUPLICATE_WINDOW_MS;
-
-    stamp.blocks = duplicate ? state.blocks : (state?.watch === watch ? state.blocks : 0) + 1;
+    stamp.blocks = state?.watch === watch ? state.blocks + 1 : 1;
+    stamp.reported = outcome.failures;
 
     if (delivery !== null) stamp.delivery = delivery;
-    stamp.blocked_at = duplicate ? state.blocked_at : now();
+    stamp.blocked_at = arrival;
   } else if (conclusive && print) {
     stamp.green = print;
   }
@@ -938,18 +1062,5 @@ export function evaluateStop(
       unavailable: unavailable.map((result) => ({ name: result.name, command: result.command })),
     });
 
-  if (stamp.blocks > maxBlocks)
-    return allow(`allowed after ${maxBlocks} blocked stops`, {
-      failures: outcome.failures,
-      exhausted: true,
-    });
-
-  return {
-    block: true,
-    root,
-    failures: outcome.failures,
-    blocks: stamp.blocks,
-    max_blocks: maxBlocks,
-    reason: failureReason(outcome.failures, { root, blocks: stamp.blocks, maxBlocks }),
-  };
+  return verdictFor(outcome.failures, stamp.blocks);
 }

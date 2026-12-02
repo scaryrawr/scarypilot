@@ -6,11 +6,14 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  changedPaths,
   evaluateStop,
   fingerprint,
+  groupByFamily,
   loadConfig,
   planChecks,
   projectRoot,
+  readState,
   renderCheck,
   renderPlan,
   runChecks,
@@ -82,6 +85,12 @@ function stop(
 }
 
 const NOISY_FAIL = "node -e \"console.error('took ' + Date.now() + 'ms'); process.exit(1)\"";
+
+function clock(values) {
+  let index = 0;
+
+  return () => values[Math.min(index++, values.length - 1)];
+}
 
 function collector() {
   const lines = [];
@@ -428,6 +437,7 @@ test("discovered checks keep their family and file-type limits", () => {
     "bunfig.toml": "[fmt]\n",
   });
   assert.deepEqual(planChecks(bun, ["js"]), [
+    { name: "format", command: "bun fmt --check {files}", scope: "files", families: ["js"] },
     { name: "lint", command: "bun run lint:check", families: ["js"] },
     { name: "typecheck", command: "bun run typecheck", families: ["js"] },
     { name: "test", command: "bun run test", families: ["js"] },
@@ -510,7 +520,7 @@ test("dprint wrappers are translated into a package-manager check run", () => {
     "package-lock.json": "{}\n",
   });
   assert.deepEqual(planChecks(npm, ["js"]), [
-    { name: "format", command: "npx --no-install dprint check .", families: ["js"] },
+    { name: "format", command: "npm run fmt", families: ["js"] },
   ]);
 
   const writer = plain("js-dprint-writer");
@@ -522,8 +532,8 @@ test("dprint wrappers are translated into a package-manager check run", () => {
   });
   assert.deepEqual(
     planChecks(writer, ["js"]),
-    [],
-    "a writing formatter is skipped rather than rewritten",
+    [{ name: "format", command: "bun fmt --check {files}", scope: "files", families: ["js"] }],
+    "a writing formatter is dropped in favour of the repository's check-mode formatter",
   );
 
   for (const [name, scripts] of [
@@ -1140,4 +1150,207 @@ test("the command line adapter reports fail-open verdicts too", () => {
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), {});
   assert.match(run.stderr, /invalid \.quality-gate\.json/);
+});
+
+test("writer flags survive quoting and assignment forms", () => {
+  const quoted = plain("js-quoted-writer");
+
+  write(quoted, { "package.json": JSON.stringify({ scripts: { lint: 'eslint "--fix" .' } }) });
+  assert.deepEqual(
+    planChecks(quoted, ["js"]),
+    [],
+    "the shell strips the quotes before eslint sees --fix",
+  );
+
+  const assigned = plain("js-assigned-writer");
+
+  write(assigned, {
+    "package.json": JSON.stringify({ scripts: { lint: "biome check --write=true ." } }),
+  });
+  assert.deepEqual(
+    planChecks(assigned, ["js"]),
+    [],
+    "an assignment form is the same writer argument",
+  );
+
+  const quotedCheck = plain("js-quoted-check");
+
+  write(quotedCheck, {
+    "package.json": JSON.stringify({ scripts: { fmt: 'prettier "--check" .' } }),
+  });
+  assert.deepEqual(
+    planChecks(quotedCheck, ["js"]),
+    [{ name: "format", command: "npm run fmt", families: ["js"] }],
+    "a quoted check flag stays eligible",
+  );
+});
+
+test("rename detection reports both sides of a rename", () => {
+  const directory = repository("rename", {
+    "app.py": "x = 1\n",
+    "app.ts": "export const one = 1;\n",
+  });
+
+  const before = fingerprint(directory);
+
+  git(directory, "mv", "app.py", "app.txt");
+
+  const paths = changedPaths(directory);
+
+  assert.ok(paths.includes("app.py"), "the source of a rename must stay in the change list");
+  assert.ok(paths.includes("app.txt"), "the destination of a rename must be in the change list");
+  assert.deepEqual([...groupByFamily(directory, paths).keys()], ["py"]);
+  assert.notEqual(fingerprint(directory), before, "a rename changes the fingerprint");
+});
+
+test("every invocation in a chain is judged on its own", () => {
+  const forwarded = plain("js-chain-lint");
+
+  write(forwarded, {
+    "package.json": JSON.stringify({ scripts: { lint: "npm run fmt", fmt: "dprint fmt ." } }),
+  });
+  assert.deepEqual(
+    planChecks(forwarded, ["js"]),
+    [{ name: "format", command: "npx --no-install dprint check .", families: ["js"] }],
+    "the lint script is skipped and only the translated check-mode command is left",
+  );
+
+  const compound = plain("js-chain-format");
+
+  write(compound, {
+    "package.json": JSON.stringify({ scripts: { fmt: "dprint fmt . && prettier --check ." } }),
+  });
+  assert.deepEqual(
+    planChecks(compound, ["js"]),
+    [],
+    "a chain cannot borrow the check mode of its safe half",
+  );
+
+  const configuredFixer = plain("js-chain-ruff");
+
+  write(configuredFixer, { "package.json": JSON.stringify({ scripts: { lint: "ruff check ." } }) });
+  assert.deepEqual(
+    planChecks(configuredFixer, ["js"]),
+    [],
+    "a plain ruff check inherits fix configuration, so it is skipped",
+  );
+
+  const overridden = plain("js-chain-ruff-safe");
+
+  write(overridden, {
+    "package.json": JSON.stringify({ scripts: { lint: "ruff check --no-fix ." } }),
+  });
+  assert.deepEqual(
+    planChecks(overridden, ["js"]),
+    [{ name: "lint", command: "npm run lint", families: ["js"] }],
+    "an explicit --no-fix makes the ruff invocation eligible",
+  );
+
+  const mixedTest = plain("js-chain-test");
+
+  write(mixedTest, {
+    "package.json": JSON.stringify({ scripts: { test: "cargo fmt && cargo test" } }),
+  });
+  assert.deepEqual(
+    planChecks(mixedTest, ["js"]),
+    [],
+    "a test script that also formats rewrites files",
+  );
+});
+
+test("each ruff invocation is protected independently", () => {
+  const directory = plain("config-ruff-compound");
+
+  write(directory, {
+    ".quality-gate.json": JSON.stringify({
+      checks: [{ name: "lint", command: "ruff check src && ruff check tests" }],
+    }),
+  });
+  assert.deepEqual(
+    loadConfig(directory).checks.map((check) => check.command),
+    ["ruff check --no-fix src && ruff check --no-fix tests"],
+  );
+
+  write(directory, {
+    ".quality-gate.json": JSON.stringify({
+      checks: [{ name: "lint", command: "ruff check --no-fix src && ruff check tests" }],
+    }),
+  });
+  assert.deepEqual(
+    loadConfig(directory).checks.map((check) => check.command),
+    ["ruff check --no-fix src && ruff check --no-fix tests"],
+    "an existing override must not shield the other invocation",
+  );
+
+  write(directory, {
+    ".quality-gate.json": JSON.stringify({
+      checks: [{ name: "pipes", command: "ruff check . | tee log.txt; ruff check api" }],
+    }),
+  });
+  assert.deepEqual(
+    loadConfig(directory).checks.map((check) => check.command),
+    ["ruff check --no-fix . | tee log.txt; ruff check --no-fix api"],
+    "shell operators survive normalization",
+  );
+});
+
+test("an incomplete fingerprint still resets the blocked budget", () => {
+  const directory = configure(repository("token", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: FAIL }],
+    max_blocks: 1,
+  });
+
+  const dataRoot = path.join(workspace, "data-token");
+
+  const attempt = (turn, now) =>
+    evaluateStop(
+      { hook_event_name: "Stop", session_id: "session-1", turn_id: turn, cwd: directory },
+      { dataRoot, env: ENV, now: () => now },
+    );
+
+  write(directory, {
+    "extra.bin": "x".repeat(2 * 1024 * 1024 + 8),
+    "app.ts": "export const one = 2;\n",
+  });
+
+  assert.equal(fingerprint(directory), null);
+  assert.equal(attempt("turn-1", 1_000_000).block, true);
+  assert.equal(attempt("turn-2", 1_020_000).exhausted, true);
+
+  write(directory, { "app.ts": "export const one = 3;\n" });
+  const renewed = attempt("turn-3", 1_040_000);
+
+  assert.equal(renewed.block, true, "new work must not stay allowed on red checks");
+  assert.equal(renewed.blocks, 1);
+});
+
+test("a duplicate delivery never re-runs the sweep", () => {
+  const run = counter("duplicate");
+
+  const directory = configure(repository("duplicate", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "test", command: `${run.command} && node -e "process.exit(1)"` }],
+    max_blocks: 2,
+  });
+
+  const dataRoot = path.join(workspace, "data-duplicate");
+
+  write(directory, { "app.ts": "export const one = 2;\n" });
+
+  const event = { hook_event_name: "Stop", session_id: "s", turn_id: "t", cwd: directory };
+
+  const first = evaluateStop(event, { dataRoot, env: ENV, now: clock([1_000_000, 1_003_000]) });
+
+  assert.equal(first.blocks, 1);
+  assert.equal(run.ticks(), 1);
+  assert.equal(
+    readState(dataRoot, directory).blocked_at,
+    1_000_000,
+    "the duplicate window is measured from arrival, not from completion",
+  );
+
+  const again = evaluateStop(event, { dataRoot, env: ENV, now: clock([1_004_000, 1_008_000]) });
+
+  assert.equal(again.blocks, 1, "a slow suite must not cost a duplicate delivery an attempt");
+  assert.equal(again.reason, first.reason);
+  assert.equal(run.ticks(), 1, "the duplicate reuses the recorded verdict instead of re-running");
 });
