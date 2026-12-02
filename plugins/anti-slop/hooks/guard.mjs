@@ -3,6 +3,7 @@
 import { lstat, open, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { diffArrays } from "../dist/diff-arrays.mjs";
 import {
   isGeneratedSource,
   isSafeWorkspaceFile,
@@ -177,8 +178,8 @@ function editedIndices(before, after) {
   const oldLength = oldEnd - prefix;
   const newLength = newEnd - prefix;
 
-  if (oldLength * newLength > 1_000_000) {
-    throw new Error("edit is too large to locate changed lines precisely");
+  if ((oldLength + 1) * (newLength + 1) > 1_000_000) {
+    return sparseEdits(original, result, prefix, oldEnd, newEnd);
   }
 
   const scores = Array.from({ length: oldLength + 1 }, () => new Uint32Array(newLength + 1));
@@ -216,22 +217,63 @@ function editedIndices(before, after) {
     }
   }
 
-  const moved = new Set();
-  const added = [];
+  return excludeMovedLines(additions, removals);
+}
 
-  for (const addition of additions) {
-    const match = removals.findIndex(
-      (removal, index) => !moved.has(index) && removal.text === addition.text,
-    );
+function sparseEdits(original, result, prefix, oldEnd, newEnd) {
+  const chunks = diffArrays(original.slice(prefix, oldEnd), result.slice(prefix, newEnd), {
+    timeout: 250,
+  });
 
-    if (match >= 0) moved.add(match);
-    else if (addition.text) added.push(addition.index);
+  if (!chunks) throw new Error("edit is too large to locate changed lines precisely");
+
+  const additions = [];
+  const removals = [];
+  let next = prefix;
+
+  for (const chunk of chunks) {
+    if (chunk.removed) {
+      const anchor = Math.min(next, Math.max(result.length - 1, 0));
+
+      for (const text of chunk.value) removals.push({ text, anchor });
+      continue;
+    }
+
+    if (chunk.added) {
+      for (const [offset, text] of chunk.value.entries()) {
+        additions.push({ text, index: next + offset });
+      }
+    }
+
+    next += chunk.value.length;
   }
 
-  return {
-    added,
-    anchors: removals.flatMap((removal, index) => (moved.has(index) ? [] : [removal.anchor])),
-  };
+  return excludeMovedLines(additions, removals);
+}
+
+function excludeMovedLines(additions, removals) {
+  const removedCounts = new Map();
+  const movedCounts = new Map();
+  const added = [];
+  const anchors = [];
+
+  for (const { text } of removals) removedCounts.set(text, (removedCounts.get(text) ?? 0) + 1);
+
+  for (const { text, index } of additions) {
+    const moved = movedCounts.get(text) ?? 0;
+
+    if (moved < (removedCounts.get(text) ?? 0)) movedCounts.set(text, moved + 1);
+    else if (text) added.push(index);
+  }
+
+  for (const { text, anchor } of removals) {
+    const moved = movedCounts.get(text) ?? 0;
+
+    if (moved > 0) movedCounts.set(text, moved - 1);
+    else anchors.push(anchor);
+  }
+
+  return { added, anchors };
 }
 
 export function changedLines(before, after) {
@@ -328,7 +370,9 @@ export function projectedEdit(change, text, phase, replaceAll) {
       throw new Error("edit context must identify the requested locations exactly");
     }
 
-    return changedLines(source, parts.join(normalize(after)));
+    // Blocking compares finding counts in the original and proposed text; only
+    // post-edit advice needs precise line attribution for whole-file snapshots.
+    return { text: parts.join(normalize(after)), touched: new Set(), deletionAnchors: new Set() };
   }
 
   const fragment = phase === "pre" ? before : after;

@@ -53,7 +53,7 @@ jobs:
       - name: Check workspace layout and required bundles before building
         run: |
           node --test tools/opencode-plugins.test.mjs
-          git ls-files --error-unmatch plugins/anti-slop/dist/anti-slop.mjs plugins/anti-slop/dist/anti-slop-effect.mjs
+          git ls-files --error-unmatch plugins/anti-slop/dist/anti-slop.mjs plugins/anti-slop/dist/anti-slop-effect.mjs plugins/anti-slop/dist/diff-arrays.mjs
 
       - name: Install locked workspace dependencies
         run: bun install --frozen-lockfile

@@ -7,6 +7,7 @@ const assets = [
   "THIRD_PARTY_NOTICES.md",
   "dist/anti-slop.mjs",
   "dist/anti-slop-effect.mjs",
+  "dist/diff-arrays.mjs",
   "hooks/guard.mjs",
   "hooks/post-guard.mjs",
   "hooks/oxlint-runtime.mjs",

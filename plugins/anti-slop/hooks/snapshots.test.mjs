@@ -47,7 +47,8 @@ test("pre-edit projection handles replaceAll and LF input for a CRLF file", asyn
 
   const file = path.join(cwd, "types.ts");
   const oldString = "type Item = string;\nexport type Value = Item;";
-  const before = [oldString, oldString].join("\n").replaceAll("\n", "\r\n");
+  const unchanged = Array.from({ length: 1_100 }, (_, index) => `// unchanged ${index}`);
+  const before = [oldString, ...unchanged, oldString].join("\n").replaceAll("\n", "\r\n");
   const originals = new Map([[file, before]]);
 
   await writeFile(file, before);
@@ -68,4 +69,37 @@ test("pre-edit projection handles replaceAll and LF input for a CRLF file", asyn
 
   assert.equal(result.permissionDecision, "deny");
   assert.equal(result.permissionDecisionReason.match(/\[unknown-type-alias\]/g)?.length, 2);
+});
+
+test("post-edit review attributes distant changes without reporting existing findings", async (t) => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "anti-slop-snapshot-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+
+  const file = path.join(cwd, "code.js");
+  const unchanged = Array.from({ length: 1_100 }, () => "// unchanged");
+  unchanged[500] = "function isOldRecord(value) { return typeof value === 'object'; }";
+
+  const before = ["const first = 1;", ...unchanged, "const last = 1;"].join("\n");
+
+  const after = [
+    "function isFirstRecord(value) { return typeof value === 'object'; }",
+    ...unchanged,
+    "function isLastRecord(value) { return typeof value === 'object'; }",
+  ].join("\n");
+
+  await writeFile(file, after);
+
+  const advisory = await reviewEdit(
+    {
+      cwd,
+      toolName: "write",
+      toolArgs: { path: "code.js", content: after },
+      toolResult: { resultType: "success" },
+    },
+    { originals: new Map([[file, before]]), lint: async () => [] },
+  );
+
+  assert.match(advisory.additionalContext, /code\.js:1 /);
+  assert.match(advisory.additionalContext, /code\.js:1102 /);
+  assert.doesNotMatch(advisory.additionalContext, /code\.js:502 /);
 });
