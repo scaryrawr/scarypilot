@@ -1,0 +1,51 @@
+{
+  "name": "@scaryrawr/pi-mxc",
+  "version": "0.1.0",
+  "description": "MXC-backed built-in tool sandboxing for pi",
+  "keywords": [
+    "mxc",
+    "pi-package",
+    "sandbox"
+  ],
+  "license": "MIT",
+  "author": "Mike Wallio",
+  "files": [
+    "extensions",
+    "docs",
+    "README.md",
+    "pi-mxc.example.json"
+  ],
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --exclude '**/*.integration.test.ts'",
+    "test:run": "bun run test",
+    "test:integration": "vitest run tests/mxc.integration.test.ts tests/files.integration.test.ts",
+    "test:rpc": "python3 tests/verify-rpc.py",
+    "check": "tsrs -p ./tsconfig.json"
+  },
+  "dependencies": {
+    "@microsoft/mxc-sdk": "1.0.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.6.1",
+    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@earendil-works/pi-tui": "1.6.1",
+    "@types/node": "^26.6.4",
+    "tsrs": "0.22.0-ts7.1.0-beta",
+    "typebox": "^1.3.34",
+    "vitest": "^5.0.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/mxc.ts"
+    ]
+  }
+}

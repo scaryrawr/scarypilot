@@ -1,10 +1,10 @@
 # ScaryPilot plugin marketplace
 
-Plugins for GitHub Copilot, Codex, and OpenCode, including shared workflow
+Plugins for GitHub Copilot, Codex, OpenCode, and Pi, including shared workflow
 skills, native integrations, and local media helpers. Copilot and Codex read
 their own marketplace entrypoint. Shared plugins use one skill tree and
-separate native manifests, not two maintained copies. OpenCode plugins live
-in a separate Bun workspace area and are published as npm packages.
+separate native manifests, not two maintained copies. OpenCode and Pi have
+separate npm-compatible packages in the Bun workspace.
 
 ## Quick Start
 
@@ -57,12 +57,21 @@ OpenCode plugins ship as npm packages from the workspace at
 
 Each package links to its installation guide for loading it from this checkout.
 
+### Pi
+
+The [Pi workspace](./pi-plugins/README.md) contains Agent Plugins, Copilot model discovery, Digivolve, Local LLM, MXC sandbox, and Webfetch. Try a package from an installed checkout without changing Pi settings:
+
+```sh
+bun install --frozen-lockfile
+pi -e ./pi-plugins/webfetch
+```
+
 ### Develop plugins
 
 Use the repo-local [`create-plugin` skill](./.agents/skills/create-plugin/SKILL.md)
-to scaffold or sync publications for OpenCode, Codex, and Copilot. Describe the
+to scaffold or sync publications for Pi, OpenCode, Codex, and Copilot. Describe the
 feature and any host or version requirements. See the
-[OpenCode workspace guide](./opencode-plugins/README.md) for npm packages.
+[OpenCode](./opencode-plugins/README.md) and [Pi](./pi-plugins/README.md) workspace guides for npm packages.
 
 ## Copilot plugins
 
@@ -114,7 +123,9 @@ require native extension support.
 
 OpenCode plugins use a different format: one npm package with server, TUI,
 GUI, and RPC parts from `@opencode/plugin`, managed by the Bun workspace in
-`opencode-plugins/`. They are not registered in the native marketplaces.
+`opencode-plugins/`. Pi packages in `pi-plugins/` declare their TypeScript
+extension entry points and other resources in the `pi` field of `package.json`.
+Neither package type is registered in the Copilot or Codex marketplaces.
 
 Copilot reads `.github/plugin/marketplace.json` and each root `plugin.json`.
 Codex reads `.agents/plugins/marketplace.json` and `.codex-plugin/plugin.json`.
@@ -200,3 +211,4 @@ Interested in adding plugins to this marketplace? Check out the plugin developme
 - [Marketplace Configuration](./.github/plugin/marketplace.json)
 - [Codex marketplace configuration](./.agents/plugins/marketplace.json)
 - [OpenCode plugin workspace](./opencode-plugins/README.md)
+- [Pi plugin workspace](./pi-plugins/README.md)

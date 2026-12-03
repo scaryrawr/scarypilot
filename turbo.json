@@ -23,6 +23,9 @@
     "@scarypilot/opencode-anti-slop#check": {
       "dependsOn": ["build"]
     },
+    "test:run": {
+      "cache": false
+    },
     "check": {
       "dependsOn": ["^check"]
     }

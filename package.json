@@ -4,6 +4,7 @@
   "type": "module",
   "workspaces": [
     "opencode-plugins/*",
+    "pi-plugins/*",
     "plugins/anti-slop"
   ],
   "scripts": {
@@ -11,7 +12,8 @@
     "check": "turbo run check",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix --allow all --deny anti-slop/require-readable-spacing .",
-    "test": "node --test tools/plugin-manifests.test.mjs tools/opencode-plugins.test.mjs tools/copilot-stop.test.mjs tools/opencode-stop.test.mjs"
+    "test": "node --test tools/plugin-manifests.test.mjs tools/opencode-plugins.test.mjs tools/copilot-stop.test.mjs tools/opencode-stop.test.mjs && bun run test:pi",
+    "test:pi": "turbo run test:run --filter='./pi-plugins/*'"
   },
   "devEngines": {
     "packageManager": {

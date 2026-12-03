@@ -1,0 +1,40 @@
+{
+  "name": "@scaryrawr/pi-agent-plugins",
+  "version": "0.1.0",
+  "description": "Agent Plugins package loader for pi",
+  "keywords": [
+    "agent-plugins",
+    "pi-package"
+  ],
+  "license": "MIT",
+  "author": "Mike Wallio",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:run": "bun run test",
+    "check": "tsrs -p ./tsconfig.json"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@types/node": "^26.6.4",
+    "tsrs": "0.22.0-ts7.1.0-beta",
+    "typebox": "^1.3.34",
+    "vitest": "^5.0.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=0.99.1",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "files": [
+    "src/*.ts",
+    "!src/*.test.ts"
+  ]
+}

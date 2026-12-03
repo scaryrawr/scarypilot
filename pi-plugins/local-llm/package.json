@@ -1,0 +1,49 @@
+{
+  "name": "@scaryrawr/pi-local-llm",
+  "version": "1.0.0",
+  "description": "",
+  "license": "MIT",
+  "author": "",
+  "type": "module",
+  "exports": {
+    "./extensions/config": "./extensions/config.ts",
+    "./extensions/local-ai": "./extensions/local-ai.ts",
+    "./extensions/ollama": "./extensions/ollama.ts",
+    "./extensions/lmstudio": "./extensions/lmstudio.ts",
+    "./extensions/omlx": "./extensions/omlx.ts",
+    "./extensions/geniex": "./extensions/geniex.ts",
+    "./extensions/osaurus": "./extensions/osaurus.ts"
+  },
+  "scripts": {
+    "test:run": "vitest run",
+    "check": "tsrs -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@earendil-works/pi-tui": "1.6.1",
+    "@types/node": "^26.6.4",
+    "tsrs": "0.22.0-ts7.1.0-beta",
+    "typebox": "^1.3.34",
+    "vitest": "^5.0.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "extensions/local-ai.ts",
+      "extensions/ollama.ts",
+      "extensions/osaurus.ts",
+      "extensions/lmstudio.ts",
+      "extensions/omlx.ts",
+      "extensions/geniex.ts"
+    ]
+  },
+  "files": [
+    "extensions/*.ts",
+    "!extensions/*.test.ts",
+    "pi-local-llm.example.json"
+  ]
+}
