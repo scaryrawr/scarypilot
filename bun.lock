@@ -64,7 +64,7 @@
     },
     "pi-plugins/copilot": {
       "name": "@scaryrawr/pi-copilot",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "devDependencies": {
         "@earendil-works/pi-ai": "1.6.1",
         "@earendil-works/pi-coding-agent": "1.6.1",
