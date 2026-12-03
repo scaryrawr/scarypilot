@@ -1,0 +1,23 @@
+{
+  "name": "@scarypilot/opencode-safari",
+  "version": "0.1.0",
+  "description": "Registers Apple's local Safari MCP server (safaridriver --mcp) for OpenCode",
+  "license": "MIT",
+  "repository": "https://github.com/scaryrawr/scarypilot",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "check": "bun check"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}
