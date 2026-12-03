@@ -8,6 +8,7 @@ export default Plugin.define({
   id: "scarypilot-safari",
   async setup(ctx) {
     await ctx.mcp.transform((editor) => {
+      if (editor.get("safari-mcp")) return;
       editor.set("safari-mcp", {
         type: "local",
         command: ["/usr/bin/safaridriver", "--mcp"],
