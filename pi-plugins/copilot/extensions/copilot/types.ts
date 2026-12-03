@@ -93,8 +93,9 @@ export const ModelResponseParser = Compile(Models);
 // Cache
 // ---------------------------------------------------------------------------
 
-/** Cached payload plus the time it was fetched. */
+/** Cached payload, its credential/endpoint fingerprint, and when it was fetched. */
 export const ModelsCached = Type.Object({
+  cacheKey: Type.String({ pattern: "^[a-f0-9]{64}$" }),
   content: Models,
   cachedAt: Type.String(),
 });

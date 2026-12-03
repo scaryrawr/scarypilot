@@ -2,8 +2,7 @@
  * HTTP client for Copilot's `/models` endpoint, with cache-first fetching.
  */
 
-import { loadCachedModels, saveCachedModels } from "./cache.js";
-import { getGitHubCopilotBaseUrl } from "./compat.js";
+import { type CopilotDiscovery, loadCachedModels, saveCachedModels } from "./cache.js";
 import {
   COPILOT_API_VERSION,
   COPILOT_HEADERS,
@@ -82,19 +81,16 @@ async function fetchWithRateLimitRetry(
  * is bypassed and refreshed. Network/parse failures resolve to `undefined`.
  */
 export async function fetchCopilotModels(
-  accessToken: string,
-  enterpriseDomain?: string,
+  { accessToken, baseUrl, cacheKey }: CopilotDiscovery,
   options?: { force?: boolean; signal?: AbortSignal },
 ): Promise<ModelResponse | undefined> {
   if (!options?.force) {
-    const cached = await loadCachedModels();
+    const cached = await loadCachedModels(cacheKey);
 
     if (cached) return cached.content;
   }
 
   try {
-    const baseUrl = getGitHubCopilotBaseUrl(accessToken, enterpriseDomain);
-
     const response = await fetchWithRateLimitRetry(
       `${baseUrl}/models`,
       {
@@ -109,7 +105,7 @@ export async function fetchCopilotModels(
     if (!response.ok) return undefined;
 
     const payload = ModelResponseParser.Decode(await response.json());
-    await saveCachedModels(payload);
+    await saveCachedModels(cacheKey, payload);
 
     return payload;
   } catch {

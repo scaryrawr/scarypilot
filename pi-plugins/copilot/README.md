@@ -2,7 +2,7 @@
 
 Use your account's GitHub Copilot models in `pi`.
 
-The extension fetches the models available to your account and maps them to Pi's model format. It uses Pi's built-in `github-copilot` provider for [OAuth](https://github.com/earendil-works/pi/blob/main/packages/ai/src/utils/oauth/github-copilot.ts), credential storage, and token refresh. A local model cache lets it load models without waiting for a network request.
+The extension fetches the models available to your account and maps them to Pi's model format. It uses Pi's built-in `github-copilot` provider for [OAuth](https://github.com/earendil-works/pi/blob/main/packages/ai/src/utils/oauth/github-copilot.ts), credential storage, and token refresh. A local cache lets it load models without waiting for a network request. The cache matches the current login and Copilot endpoint using a fingerprint, not a stored token. When scoped discovery data is unavailable, the extension falls back to Pi's built-in catalog.
 
 ## Install
 

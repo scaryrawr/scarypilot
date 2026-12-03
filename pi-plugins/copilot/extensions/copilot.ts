@@ -9,7 +9,7 @@
 
 import type { ProviderConfig, SessionStartEvent } from "@earendil-works/pi-coding-agent";
 
-import { loadCachedModels } from "./copilot/cache.js";
+import { copilotDiscovery } from "./copilot/cache.js";
 import { getEnterpriseDomain, loadStoredCopilotCredentials } from "./copilot/credentials.js";
 import { createCopilotState } from "./copilot/state.js";
 
@@ -39,57 +39,56 @@ export default async function (pi: CopilotExtensionApi) {
 
   const state = createCopilotState(providerConfig);
 
-  async function refreshModels(
-    accessToken: string,
-    enterpriseDomain?: string,
-    options?: { force?: boolean; signal?: AbortSignal },
-  ): Promise<boolean> {
-    return state.refresh(accessToken, enterpriseDomain, options);
-  }
-
-  // pi publishes whatever this hook returns, so it must never yield an empty
-  // list: that would delete every Copilot model until the next refresh.
-  // Without OAuth credentials we keep the last known (curated) projection.
+  // Pi publishes this list itself; re-registering here would invalidate that publication.
   providerConfig.refreshModels = async (context) => {
     const credentials = context.credential;
 
-    if (credentials?.type !== "oauth") {
-      await state.reproject();
+    if (credentials?.type === "oauth") {
+      const discovery = copilotDiscovery(
+        credentials.access,
+        getEnterpriseDomain(credentials),
+        credentials.refresh,
+      );
 
-      return providerConfig.models ?? [];
-    }
-
-    const enterpriseDomain = getEnterpriseDomain(credentials);
-
-    if (context.allowNetwork) {
-      await refreshModels(credentials.access, enterpriseDomain, {
-        signal: context.signal,
-        force: context.force === true,
-      });
+      await state.update(
+        discovery,
+        context.allowNetwork
+          ? { signal: context.signal, force: context.force === true }
+          : undefined,
+      );
     } else {
-      await state.reproject(credentials.access, enterpriseDomain);
+      await state.update();
     }
 
     return providerConfig.models ?? [];
   };
 
-  // Surface a warm cache before pi starts a session. It is refreshed below
-  // using pi's OAuth-aware API-key resolution path.
-  state.setPayload((await loadCachedModels())?.content);
-  await state.reproject();
+  // Bootstrap from disk only, and only if the cache matches the stored login.
+  const stored = await loadStoredCopilotCredentials();
+  await state.update(
+    stored
+      ? copilotDiscovery(stored.access, getEnterpriseDomain(stored), stored.refresh)
+      : undefined,
+  );
 
   pi.on("session_start", async (_event, ctx) => {
     const accessToken = await ctx.modelRegistry.getApiKeyForProvider("github-copilot");
 
-    if (!accessToken) return;
+    const storedCredentials = accessToken ? await loadStoredCopilotCredentials() : undefined;
+    // Pi can resolve an override instead of the stored login. Only use the
+    // store's account and enterprise domain if it contains the resolved token.
+    const matchingLogin = storedCredentials?.access === accessToken ? storedCredentials : undefined;
 
-    const storedCredentials = await loadStoredCopilotCredentials();
-    const enterpriseDomain = storedCredentials ? getEnterpriseDomain(storedCredentials) : undefined;
-    const signal = ctx.signal;
+    const discovery = accessToken
+      ? copilotDiscovery(
+          accessToken,
+          matchingLogin ? getEnterpriseDomain(matchingLogin) : undefined,
+          matchingLogin?.refresh,
+        )
+      : undefined;
 
-    // Outside pi's refresh lifecycle, so re-registering here is the only way to
-    // publish a payload discovered after startup.
-    if (await refreshModels(accessToken, enterpriseDomain, signal ? { signal } : undefined)) {
+    // Outside the refresh hook, re-register to publish discovery or clear old models.
+    if (await state.update(discovery, ctx.signal ? { signal: ctx.signal } : {})) {
       pi.registerProvider("github-copilot", providerConfig);
     }
   });

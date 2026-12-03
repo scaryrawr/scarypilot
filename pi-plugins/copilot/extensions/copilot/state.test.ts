@@ -9,7 +9,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { OAuthCredentials } from "@earendil-works/pi-ai";
 import type { ProviderConfig } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,11 +19,8 @@ process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-copilot-state-"
 
 const { createCopilotState } = await import("./state.js");
 
-const credentials: OAuthCredentials = {
-  refresh: "github-token",
-  access: "copilot-token",
-  expires: Date.now() + 60_000,
-};
+const { copilotDiscovery, saveCachedModels } = await import("./cache.js");
+const discovery = copilotDiscovery("copilot-token", undefined, "github-token");
 
 const initialPayload = {
   data: [{ id: "initial", model_picker_enabled: true }],
@@ -35,8 +31,9 @@ const refreshedPayload = {
 } satisfies ModelResponse;
 
 describe("createCopilotState", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.unstubAllGlobals();
+    await saveCachedModels(discovery.cacheKey, initialPayload);
   });
 
   it("keeps the last usable payload when refreshing the model list fails", async () => {
@@ -45,13 +42,10 @@ describe("createCopilotState", () => {
 
     const providerConfig: ProviderConfig = {};
     const state = createCopilotState(providerConfig);
-    state.setPayload(initialPayload);
+    await state.update(discovery);
 
-    await expect(state.refresh(credentials.access, undefined, { force: true })).resolves.toBe(
-      false,
-    );
+    await expect(state.update(discovery, { force: true })).resolves.toBe(false);
 
-    expect(state.getPayload()).toBe(initialPayload);
     expect(providerConfig.models?.map((model) => model.id)).toEqual(["initial"]);
   });
 
@@ -61,11 +55,21 @@ describe("createCopilotState", () => {
 
     const providerConfig: ProviderConfig = {};
     const state = createCopilotState(providerConfig);
-    state.setPayload(initialPayload);
+    await state.update(discovery);
 
-    await expect(state.refresh(credentials.access, undefined, { force: true })).resolves.toBe(true);
+    await expect(state.update(discovery, { force: true })).resolves.toBe(true);
 
-    expect(state.getPayload()).toEqual(refreshedPayload);
     expect(providerConfig.models?.map((model) => model.id)).toEqual(["refreshed"]);
+  });
+
+  it("republishes the fallback if discovery fails after a login change", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("nope", { status: 500 })));
+    const providerConfig: ProviderConfig = {};
+    const state = createCopilotState(providerConfig);
+    await state.update(discovery);
+
+    await expect(state.update(copilotDiscovery("new-token"), {})).resolves.toBe(true);
+    expect(providerConfig.models?.length).toBeGreaterThan(0);
+    expect(providerConfig.models?.map((model) => model.id)).not.toContain("initial");
   });
 });

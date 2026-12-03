@@ -16,14 +16,25 @@ import { Value } from "typebox/value";
 
 import { MODELS_STORE } from "./constants.js";
 
-/**
- * Identity contract for persisted overlay entries. pi stores full `Model`
- * records (and occasionally junk) there; the wrapper tolerates any entry
- * value and `isModel` validates each one we actually merge.
- */
+// Reject partial and non-chat entries before using persisted model metadata.
 const StoredModelSchema = Type.Object({
-  id: Type.String(),
-  name: Type.String(),
+  type: Type.Optional(Type.Literal("chat")),
+  id: Type.String({ minLength: 1 }),
+  name: Type.String({ minLength: 1 }),
+  api: Type.String({ minLength: 1 }),
+  baseUrl: Type.String({ minLength: 1 }),
+  reasoning: Type.Boolean(),
+  input: Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")]), {
+    minItems: 1,
+  }),
+  cost: Type.Object({
+    input: Type.Number({ minimum: 0 }),
+    output: Type.Number({ minimum: 0 }),
+    cacheRead: Type.Number({ minimum: 0 }),
+    cacheWrite: Type.Number({ minimum: 0 }),
+  }),
+  contextWindow: Type.Integer({ minimum: 1 }),
+  maxTokens: Type.Integer({ minimum: 1 }),
 });
 
 const CopilotStoreSchema = Type.Object({
@@ -33,10 +44,6 @@ const CopilotStoreSchema = Type.Object({
     }),
   ),
 });
-
-function isModel(value: unknown): value is Model<Api> {
-  return Value.Check(StoredModelSchema, value);
-}
 
 /**
  * Read pi's persisted dynamic catalog for Copilot.
@@ -50,29 +57,33 @@ async function loadStoredCatalogModels(): Promise<Model<Api>[]> {
 
     const models = parsed["github-copilot"]?.models ?? [];
 
-    // pi persists the overlay with `provider` set; stamp it anyway so partial
-    // payloads still project onto the right provider.
-    return models.flatMap((model) =>
-      isModel(model) ? [{ ...model, provider: "github-copilot" }] : [],
-    );
+    const validated: Model<Api>[] = [];
+
+    for (const model of models) {
+      if (Value.Check(StoredModelSchema, model)) {
+        validated.push({ ...model, provider: "github-copilot" });
+      }
+    }
+
+    return validated;
   } catch {
     return [];
   }
 }
 
-/**
- * Load every curated Copilot model pi knows about: the built-in catalog plus
- * the persisted dynamic overlay, which takes precedence for shared ids.
- * Best-effort: a failing catalog source just yields fewer models.
- */
-export async function loadCuratedCopilotModels(): Promise<Model<Api>[]> {
-  let curated: Model<Api>[] = [];
-
+export function loadBuiltinCopilotModels(): Model<Api>[] {
   try {
-    curated = [...getBuiltinModels("github-copilot")];
+    return [...getBuiltinModels("github-copilot")];
   } catch {
-    curated = [];
+    return [];
   }
+}
+
+/** Combine built-ins and persisted metadata for use with scoped discovery. */
+export async function loadCuratedCopilotModels(
+  builtins = loadBuiltinCopilotModels(),
+): Promise<Model<Api>[]> {
+  const curated = [...builtins];
 
   for (const model of await loadStoredCatalogModels()) {
     const index = curated.findIndex((entry) => entry.id === model.id);

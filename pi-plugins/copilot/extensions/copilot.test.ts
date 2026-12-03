@@ -22,7 +22,8 @@ process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-copilot-entry-"
 
 const { default: copilotExtension } = await import("./copilot.js");
 
-const { MODELS_CACHE } = await import("./copilot/constants.js");
+const { copilotDiscovery, saveCachedModels } = await import("./copilot/cache.js");
+const { AUTH_FILE, MODELS_CACHE } = await import("./copilot/constants.js");
 
 const refreshedCredentials = {
   type: "oauth",
@@ -70,6 +71,7 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   // Each test starts from an empty on-disk cache.
   rmSync(MODELS_CACHE, { force: true });
+  rmSync(AUTH_FILE, { force: true });
 });
 
 it("refreshes models through pi's provider refresh lifecycle", async () => {
@@ -129,31 +131,102 @@ it("discovers models with the API key resolved by pi's auth storage", async () =
   expect(registrations[1]?.models?.map((model) => model.id)).toEqual(["discovered-model"]);
 });
 
-it("serves a warm cache from disk before pi starts a session", async () => {
-  writeFileSync(
-    MODELS_CACHE,
-    JSON.stringify({
-      content: { data: [{ id: "cached-model", model_picker_enabled: true }] },
-      cachedAt: new Date().toISOString(),
-    }),
-  );
+async function seedWarmCache(): Promise<void> {
+  const { access, refresh } = refreshedCredentials;
+  writeFileSync(AUTH_FILE, JSON.stringify({ "github-copilot": refreshedCredentials }));
+  await saveCachedModels(copilotDiscovery(access, undefined, refresh).cacheKey, {
+    data: [{ id: "cached-model", model_picker_enabled: true }],
+  });
+}
+
+it("serves a warm cache for the stored login before pi starts a session", async () => {
+  await seedWarmCache();
 
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
 
-  const { pi, registrations, sessionStartHandler } = createPiStub();
-
+  const { pi, registrations } = createPiStub();
   await copilotExtension(pi);
 
-  const ctx: CopilotSessionContext = {
-    modelRegistry: { getApiKeyForProvider: async () => "refreshed-copilot-token" },
-    signal: undefined,
-  };
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(registrations[0]?.models?.map((model) => model.id)).toEqual(["cached-model"]);
+});
 
-  await sessionStartHandler(ctx);
+it("ignores a warm cache at startup when the stored login has changed", async () => {
+  await seedWarmCache();
+  writeFileSync(
+    AUTH_FILE,
+    JSON.stringify({
+      "github-copilot": { ...refreshedCredentials, refresh: "another-login" },
+    }),
+  );
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+
+  const { pi, registrations } = createPiStub();
+  await copilotExtension(pi);
 
   expect(fetchMock).not.toHaveBeenCalled();
-  expect(registrations.at(-1)?.models?.map((model) => model.id)).toContain("cached-model");
+  expect(registrations[0]?.models?.length).toBeGreaterThan(0);
+  expect(registrations[0]?.models?.map((model) => model.id)).not.toContain("cached-model");
+});
+
+it.each([
+  { ...refreshedCredentials, refresh: "another-login" },
+  { ...refreshedCredentials, enterpriseUrl: "https://example.com" },
+  undefined,
+])(
+  "drops previously published models on an offline scope change or logout (%#)",
+  async (credential) => {
+    await seedWarmCache();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { pi, registrations } = createPiStub();
+    await copilotExtension(pi);
+    expect(registrations[0]?.models?.map((model) => model.id)).toEqual(["cached-model"]);
+
+    const context: RefreshModelsContext = {
+      publish: async () => true,
+      allowNetwork: false,
+      force: false,
+      signal: new AbortController().signal,
+    };
+
+    if (credential) context.credential = credential;
+
+    const models = await registrations[0]?.refreshModels?.(context);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(models?.length).toBeGreaterThan(0);
+    expect(models?.map((model) => model.id)).not.toContain("cached-model");
+  },
+);
+
+it("does not borrow a stored Enterprise identity for a different resolved API key", async () => {
+  writeFileSync(
+    AUTH_FILE,
+    JSON.stringify({
+      "github-copilot": { ...refreshedCredentials, enterpriseUrl: "https://example.com" },
+    }),
+  );
+
+  const fetchMock = vi.fn().mockResolvedValue(new Response("nope", { status: 500 }));
+  vi.stubGlobal("fetch", fetchMock);
+
+  const { pi, sessionStartHandler } = createPiStub();
+  await copilotExtension(pi);
+  await sessionStartHandler({
+    modelRegistry: { getApiKeyForProvider: async () => "override-token" },
+    signal: undefined,
+  });
+
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+    "https://api.individual.githubcopilot.com/models",
+    expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: "Bearer override-token" }),
+    }),
+  );
 });
 
 it("never publishes an empty model list to pi", async () => {

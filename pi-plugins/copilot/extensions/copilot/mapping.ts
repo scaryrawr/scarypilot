@@ -188,13 +188,14 @@ export function toProviderModelConfigs(
   payload: ModelResponse | undefined,
   baseUrl: string,
   curatedModels: readonly Model<Api>[],
+  fallbackModels: readonly Model<Api>[] = curatedModels,
 ): ProviderModelConfig[] {
   const available = payload ? availableCopilotModels(payload, baseUrl, [...curatedModels]) : [];
 
   const models =
     available.length > 0
       ? available
-      : curatedModels.map((model) => ({ ...model, baseUrl }) satisfies Model<Api>);
+      : fallbackModels.map((model) => ({ ...model, baseUrl }) satisfies Model<Api>);
 
   return models.map(toProviderModelConfig);
 }

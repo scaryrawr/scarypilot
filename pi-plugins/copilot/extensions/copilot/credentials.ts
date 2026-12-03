@@ -16,8 +16,9 @@ const StringSchema = Type.String();
 
 /** Stored Copilot credential shape we require from `auth.json`. */
 const StoredCredentialSchema = Type.Object({
-  refresh: Type.String(),
-  access: Type.String(),
+  type: Type.Literal("oauth"),
+  refresh: Type.String({ minLength: 1 }),
+  access: Type.String({ minLength: 1 }),
   expires: Type.Optional(Type.Number()),
 });
 

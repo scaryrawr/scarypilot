@@ -16,7 +16,9 @@ process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-copilot-api-"))
 
 const { fetchCopilotModels } = await import("./api.js");
 
+const { copilotDiscovery } = await import("./cache.js");
 const { COPILOT_API_VERSION } = await import("./constants.js");
+const discovery = copilotDiscovery("token");
 
 function okResponse() {
   return new Response(JSON.stringify({ data: [] }), {
@@ -34,9 +36,7 @@ describe("fetchCopilotModels", () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse());
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(fetchCopilotModels("token", undefined, { force: true })).resolves.toEqual({
-      data: [],
-    });
+    await expect(fetchCopilotModels(discovery, { force: true })).resolves.toEqual({ data: [] });
 
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.individual.githubcopilot.com/models",
@@ -55,18 +55,33 @@ describe("fetchCopilotModels", () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse());
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(fetchCopilotModels("token", undefined, { force: true })).resolves.toEqual({
-      data: [],
-    });
+    await expect(fetchCopilotModels(discovery, { force: true })).resolves.toEqual({ data: [] });
 
     // The cache written above is what the next non-forced call serves,
     // without touching the network again.
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
 
-    await expect(fetchCopilotModels("token")).resolves.toEqual({ data: [] });
+    await expect(fetchCopilotModels(discovery)).resolves.toEqual({ data: [] });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it.each([copilotDiscovery("other-token"), copilotDiscovery("token", "example.com")])(
+    "fetches instead of using a cache for a different login or endpoint",
+    async (otherDiscovery) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(okResponse()));
+      await fetchCopilotModels(discovery, { force: true });
+
+      const fetchSpy = vi.fn().mockResolvedValue(okResponse());
+      vi.stubGlobal("fetch", fetchSpy);
+
+      await expect(fetchCopilotModels(otherDiscovery)).resolves.toEqual({ data: [] });
+      expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        `${otherDiscovery.baseUrl}/models`,
+        expect.anything(),
+      );
+    },
+  );
 
   it("retries rate-limited responses", async () => {
     const fetchMock = vi
@@ -76,9 +91,7 @@ describe("fetchCopilotModels", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(fetchCopilotModels("token", undefined, { force: true })).resolves.toEqual({
-      data: [],
-    });
+    await expect(fetchCopilotModels(discovery, { force: true })).resolves.toEqual({ data: [] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -86,7 +99,7 @@ describe("fetchCopilotModels", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("rate limited", { status: 429 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(fetchCopilotModels("token", undefined, { force: true })).resolves.toBeUndefined();
+    await expect(fetchCopilotModels(discovery, { force: true })).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalled();
   });
 
@@ -97,7 +110,7 @@ describe("fetchCopilotModels", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      fetchCopilotModels("token", undefined, { force: true, signal: controller.signal }),
+      fetchCopilotModels(discovery, { force: true, signal: controller.signal }),
     ).resolves.toBeUndefined();
     expect(fetchMock).not.toHaveBeenCalled();
   });
