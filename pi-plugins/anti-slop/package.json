@@ -1,0 +1,41 @@
+{
+  "name": "@scaryrawr/pi-anti-slop",
+  "version": "0.1.1",
+  "description": "Shared Anti-Slop edit guardrails, lint feedback, and skill for Pi",
+  "license": "MIT",
+  "repository": "https://github.com/scaryrawr/scarypilot",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "files": [
+    "extensions/anti-slop.ts",
+    "dist"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/anti-slop.ts"
+    ],
+    "skills": [
+      "./dist/skills/anti-slop"
+    ]
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "test:run": "vitest run",
+    "prepack": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "oxlint": "1.83.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.0",
+    "vitest": "^5.0.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "~1.7.0"
+  }
+}

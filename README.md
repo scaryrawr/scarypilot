@@ -59,7 +59,7 @@ Each package links to its installation guide for loading it from this checkout.
 
 ### Pi
 
-The [Pi workspace](./pi-plugins/README.md) contains Agent Plugins, Copilot model discovery, Digivolve, Local LLM, MXC sandbox, and Webfetch. Try a package from an installed checkout without changing Pi settings:
+The [Pi workspace](./pi-plugins/README.md) contains Agent Plugins, [Anti-Slop](./pi-plugins/anti-slop/README.md), Copilot model discovery, Digivolve, Local LLM, MXC sandbox, and Webfetch. Try a package from an installed checkout without changing Pi settings:
 
 ```sh
 bun install --frozen-lockfile
