@@ -6,6 +6,7 @@ lives in `opencode-plugins/<name>/` and is distributed as an npm package.
 | Package | Purpose |
 | --- | --- |
 | [`@scarypilot/opencode-anti-slop`](./anti-slop/README.md) | JavaScript and TypeScript edit checks and the shared Anti-Slop skill. |
+| [`@scarypilot/opencode-safari`](./safari/README.md) | Registers Apple's local Safari MCP server (`safaridriver --mcp`) for Safari page inspection and browser automation. |
 
 ## Add a plugin
 

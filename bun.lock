@@ -24,6 +24,16 @@
         "typescript": "^6.0.0",
       },
     },
+    "opencode-plugins/safari": {
+      "name": "@scarypilot/opencode-safari",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode/plugin": "2.4.3",
+      },
+      "devDependencies": {
+        "@types/node": "^24.0.0",
+      },
+    },
     "plugins/anti-slop": {
       "name": "@scarypilot/anti-slop",
       "version": "1.0.0",
@@ -272,6 +282,8 @@
     "@scarypilot/anti-slop": ["@scarypilot/anti-slop@workspace:plugins/anti-slop"],
 
     "@scarypilot/opencode-anti-slop": ["@scarypilot/opencode-anti-slop@workspace:opencode-plugins/anti-slop"],
+
+    "@scarypilot/opencode-safari": ["@scarypilot/opencode-safari@workspace:opencode-plugins/safari"],
 
     "@sigstore/bundle": ["@sigstore/bundle@4.0.0", "", { "dependencies": { "@sigstore/protobuf-specs": "^0.5.0" } }, "sha512-NwCl5Y0V6Di0NexvkTqdoVfmjTaQwoLM236r89KEojGmq/jMls8S+zb7yOwAPdXvbwfKDlP+lmXgAL4vKSQT+A=="],
 

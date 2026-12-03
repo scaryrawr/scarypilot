@@ -50,6 +50,10 @@ for provenance, runtime differences, and validation.
 edit checks and the shared Anti-Slop skill to OpenCode 2.4.3. See its installation
 guide for loading the package from this checkout.
 
+[Safari MCP](./opencode-plugins/safari/README.md) registers Apple's local Safari
+MCP server for page inspection and browser automation. See its installation guide
+for loading the package from this checkout.
+
 ### Develop plugins
 
 Use the repo-local [`create-plugin` skill](./.agents/skills/create-plugin/SKILL.md)
