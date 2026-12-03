@@ -53,6 +53,7 @@ OpenCode plugins ship as npm packages from the workspace at
 | --- | --- | --- | --- |
 | **opencode-anti-slop** | Code Quality | JavaScript and TypeScript edit checks and the shared Anti-Slop skill. | [📖 Docs](./opencode-plugins/anti-slop/README.md) |
 | **opencode-safari** | Browser Automation | Registers Apple's local Safari MCP server (`safaridriver --mcp`) for Safari page inspection and browser automation. | [📖 Docs](./opencode-plugins/safari/README.md) |
+| **opencode-cua-driver** | Computer Use | Registers the `cua-driver mcp` MCP server for native macOS/Windows/Linux desktop control. | [📖 Docs](./opencode-plugins/cua-driver/README.md) |
 
 Each package links to its installation guide for loading it from this checkout.
 
