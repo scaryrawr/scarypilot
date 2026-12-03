@@ -70,7 +70,8 @@ function operations(signal?: AbortSignal, spawnProcess = localWorker) {
   });
 }
 
-describe("sandboxed file tool adapters and worker protocol", () => {
+// These tests launch real Node workers; cold startup on a shared CI runner can exceed 5 seconds.
+describe("sandboxed file tool adapters and worker protocol", { timeout: 15_000 }, () => {
   it("preserves text offsets, limits and structured read results", async () => {
     writeFileSync(join(cwd, "text.txt"), "first\nsecond\nthird\nfourth");
     const ops = operations();
