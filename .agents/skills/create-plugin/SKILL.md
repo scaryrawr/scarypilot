@@ -1,14 +1,14 @@
 ---
 name: create-plugin
-description: Scaffold, port, or synchronize ScaryPilot plugins for OpenCode, Codex, and GitHub Copilot. Use when adding a plugin or host variant, changing shared plugin behavior, or updating manifests, bundles, and versions across hosts.
+description: Scaffold, port, or synchronize ScaryPilot plugins for Pi, OpenCode, Codex, and GitHub Copilot. Use for Pi packages and extensions as well as native marketplace plugins. Use when adding a plugin or host variant, changing shared plugin behavior, or updating manifests, bundles, and versions across hosts.
 ---
 
 # Create or sync a ScaryPilot plugin
 
 ## Identify the publications
 
-1. Read the repo's `AGENTS.md`. Search both marketplace catalogs and `opencode-plugins/` for the plugin, including existing aliases. Inspect its manifests, skill tree, portable helpers, adapters, and build scripts before adding a new root.
-2. Identify the user-facing behavior, target hosts, and supported host or SDK versions. For a new plugin, plan for OpenCode, Codex, and Copilot unless the request narrows the targets. For an existing plugin, review every current publication for impact; add new targets only when requested. If a capability is unavailable on a target version, use a supported path with equivalent behavior where possible and document any remaining gap.
+1. Read the repo's `AGENTS.md`. Search both marketplace catalogs, `opencode-plugins/`, and `pi-plugins/` for the plugin, including existing aliases. Inspect its manifests, skill tree, portable helpers, adapters, and build scripts before adding a new root.
+2. Identify the user-facing behavior, target hosts, and supported host or SDK versions. For a new plugin, plan for Pi, OpenCode, Codex, and Copilot unless the request narrows the targets. For an existing plugin, review every current publication for impact; add new targets only when requested. If a capability is unavailable on a target version, use a supported path with equivalent behavior where possible and document any remaining gap.
 3. Use the layouts below to create or update the requested publications. For a sync audit, compare the actual manifests, exported entry points, shipped assets, installation docs, and runtime behavior; repair drift when asked to sync.
 
 ## Scaffold each target
@@ -18,6 +18,7 @@ description: Scaffold, port, or synchronize ScaryPilot plugins for OpenCode, Cod
 | [Copilot CLI](references/copilot.md) | Use `plugins/<name>/plugin.json` and register its repo-relative `source` in `.github/plugin/marketplace.json`. Follow this repo's legacy manifest format: omit the Agent Plugins `$schema` and list only the components the plugin ships. |
 | [Codex](references/codex.md) | Reuse the Copilot root and `skills/` when both ship the feature. Add `.codex-plugin/plugin.json` and a `source: { "source": "local", "path": "./plugins/<name>" }` entry in `.agents/plugins/marketplace.json`. Use the repo's Codex compatibility manifest: omit the Agent Plugins `$schema`, share the `skills/` tree, and register only Codex components. |
 | [OpenCode](references/opencode.md) | Create an npm package under `opencode-plugins/<name>/` with only the needed exports. Keep registration out of the Copilot and Codex catalogs. |
+| [Pi](references/pi.md) | Create an npm-compatible package under `pi-plugins/<name>/` with explicit `package.json` `pi` resource paths. Keep Pi packages out of the Copilot and Codex catalogs. |
 
 Keep existing native publications at their current root when adding an adapter. First-party Copilot and Codex publications go under `plugins/`; adapted or external ones go under `external_plugins/`. Update the root README and the affected plugin README with usage, prerequisites, installation, and host differences. Preserve attribution for adapted packages.
 
@@ -30,5 +31,5 @@ Keep existing native publications at their current root when adding an adapter. 
 ## Validate what ships
 
 1. Format touched source and configuration with `bun fmt <paths>` before rebuilding bundles. Run `bun run test` and `bun run lint`, plus the relevant package tests, type checks, and build and bundle-freshness checks from `AGENTS.md`. Include rebuilt artifacts and lockfile changes. Use the same representative input and expected outcome across hosts where behavior is shared.
-2. Smoke-test changed publications from a copied, packed, or isolated install. Check discovery and a representative operation, including the host's approval and hook behavior where applicable. Use the repo's `node tools/smoke-codex-plugins.mjs` for offline Codex install and skill discovery; use an isolated Copilot mount or OpenCode config for the others. Follow the skill-eval approval rules in `AGENTS.md` for model-backed tests.
+2. Smoke-test changed publications from a copied, packed, or isolated install. Check discovery and a representative operation, including the host's approval and hook behavior where applicable. Use the repo's `node tools/smoke-codex-plugins.mjs` for offline Codex install and skill discovery; use an isolated Copilot mount, OpenCode config, or Pi agent directory for the others. Follow the skill-eval approval rules in `AGENTS.md` for model-backed tests.
 3. Summarize the result per target: published name and version, supported host or SDK versions, parity exceptions, and which checks ran. A successful build alone does not establish that the host loads the publication. Leave publishing and persistent user configuration changes for explicit approval.
