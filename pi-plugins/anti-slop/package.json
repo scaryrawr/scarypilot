@@ -1,6 +1,6 @@
 {
   "name": "@scaryrawr/pi-anti-slop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared Anti-Slop edit guardrails, lint feedback, and skill for Pi",
   "license": "MIT",
   "repository": "https://github.com/scaryrawr/scarypilot",

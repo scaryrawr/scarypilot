@@ -55,12 +55,27 @@ afterAll(async () => {
 
 let sequence = 0;
 
-async function run(input: Pick<ToolCallEvent, "toolName" | "input"> & (WriteCall | EditCall)) {
+async function start(input: WriteCall | EditCall) {
   const toolCallId = `call-${++sequence}`;
   const event = { type: "tool_call" as const, toolCallId, ...input };
   const decision = await runner.emitToolCall(event);
 
-  if (decision?.block) return { decision };
+  return { event, decision };
+}
+
+async function run(input: WriteCall | EditCall) {
+  return finish(await start(input));
+}
+
+async function finish({ event, decision }: Awaited<ReturnType<typeof start>>) {
+  const { toolCallId, toolName } = event;
+  const end = { type: "tool_execution_end" as const, toolCallId, toolName };
+
+  if (decision?.block) {
+    await runner.emit({ ...end, result: decision.reason, isError: true });
+
+    return { decision };
+  }
 
   const result =
     event.toolName === "write"
@@ -75,6 +90,8 @@ async function run(input: Pick<ToolCallEvent, "toolName" | "input"> & (WriteCall
     ...result,
     isError: false,
   });
+
+  await runner.emit({ ...end, result: feedback ?? result, isError: false });
 
   return { decision, feedback };
 }
@@ -111,6 +128,35 @@ it("blocks a chained assertion formed across two Pi edit blocks", async () => {
 
   expect(decision?.reason).toMatch(/Anti-Slop rejected.*chained/);
   expect(await readFile(join(cwd, "batch.ts"), "utf8")).toBe(original);
+});
+
+it("rejects an overlapping edit and checks the retry against the updated file", async () => {
+  await writeFile(join(cwd, "parallel.ts"), "export const value = input;\n");
+
+  const first = await start({
+    toolName: "edit",
+    input: { path: "parallel.ts", edits: [{ oldText: "input", newText: "input as unknown" }] },
+  });
+
+  const second: EditCall = {
+    toolName: "edit",
+    input: { path: join(cwd, "parallel.ts"), edits: [{ oldText: ";", newText: " as string;" }] },
+  };
+
+  const overlap = await run(second);
+
+  expect(overlap.decision).toMatchObject({
+    block: true,
+    reason: expect.stringContaining("in progress"),
+  });
+  await finish(first);
+
+  const retry = await run(second);
+
+  expect(retry.decision).toMatchObject({ block: true, reason: expect.stringContaining("chained") });
+  expect(await readFile(join(cwd, "parallel.ts"), "utf8")).toBe(
+    "export const value = input as unknown;\n",
+  );
 });
 
 it("reports a new Effect finding without reporting existing violations or undoing the edit", async () => {

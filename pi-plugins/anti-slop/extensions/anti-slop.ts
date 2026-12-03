@@ -15,11 +15,10 @@ import { isSafeWorkspaceFile } from "../dist/skills/anti-slop/scripts/scan.mjs";
 
 const require = createRequire(import.meta.url);
 const maxBytes = 1024 * 1024;
-const maxPending = 64;
 
-async function snapshot(file: string, cwd: string, allowMissing: boolean) {
-  if (!(await isSafeWorkspaceFile(file, cwd))) return;
+type Proposal = { content: string; before: string };
 
+async function snapshot(file: string, allowMissing: boolean) {
   try {
     const info = await lstat(file);
 
@@ -33,20 +32,26 @@ async function snapshot(file: string, cwd: string, allowMissing: boolean) {
   }
 }
 
-async function project(event: ToolCallEvent, cwd: string, signal?: AbortSignal) {
-  let proposal: { path: string; content: string; before: string } | undefined;
+async function project(
+  event: ToolCallEvent,
+  cwd: string,
+  claim: (file: string) => boolean,
+  signal?: AbortSignal,
+) {
+  let proposal: Proposal | undefined;
+  const canPreview = async (file: string) => (await isSafeWorkspaceFile(file, cwd)) && claim(file);
 
   if (isToolCallEventType("write", event)) {
-    if (Buffer.byteLength(event.input.content) > maxBytes) return;
-
     // Use Pi's path resolver without writing to disk.
     const tool = createWriteTool(cwd, {
       operations: {
         mkdir: async () => {},
         writeFile: async (file, content) => {
-          const before = await snapshot(file, cwd, true);
+          if (!(await canPreview(file)) || Buffer.byteLength(content) > maxBytes) return;
 
-          if (before !== undefined) proposal = { path: file, content, before };
+          const before = await snapshot(file, true);
+
+          if (before !== undefined) proposal = { content, before };
         },
       },
     });
@@ -58,14 +63,14 @@ async function project(event: ToolCallEvent, cwd: string, signal?: AbortSignal) 
     const tool = createEditTool(cwd, {
       operations: {
         access: async (file) => {
-          before = await snapshot(file, cwd, false);
+          if (await canPreview(file)) before = await snapshot(file, false);
 
           if (before === undefined) throw new Error("Source is unavailable for preview");
         },
         readFile: async () => Buffer.from(before ?? ""),
-        writeFile: async (file, content) => {
+        writeFile: async (_, content) => {
           if (before !== undefined && Buffer.byteLength(content) <= maxBytes)
-            proposal = { path: file, content, before };
+            proposal = { content, before };
         },
       },
     });
@@ -78,15 +83,44 @@ async function project(event: ToolCallEvent, cwd: string, signal?: AbortSignal) 
 }
 
 export default function antiSlop(pi: ExtensionAPI) {
-  const pending = new Map<string, NonNullable<Awaited<ReturnType<typeof project>>>>();
+  const pending = new Map<string, { file: string; proposal?: Proposal }>();
 
   pi.on("tool_call", async (event, ctx) => {
+    let conflict = false;
+
+    // Pi preflights siblings before running them. Hold the path even if the preview
+    // is invalid or too large: the tool may still change the source seen by a sibling.
+    function claim(file: string) {
+      for (const entry of pending.values()) {
+        if (entry.file === file) {
+          conflict = true;
+
+          return false;
+        }
+      }
+
+      pending.set(event.toolCallId, { file });
+
+      return true;
+    }
+
     try {
-      const proposal = await project(event, ctx.cwd, ctx.signal);
+      const proposal = await project(event, ctx.cwd, claim, ctx.signal);
 
-      if (!proposal) return;
+      if (conflict) {
+        return {
+          block: true,
+          reason:
+            "Anti-Slop: Another edit to this file is in progress. Wait for it to finish, then retry using the current file contents.",
+        };
+      }
 
-      const { path: file, content, before } = proposal;
+      const entry = pending.get(event.toolCallId);
+
+      if (!entry || !proposal) return;
+
+      const { file } = entry;
+      const { content, before } = proposal;
 
       const result = await guard(
         { cwd: ctx.cwd, toolName: "write", toolArgs: { path: file, content } },
@@ -96,28 +130,28 @@ export default function antiSlop(pi: ExtensionAPI) {
       if (result.permissionDecisionReason)
         return { block: true, reason: result.permissionDecisionReason };
 
-      const oldest = pending.keys().next().value;
-
-      if (oldest !== undefined && pending.size >= maxPending) pending.delete(oldest);
-      pending.set(event.toolCallId, proposal);
+      entry.proposal = proposal;
     } catch (error) {
       console.warn("Anti-Slop could not check the proposed edit:", error);
     }
   });
 
   pi.on("tool_result", async (event, ctx) => {
-    const proposal = pending.get(event.toolCallId);
+    const entry = pending.get(event.toolCallId);
 
-    pending.delete(event.toolCallId);
+    if (!entry?.proposal || event.isError || ctx.signal?.aborted) return;
 
-    if (!proposal || event.isError || ctx.signal?.aborted) return;
+    const {
+      file,
+      proposal: { content, before },
+    } = entry;
 
-    const { path: file, content, before } = proposal;
     let advisory: string | undefined;
 
     try {
-      // A concurrent edit can invalidate the preview. Do not attribute its lines to this call.
-      if ((await snapshot(file, ctx.cwd, false)) !== content) return;
+      // A write outside these hooks can still invalidate the preview.
+      if (!(await isSafeWorkspaceFile(file, ctx.cwd)) || (await snapshot(file, false)) !== content)
+        return;
 
       const result = await reviewEdit(
         {

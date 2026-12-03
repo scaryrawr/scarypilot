@@ -16,11 +16,11 @@ To keep it enabled, use `pi install /absolute/path/to/scarypilot/pi-plugins/anti
 
 ## Usage and scope
 
-- Before Pi's built-in `write` or `edit` runs, the extension blocks newly introduced chained assertions (`as unknown as`) and unknown-only type aliases. It previews multi-edit calls using Pi's own matching rules.
+- Before Pi's built-in `write` or `edit` runs, the extension blocks newly introduced chained assertions (`as unknown as`) and unknown-only type aliases. It previews multi-edit calls using Pi's own matching rules. If two calls target the same workspace source path, retry the later call once the first finishes, or combine the replacements into one `edit` call.
 - After a successful call, the shared parser-backed Anti-Slop suite, Oxlint's accumulating-spread rule, and the shared record-guard checks report findings on changed lines (and adjacent spacing). The Effect rules also run when the nearest package declares `effect`. Findings are appended to the tool result for the agent; they do not undo or modify the file.
 - Invoke `/skill:anti-slop` explicitly for guidance, including the bundled read-only scanner, or let Pi surface the skill when relevant.
 
-Checks skip generated and ignored paths, symlinks, files outside the workspace, and sources or proposals above 1 MiB. If another edit changes the resulting file before review, the extension skips the advisory rather than attributing another call's changes to this one. Shell writes and third-party filesystem tools are not covered. The hooks are editing guardrails, not a sandbox.
+Checks skip generated and ignored paths, symlinks, files outside the workspace, and sources or proposals above 1 MiB. If a write outside these hooks changes the resulting file before review, the extension skips the advisory rather than attributing another call's changes to this one. Shell writes and third-party filesystem tools are not covered. The hooks are editing guardrails, not a sandbox.
 
 ## Attribution
 
