@@ -5,6 +5,7 @@ ScaryPilot's [Pi](https://pi.dev/) extensions are npm-compatible packages in the
 | Package | What it does |
 | --- | --- |
 | [`@scaryrawr/pi-agent-plugins`](agent-plugins/README.md) | Loads compatible marketplace and local plugin skills, MCP definitions, and hooks. |
+| [`@scaryrawr/pi-anti-slop`](anti-slop/README.md) | Blocks two high-confidence TypeScript patterns and reports lint findings after edits. |
 | [`@scaryrawr/pi-copilot`](copilot/README.md) | Adds account-specific models to Pi's GitHub Copilot provider. |
 | [`@scaryrawr/pi-digivolve`](digivolve/README.md) | Runs adaptive background reflection to improve durable repository instructions and skills. |
 | [`@scaryrawr/pi-local-llm`](local-llm/README.md) | Discovers models from Ollama, LM Studio, LocalAI, OMLX, Osaurus, and GenieX. |
@@ -26,7 +27,7 @@ This loads the package for one invocation. To keep it enabled, install the **pac
 
 ## Development
 
-Follow the [Pi authoring reference](../.agents/skills/create-plugin/references/pi.md). Pi loads the TypeScript entry points in each package's `pi` manifest directly; there is no generated extension bundle to commit.
+Follow the [Pi authoring reference](../.agents/skills/create-plugin/references/pi.md). Pi loads the TypeScript entry points in each package's `pi` manifest directly; there is no generated extension bundle to commit. Anti-Slop stages its shared runtime and skill with `bun run build -- --filter=@scaryrawr/pi-anti-slop` before loading from a checkout.
 
 | Command (from repo root) | What it runs |
 | --- | --- |
