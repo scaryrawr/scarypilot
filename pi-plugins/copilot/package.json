@@ -1,0 +1,35 @@
+{
+  "name": "@scaryrawr/pi-copilot",
+  "version": "1.0.0",
+  "description": "auto mode for pi",
+  "license": "MIT",
+  "author": "Mike Wallio",
+  "type": "module",
+  "scripts": {
+    "test": "vitest",
+    "test:run": "vitest run",
+    "check": "tsrs -p ./tsconfig.json"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.6.1",
+    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@types/node": "^26.6.4",
+    "tsrs": "0.22.0-ts7.1.0-beta",
+    "typebox": "^1.3.34",
+    "vitest": "^5.0.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/copilot.ts"
+    ]
+  },
+  "files": [
+    "extensions/**/*.ts",
+    "!extensions/**/*.test.ts"
+  ]
+}
