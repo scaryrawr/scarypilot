@@ -7,9 +7,9 @@
   "pinning": "Source SHA-256 pins identify the adapted bytes. No immutable upstream adaptation commit was available; these are not claimed to be upstream file hashes.",
   "source_sha256": {
     "LICENSE.txt": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362",
-    "NOTICE.md": "c1947f1502aaada08c2779b5668b9e7fae6d1c34bb3021e13c2557f6b301fe83",
+    "NOTICE.md": "8d096884f97742e703b7e2532c31ab813e8f12b8e254a6810fe6b91f188260f9",
     "scripts/utils.py": "ec39bddb45a8d766e98ec3d032aa83ca371f965e35a2b5bf2e1c4881c31d6f51",
-    "scripts/harnesses.py": "0bbf0408fb94c936fd8a614627dba9032376e28e5b1a87a8a7c3b46a1fd821e0",
+    "scripts/harnesses.py": "f1cc14fc7514621513113b00f8e8f674d1c140840b22ae3ae27b1da64452bd78",
     "scripts/run_eval.py": "c90b60f79ad50aaed38e288bc2b36699e27998db544f404b37dd8777a405f728",
     "scripts/run_harness_eval.py": "5cb266f8ad77e5177e618a9734c7d93a032d24c86f2371bbeca3eb4c361b2269"
   },
@@ -36,6 +36,6 @@
     "Retained raw JSONL/stderr, timings, per-run manifests and complete task grading with independent file contracts.",
     "Added declared read-only Markdown fixtures for natural-language trigger cases using the existing skill-relative files format; queries remain unchanged.",
     "Accepted the observed Copilot instruction.update lifecycle event while retaining strict discovery, model, tool, completion, and unknown-event checks.",
-    "Tolerated structured not-found results from admitted read-only view tools during exploration; every other failed tool completion remains an infrastructure error."
+    "Tolerated structured not-found results from admitted read-only view tools during exploration and recorded evidence views only on successful completion; every other failed tool completion remains an infrastructure error."
   ]
 }

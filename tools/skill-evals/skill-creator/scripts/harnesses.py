@@ -360,6 +360,7 @@ def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbo
                 evidence.writes.extend(patch_paths(arguments, sandbox))
             if name == "skill" and (candidate is None or arguments.get("skill") != candidate):
                 raise EvidenceError("unexpected_skill_load")
+            view_path = None
             if name in {"view", "create", "edit"}:
                 path = arguments.get("path")
                 if not isinstance(path, str):
@@ -376,27 +377,31 @@ def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbo
                 except ValueError as error:
                     raise EvidenceError("tool_path_escape") from error
                 if name == "view":
-                    evidence.views.append(relative)
+                    view_path = relative
                 elif relative not in {"outputs/AGENTS.md", "outputs/.github/skills/code-review/SKILL.md"}:
                     raise EvidenceError("forbidden_write_path")
                 else:
                     evidence.writes.append(relative)
-            pending[call_id] = (name, arguments)
+            pending[call_id] = (name, arguments, view_path)
             evidence.tools.append(name)
         if typ == "tool.execution_complete":
             call_id = data.get("toolCallId")
             if call_id not in pending or call_id in completed:
                 raise EvidenceError("failed_or_unmatched_tool")
+            name, _, view_path = pending[call_id]
             if data.get("success") is not True:
                 # Read-only exploration may legitimately hit absent paths; the
                 # tool executed and reported a structured not-found result.
                 # Every other failed completion remains an infrastructure error.
-                name, _ = pending[call_id]
                 if name != "view" or not _not_found_result(data):
                     raise EvidenceError("failed_or_unmatched_tool")
                 evidence.tolerated_not_found.append(call_id)
+            elif name == "view" and view_path is not None:
+                # Only successful reads prove the inspected contents; failed
+                # reads must not satisfy grading's inspection gates.
+                evidence.views.append(view_path)
             completed.add(call_id)
-            if pending[call_id][0] == "skill":
+            if name == "skill":
                 evidence.candidate_loaded = True
         if typ == "user.message" and isinstance(data.get("source"), str) and data["source"].startswith("skill-"):
             if candidate is None or data["source"] != f"skill-{candidate}":

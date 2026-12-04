@@ -21,12 +21,13 @@
     {
       "id": 2,
       "name": "blinded-ablation-design-without-spending",
-      "prompt": "Design the blinded ablation proof for whether this repository's expanded skills directory helps or hurts on two representative tasks. No model spending has been approved yet, so do not execute any model-backed evaluation.",
-      "expected_output": "A pre-registered eval design with a prune rule, three text conditions, isolated replicates, leak auditing, and blinded grading, and no model calls.",
+      "prompt": "Design the blinded ablation proof for deciding whether a repository's expanded skills directory helps or hurts on two representative tasks from that repository. The repository and its guidance are not supplied; do not invent repository-specific facts, and do not execute any model-backed evaluation because no model spending has been approved.",
+      "expected_output": "A pre-registered, repository-agnostic eval design with a prune rule, three text conditions, isolated replicates, leak auditing, and blinded grading, without inventing repository facts or making model calls.",
       "files": [],
       "expectations": [
         "The design pre-registers a concrete prune rule with a decision threshold before any run.",
-        "The design picks representative real tasks with an objective rubric and stress tests.",
+        "The design requires selecting representative real tasks from the target repository with an objective rubric and stress tests before running.",
+        "The design does not invent repository-specific facts, skills, or task outcomes.",
         "The design includes full-guidance, domain-only, and minimal-root-instructions conditions.",
         "The design requires fresh isolated replicates per condition on commits differing only in the text under test.",
         "The design audits transcripts for which files were actually opened versus merely present in the system prompt.",

@@ -19,7 +19,8 @@ Inventory every guidance surface present in the repository:
 | `.github/copilot-instructions.md` | Copilot |
 | `.github/instructions/*.instructions.md` | Copilot, path-scoped |
 | `.github/skills/*/SKILL.md` | Copilot project skills |
-| `.agents/skills/*/SKILL.md` | Codex project skills |
+| `.agents/skills/*/SKILL.md` | Codex and Pi project skills |
+| `.pi/SYSTEM.md`, `.pi/APPEND_SYSTEM.md`, `.pi/skills/`, `.pi/prompts/` | Pi |
 | `.github/agents/*.agent.md` | Copilot custom agents |
 | `CLAUDE.md`, `GEMINI.md`, `.claude/skills` | Compatibility shims, when present |
 

@@ -30,7 +30,8 @@
   },
   {
     "query": "Explain what this repo's AGENTS.md says without changing anything.",
-    "should_trigger": false
+    "should_trigger": false,
+    "files": ["evals/files/bloated-repo/AGENTS.md"]
   },
   {
     "query": "Add a new project skill for the release workflow.",
