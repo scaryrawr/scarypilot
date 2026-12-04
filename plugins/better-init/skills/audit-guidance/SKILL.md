@@ -1,6 +1,6 @@
 ---
 name: audit-guidance
-description: Audit a repository's agent-facing text, convert mechanically enforceable prose into lints, types, schemas, CI checks, and tests, and optionally prove with a blinded ablation eval which remaining guidance earns its context window. Use when asked to slim, prune, audit, or justify repository instructions, skills, or custom agents. Do not use for ordinary guidance creation or refresh, which belongs to better-init, or to read or explain existing guidance without changing it.
+description: Audit a repository's existing agent-facing text, convert mechanically enforceable prose into lints, types, schemas, CI checks, and tests, and optionally prove with a blinded ablation eval which remaining guidance earns its context window. Use only when asked to slim, prune, audit, or justify guidance that already exists. Do not use to create new repository instructions, skills, or agents or to refresh guidance, which belongs to better-init, and do not use to read or explain existing guidance without changing it.
 ---
 
 # Audit Guidance
