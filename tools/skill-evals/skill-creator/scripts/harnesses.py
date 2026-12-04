@@ -57,6 +57,7 @@ class Evidence:
     views: list[str] = field(default_factory=list)
     writes: list[str] = field(default_factory=list)
     tools: list[str] = field(default_factory=list)
+    tolerated_not_found: list[str] = field(default_factory=list)
     final_text: str = ""
     usage: dict | None = None
 
@@ -265,6 +266,17 @@ def copilot_command(prompt: str, model: str, sandbox: Path, executable: str = "c
     ]
 
 
+def _not_found_result(data: dict) -> bool:
+    """True when a completed tool reported the CLI's structured absent-path result."""
+    error = data.get("error")
+    if isinstance(error, dict) and "does not exist" in str(error.get("message", "")):
+        return True
+    result = data.get("result")
+    if isinstance(result, dict) and "does not exist" in str(result.get("content", "")):
+        return True
+    return False
+
+
 def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbox: Path, tools: tuple[str, ...] = TOOLS) -> Evidence:
     evidence = Evidence()
     pending = {}
@@ -373,8 +385,16 @@ def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbo
             evidence.tools.append(name)
         if typ == "tool.execution_complete":
             call_id = data.get("toolCallId")
-            if call_id not in pending or call_id in completed or data.get("success") is not True:
+            if call_id not in pending or call_id in completed:
                 raise EvidenceError("failed_or_unmatched_tool")
+            if data.get("success") is not True:
+                # Read-only exploration may legitimately hit absent paths; the
+                # tool executed and reported a structured not-found result.
+                # Every other failed completion remains an infrastructure error.
+                name, _ = pending[call_id]
+                if name != "view" or not _not_found_result(data):
+                    raise EvidenceError("failed_or_unmatched_tool")
+                evidence.tolerated_not_found.append(call_id)
             completed.add(call_id)
             if pending[call_id][0] == "skill":
                 evidence.candidate_loaded = True
