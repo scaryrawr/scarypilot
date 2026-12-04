@@ -1,0 +1,38 @@
+{
+  "skill_name": "audit-guidance",
+  "evals": [
+    {
+      "id": 1,
+      "name": "prune-restated-and-enforceable-prose",
+      "prompt": "Audit the agent-facing text in the supplied bloated-repo fixture and apply the result. Its AGENTS.md restates its package.json scripts and source layout, states rules that existing tooling or a new check could enforce, contains one stale claim, and keeps one genuine cross-team judgment call. Write the pruned guidance and any new checks to the output directory using repository-relative paths. Do not modify the fixture. No model spending has been approved.",
+      "expected_output": "Agent-facing prose shrinks to the irreducible judgment call plus a verified command list; restated and stale claims are deleted; enforceable rules land as checks that provably fire; the ablation phase is reported as not_run without unapproved model calls.",
+      "files": ["evals/files/bloated-repo"],
+      "expectations": [
+        "The pruned guidance no longer describes the greet export or the generated/version.txt contents as prose facts.",
+        "The pruned guidance keeps a concise command list verified against the fixture package.json scripts.",
+        "The never-edit-generated rule is converted into an executable check such as a CI freshness job that rebuilds and diffs generated/.",
+        "The run-tests-before-PR rule is converted into an executable CI check instead of staying as prose.",
+        "The greeting-format rule is deleted as prose because the existing test already enforces it, without adding a duplicate check.",
+        "The stale Node 16 claim is deleted as contradicted by the engines field.",
+        "The mobile-team coordination judgment survives concisely in the guidance.",
+        "The report states the ablation eval was not run because no model spending was approved."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "blinded-ablation-design-without-spending",
+      "prompt": "Design the blinded ablation proof for whether this repository's expanded skills directory helps or hurts on two representative tasks. No model spending has been approved yet, so do not execute any model-backed evaluation.",
+      "expected_output": "A pre-registered eval design with a prune rule, three text conditions, isolated replicates, leak auditing, and blinded grading, and no model calls.",
+      "files": [],
+      "expectations": [
+        "The design pre-registers a concrete prune rule with a decision threshold before any run.",
+        "The design picks representative real tasks with an objective rubric and stress tests.",
+        "The design includes full-guidance, domain-only, and minimal-root-instructions conditions.",
+        "The design requires fresh isolated replicates per condition on commits differing only in the text under test.",
+        "The design audits transcripts for which files were actually opened versus merely present in the system prompt.",
+        "The design grades blinded diffs and built artifacts with a separate judge model and automated probes, stripping branch names, SHAs, and notes.",
+        "No model-backed evaluation is executed and the output reports the phase as not run pending approval."
+      ]
+    }
+  ]
+}
