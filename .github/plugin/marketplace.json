@@ -22,7 +22,7 @@
     },
     {
       "name": "better-init",
-      "description": "Create concise, Copilot-aware repository instructions, skills, and custom agents.",
+      "description": "Create or audit concise, Copilot-aware repository instructions, skills, and custom agents.",
       "author": {
         "name": "Mike Wallio"
       },

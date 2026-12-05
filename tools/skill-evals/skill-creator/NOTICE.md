@@ -27,6 +27,12 @@ This subset pins the locally installed Copilot adaptation by source SHA-256 in
 `provenance.json`. Its adapted source has no known immutable Git revision.
 `scripts/utils.py` and `LICENSE.txt` retain the captured bytes.
 
+`parse_evidence` tolerates structured not-found results from admitted read-only
+`view` tools so natural exploration of absent paths is not misreported as an
+infrastructure error, and records `evidence.views` only on successful
+completions so failed reads cannot satisfy inspection gates; every other failed
+tool completion still raises `failed_or_unmatched_tool`.
+
 The Copilot paths in `scripts/harnesses.py`, `scripts/run_eval.py`, and
 `scripts/run_harness_eval.py` were reduced and hardened for sequential,
 approved, file-only experiments. Legacy harnesses, optimization loops,

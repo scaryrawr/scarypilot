@@ -1,23 +1,14 @@
 {
   "name": "better-init",
-  "description": "Create concise repository instructions, skills, and custom agents for the target client.",
-  "version": "0.4.0",
+  "description": "Create or audit concise repository instructions, skills, and custom agents for the target client.",
+  "version": "0.5.0",
   "author": {
     "name": "Mike Wallio",
     "url": "https://github.com/scaryrawr"
   },
   "repository": "https://github.com/scaryrawr/scarypilot",
   "license": "MIT",
-  "keywords": [
-    "copilot",
-    "cli",
-    "instructions",
-    "agents",
-    "skills",
-    "initialization"
-  ],
-  "skills": [
-    "skills/"
-  ],
+  "keywords": ["copilot", "cli", "instructions", "agents", "skills", "initialization"],
+  "skills": ["skills/"],
   "agents": "agents/"
 }
