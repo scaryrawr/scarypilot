@@ -27,7 +27,7 @@ Do not change an existing project's dependencies just to run this helper.
 
 ## Setup and first clip
 
-Read [setup and platform notes](skills/kokoro/references/setup.md) for asset
+Read [setup and platform notes](references/setup.md) for asset
 downloads, environment choices, Windows ARM64 evidence, and troubleshooting.
 Keep models and outputs outside the installed plugin and Git checkout.
 
@@ -69,11 +69,11 @@ Example requests:
 Run dependency-free helper tests with
 `uv run --no-project python -m unittest discover -s skills/kokoro/tests -v`.
 These tests do not run inference or evaluate voice quality or hardware acceleration.
-Behavioral task and trigger cases live under `skills/kokoro/evals/`; model-backed
+Behavioral task and trigger cases live under `evals/`; model-backed
 evals require separate model and spending approval.
 
 The bundled helper also generated a WAV using the CPU on Windows ARM64 on
-2026-11-10; [the setup reference](skills/kokoro/references/setup.md#windows-arm64-what-is-known)
+2026-11-10; [the setup reference](references/setup.md#windows-arm64-what-is-known)
 records the tested versions and evidence limits. Standard PyPI access on that
 host failed with a TLS handshake error; validation reused an existing cached
 environment, not a clean online install.

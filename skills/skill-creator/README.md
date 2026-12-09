@@ -79,7 +79,7 @@ execution. Use a disposable, externally isolated environment without private
 files or unrelated credentials. Do not pass a real checkout as `--project-root`.
 Run one worker at a time. Optimization helpers also launch agents; approval of
 an eval set alone does not approve their execution. See
-[the workflow reference](skills/skill-creator/references/workflows.md).
+[the workflow reference](references/workflows.md).
 
 Repository contributors must continue using the separately hardened runner in
 [`tools/skill-evals`](../../tools/skill-evals/README.md) for this marketplace's
@@ -92,11 +92,11 @@ Imported from
 [`scaryrawr/agentic` at `40bf12f`](https://github.com/scaryrawr/agentic/tree/40bf12f0c206d31423733e3fcc54fd8220b69078/skills/skill-creator),
 which adapts [Anthropic's skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator)
 for Copilot. Copyright 2026 Anthropic, PBC.; distributed under Apache-2.0.
-The complete [license](skills/skill-creator/LICENSE.txt) and
-[modification notice](skills/skill-creator/NOTICE.md) are preserved.
+The complete [license](LICENSE.txt) and
+[modification notice](NOTICE.md) are preserved.
 
-- [Skill workflow](skills/skill-creator/SKILL.md)
-- [Data schemas](skills/skill-creator/references/schemas.md)
+- [Skill workflow](SKILL.md)
+- [Data schemas](references/schemas.md)
 - [Import provenance](provenance.json)
 
 ScaryPilot adds plugin registration, uv invocation guidance, explicit evaluation

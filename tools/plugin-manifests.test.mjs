@@ -103,44 +103,31 @@ for (const plugin of marketplace.plugins) {
   });
 }
 
-test("skill-only publications live under skills with self-contained, discoverable skill trees", () => {
-  const standalone = marketplace.plugins.filter((plugin) => {
-    const manifest = JSON.parse(
-      readFileSync(path.resolve(root, plugin.source, "plugin.json"), "utf8"),
+test("standalone skills have root SKILL.md files and colocated plugin compatibility manifests", () => {
+  const entries = readdirSync(path.join(root, "skills"), { withFileTypes: true }).filter((entry) =>
+    entry.isDirectory(),
+  );
+
+  assert.ok(entries.length > 0, "No standalone skills");
+
+  for (const entry of entries) {
+    const source = `./skills/${entry.name}`;
+    const directory = confinedPath(root, source);
+    const text = readFileSync(confinedPath(directory, "SKILL.md"), "utf8");
+    const manifest = JSON.parse(readFileSync(path.join(directory, "plugin.json"), "utf8"));
+
+    assert.match(text, /^---\r?\n/);
+    assert.ok(text.includes(`name: ${entry.name}\n`), `${entry.name}: mismatched skill metadata`);
+    assert.deepEqual(manifest.skills, ["./"]);
+    assert.ok(
+      marketplace.plugins.some(
+        (plugin) => plugin.name === manifest.name && plugin.source === source,
+      ),
     );
-
-    return (
-      manifest.skills &&
-      !["agents", "commands", "hooks", "extensions", "mcpServers", "lspServers"].some(
-        (field) => manifest[field],
-      )
+    assert.ok(
+      !existsSync(path.join(directory, "skills")),
+      "Standalone skills must not nest another skill tree",
     );
-  });
-
-  const packages = readdirSync(path.join(root, "skills"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name);
-
-  assert.deepEqual(standalone.map((plugin) => plugin.name).sort(), packages.sort());
-
-  for (const plugin of standalone) {
-    assert.equal(plugin.source, `./skills/${plugin.name}`);
-
-    const directory = confinedPath(root, plugin.source);
-    const skills = confinedPath(directory, "skills");
-
-    const entries = readdirSync(skills, { withFileTypes: true }).filter((entry) =>
-      entry.isDirectory(),
-    );
-
-    assert.ok(entries.length > 0, `${plugin.name}: no standalone skills`);
-
-    for (const entry of entries) {
-      const text = readFileSync(confinedPath(directory, `skills/${entry.name}/SKILL.md`), "utf8");
-
-      assert.match(text, /^---\r?\n/);
-      assert.ok(text.includes(`name: ${entry.name}\n`), `${entry.name}: mismatched skill metadata`);
-    }
   }
 });
 

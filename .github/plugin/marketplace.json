@@ -10,7 +10,7 @@
       "author": {
         "name": "Mike Wallio"
       },
-      "source": "./skills/azure-devops"
+      "source": "./plugins/azure-devops"
     },
     {
       "name": "ado-codespaces",

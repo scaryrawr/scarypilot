@@ -33,8 +33,8 @@ copilot plugin install azure-devops@scarypilot
 Install only an individual skill with GitHub CLI:
 
 ```sh
-gh skill install scaryrawr/scarypilot skills/azure-devops/skills/azure-devops --scope user
-gh skill install scaryrawr/scarypilot skills/azure-devops/skills/ado-agent-merge --scope user
+gh skill install scaryrawr/scarypilot plugins/azure-devops/skills/azure-devops --scope user
+gh skill install scaryrawr/scarypilot plugins/azure-devops/skills/ado-agent-merge --scope user
 ```
 
 Or install both with the Skills CLI:
@@ -96,7 +96,7 @@ words from a user's.
 Use the snapshot helper for readiness checks:
 
 ```sh
-uv run --no-project python skills/azure-devops/skills/azure-devops/scripts/ado-pr.py snapshot --id 4821 --org https://dev.azure.com/example
+uv run --no-project python plugins/azure-devops/skills/azure-devops/scripts/ado-pr.py snapshot --id 4821 --org https://dev.azure.com/example
 ```
 
 The snapshot combines fresh PR details, reviewers, threads, policies, and
