@@ -18,7 +18,7 @@ import unittest
 from unittest.mock import Mock, patch
 import zipfile
 
-SKILL = Path(__file__).resolve().parents[1] / "skills/skill-creator"
+SKILL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL))
 
 from scripts import aggregate_benchmark, generate_report, harnesses, package_skill, quick_validate, run_eval, run_harness_eval, run_loop

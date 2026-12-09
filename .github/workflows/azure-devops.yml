@@ -4,13 +4,13 @@ on:
   pull_request:
     paths:
       - ".github/workflows/azure-devops.yml"
-      - "skills/azure-devops/skills/azure-devops/scripts/**"
+      - "plugins/azure-devops/skills/azure-devops/scripts/**"
   push:
     branches:
       - main
     paths:
       - ".github/workflows/azure-devops.yml"
-      - "skills/azure-devops/skills/azure-devops/scripts/**"
+      - "plugins/azure-devops/skills/azure-devops/scripts/**"
 
 permissions:
   contents: read
@@ -29,4 +29,4 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
       - name: Check Python request owner
-        run: uv run --no-project python -m unittest discover -s skills/azure-devops/skills/azure-devops/scripts/tests -v
+        run: uv run --no-project python -m unittest discover -s plugins/azure-devops/skills/azure-devops/scripts/tests -v

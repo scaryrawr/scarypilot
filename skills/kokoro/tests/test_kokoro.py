@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 import wave
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "kokoro" / "scripts" / "kokoro.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "kokoro.py"
 SPEC = importlib.util.spec_from_file_location("kokoro_helper", SCRIPT)
 helper = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(helper)

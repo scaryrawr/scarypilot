@@ -75,9 +75,9 @@ feature and any host or version requirements. See the
 
 ### Standalone skills
 
-Skill-only plugin packages live under [`skills/`](./skills/README.md). Install
-their skills directly with GitHub CLI or the Skills CLI, or keep using the
-existing Copilot plugin installs:
+Standalone skills live at `skills/<name>/SKILL.md` under
+[`skills/`](./skills/README.md). Install them directly with GitHub CLI or the
+Skills CLI, or keep using the existing Copilot plugin installs:
 
 ```sh
 gh skill install scaryrawr/scarypilot kokoro
@@ -85,10 +85,11 @@ npx skills add scaryrawr/scarypilot --skill kokoro
 copilot plugin install kokoro@scarypilot
 ```
 
-The packages are `azure-devops` (including `ado-agent-merge`), `kokoro`, and
-`skill-creator`. Their nested `skills/<name>/` trees keep plugin installs
-self-contained. Plugins requiring hooks, agents, MCP servers, or extensions
-remain under `plugins/` or `external_plugins/`.
+`kokoro` and `skill-creator` are standalone skills; each keeps a small
+`plugin.json` that registers the skill directory itself for plugin compatibility.
+Cohesive multi-skill packages such as `azure-devops`, and integrations requiring
+hooks, agents, MCP servers, or extensions, remain under `plugins/` or
+`external_plugins/`.
 
 ## Copilot plugins
 
@@ -96,7 +97,7 @@ remain under `plugins/` or `external_plugins/`.
 | ------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | **ado-codespaces**  | DevOps             | Supervise Azure DevOps coding agents that run in GitHub Codespaces.                                                                                                  | [📖 Docs](./plugins/ado-codespaces/README.md)           |
 | **anti-slop**       | Code Quality       | Full bundled Anti-Slop checks after edits, plus focused pre-edit guardrails, without repository lint setup.                                                       | [📖 Docs](./plugins/anti-slop/README.md)                |
-| **azure-devops**    | DevOps             | Create, inspect, and review Azure DevOps pull requests, drive them through completion, and manage Azure Boards work items.                       | [📖 Docs](./skills/azure-devops/README.md)             |
+| **azure-devops**    | DevOps             | Create, inspect, and review Azure DevOps pull requests, drive them through completion, and manage Azure Boards work items.                       | [📖 Docs](./plugins/azure-devops/README.md)             |
 | **better-init**      | Workflow           | Create concise repository instructions and a code-review skill by default, with additional Copilot guidance and agents when needed; audit existing guidance into enforceable checks. | [📖 Docs](./plugins/better-init/README.md)              |
 | **chrome-devtools** | Browser Automation | Chrome DevTools Protocol integration for automation, debugging, accessibility testing (WCAG), and performance analysis (Core Web Vitals). Includes specialized agents. | [📖 Docs](./external_plugins/chrome-devtools/README.md) |
 | **copilot-autoresearch** | Workflow       | Measurable, resumable experiment loops with Copilot CLI tools, commands, skills, Git integration, and live reporting.                                                  | [📖 Docs](./plugins/copilot-autoresearch/README.md)     |

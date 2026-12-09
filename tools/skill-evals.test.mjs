@@ -100,19 +100,28 @@ test("checked-in skill inventory satisfies coverage contracts without model acce
   validatePolicyCoverage(skills, await loadPolicy(root));
 });
 
-test("relocated skill-only packages retain eval inventory and shared-input selection", async (t) => {
+test("standalone skills retain eval inventory alongside plugin skill trees", async (t) => {
   const root = await fixture(t);
 
   await sample(root);
-  await rename(path.join(root, "plugins"), path.join(root, "skills"));
+  await mkdir(path.join(root, "skills"));
+  await rename(path.join(root, "plugins/sample/skills/sample"), path.join(root, "skills/sample"));
+  await put(
+    root,
+    "plugins/workflow/skills/companion/SKILL.md",
+    "---\nname: companion\ndescription: A companion plugin skill.\n---\n",
+  );
 
   const skills = await inventory(root);
-  const skillPath = "skills/sample/skills/sample";
+  const skillPath = "skills/sample";
+  const standalone = skills.find((skill) => skill.path === skillPath);
 
-  assert.equal(skills.length, 1);
-  assert.equal(skills[0].path, skillPath);
-  assert.deepEqual(skills[0].taskIds, [7]);
-  assert.equal(skills[0].triggerCount, 1);
+  assert.deepEqual(
+    skills.map((skill) => skill.path),
+    ["plugins/workflow/skills/companion", skillPath],
+  );
+  assert.deepEqual(standalone.taskIds, [7]);
+  assert.equal(standalone.triggerCount, 1);
 
   for (const input of [`${skillPath}/SKILL.md`, "skills/sample/plugin.json"]) {
     const selected = selectSkills(skills, [input], { ...policy, offlineSuites: [] });

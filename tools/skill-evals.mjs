@@ -269,16 +269,18 @@ export async function inventory(root) {
       if (!plugin.isDirectory()) continue;
 
       const pluginPath = `${prefix}/${plugin.name}`;
-      let entries;
+      let entries = [plugin];
 
-      try {
-        entries = await readdir(await confined(root, `${pluginPath}/skills`), {
-          withFileTypes: true,
-        });
-      } catch (error) {
-        if (error.code === "ENOENT") continue;
+      if (prefix !== "skills") {
+        try {
+          entries = await readdir(await confined(root, `${pluginPath}/skills`), {
+            withFileTypes: true,
+          });
+        } catch (error) {
+          if (error.code === "ENOENT") continue;
 
-        throw error;
+          throw error;
+        }
       }
 
       for (const entry of entries) {
@@ -286,7 +288,7 @@ export async function inventory(root) {
 
         if (!entry.isDirectory()) continue;
 
-        const skillPath = `${pluginPath}/skills/${entry.name}`;
+        const skillPath = prefix === "skills" ? pluginPath : `${pluginPath}/skills/${entry.name}`;
         let content;
 
         try {
