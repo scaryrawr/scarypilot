@@ -10,7 +10,7 @@
       "author": {
         "name": "Mike Wallio"
       },
-      "source": "./plugins/azure-devops"
+      "source": "./skills/azure-devops"
     },
     {
       "name": "ado-codespaces",
@@ -90,7 +90,7 @@
       "author": {
         "name": "Mike Wallio"
       },
-      "source": "./plugins/kokoro"
+      "source": "./skills/kokoro"
     },
     {
       "name": "uv",
@@ -130,7 +130,7 @@
       "author": {
         "name": "Mike Wallio"
       },
-      "source": "./external_plugins/skill-creator"
+      "source": "./skills/skill-creator"
     },
     {
       "name": "safari-mcp",

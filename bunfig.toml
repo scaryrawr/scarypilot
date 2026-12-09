@@ -10,6 +10,7 @@ ignorePatterns = [
   "**/fixtures/**",
   "**/evals/files/**",
   "external_plugins/**",
+  "skills/skill-creator/**",
   "plugins/ado-codespaces/extensions/ado-codespaces/**",
   "tools/oxlint/anti-slop/**",
   "tools/skill-evals/skill-creator/**",

@@ -12,6 +12,13 @@ It uses synthetic model voices and does not clone real speakers.
 copilot plugin install kokoro@scarypilot
 ```
 
+Or install just the skill:
+
+```sh
+gh skill install scaryrawr/scarypilot kokoro
+npx skills add scaryrawr/scarypilot --skill kokoro
+```
+
 Requires uv, a compatible Python interpreter, and wheels for `kokoro-onnx`,
 `onnxruntime`, NumPy, and `espeakng-loader`. Check `uv --version` first. Initial
 package and model downloads need network access and disk space. Inference uses
@@ -60,7 +67,7 @@ Example requests:
 ## Development
 
 Run dependency-free helper tests with
-`uv run --no-project python -m unittest discover -s plugins\kokoro\tests -v`.
+`uv run --no-project python -m unittest discover -s skills/kokoro/tests -v`.
 These tests do not run inference or evaluate voice quality or hardware acceleration.
 Behavioral task and trigger cases live under `skills/kokoro/evals/`; model-backed
 evals require separate model and spending approval.
