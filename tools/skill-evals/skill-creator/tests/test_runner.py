@@ -341,6 +341,35 @@ for e in events: print(json.dumps(e))
         with self.assertRaisesRegex(harnesses.EvidenceError, "forbidden_write_path"):
             harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
 
+    def test_not_found_exploration_is_tolerated(self):
+        events = trace(candidate="candidate", views=["README.md"])
+        index = next(i for i, item in enumerate(events) if item["type"] == "tool.execution_complete") + 1
+        events.insert(index, event("tool.execution_start", toolName="view", toolCallId="nf-1", arguments={"path": "AGENTS.md"}))
+        events.insert(index + 1, event(
+            "tool.execution_complete", toolCallId="nf-1", success=False,
+            error={"message": "Path does not exist", "code": "failure"},
+            result={"content": "Path AGENTS.md does not exist. Please provide a valid path."},
+        ))
+        evidence = harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
+        self.assertTrue(evidence.candidate_loaded)
+        self.assertEqual(evidence.tolerated_not_found, ["nf-1"])
+        # The failed read proves no inspected contents and must not reach views.
+        self.assertEqual(evidence.views, ["README.md"])
+
+    def test_generic_tool_failures_still_error(self):
+        events = trace(candidate="candidate")
+        index = next(i for i, item in enumerate(events) if item["type"] == "tool.execution_complete") + 1
+        events.insert(index, event("tool.execution_start", toolName="view", toolCallId="nf-1", arguments={"path": "AGENTS.md"}))
+        events.insert(index + 1, event("tool.execution_complete", toolCallId="nf-1", success=False, error={"message": "Permission denied", "code": "failure"}))
+        with self.assertRaisesRegex(harnesses.EvidenceError, "failed_or_unmatched_tool"):
+            harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
+        events = trace(candidate="candidate")
+        index = next(i for i, item in enumerate(events) if item["type"] == "tool.execution_complete") + 1
+        events.insert(index, event("tool.execution_start", toolName="skill", toolCallId="sk-2", arguments={"skill": "candidate"}))
+        events.insert(index + 1, event("tool.execution_complete", toolCallId="sk-2", success=False))
+        with self.assertRaisesRegex(harnesses.EvidenceError, "failed_or_unmatched_tool"):
+            harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
+
     def test_supported_tasks_grade_content_without_proving_arbitrary_requirements(self):
         for case_id in (7, 8):
             with self.subTest(case_id=case_id):

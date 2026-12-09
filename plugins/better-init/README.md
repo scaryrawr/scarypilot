@@ -6,11 +6,20 @@ portable repository facts in `AGENTS.md` while moving Copilot-only behavior,
 path-specific rules, reusable workflows, review procedures, and specialist
 roles to their native locations.
 
+The companion `audit-guidance` skill works in the other direction: it audits
+existing agent-facing text, converts what automation can enforce into lints,
+types, CI checks, and tests, and can prove with a blinded ablation eval which
+remaining guidance earns its context window.
+
 The plugin provides:
 
 - `/better-init` — inspects the repository and writes the smallest useful set
   of instruction, skill, and agent files, including a repository-local
   code-review skill by default.
+- `/audit-guidance` — inventories every agent-facing file and converts prose
+  that code, types, lints, or tests can own into executable checks, then
+  optionally proves with a blinded ablation eval which guidance earns its
+  context window.
 - `repo-instruction-researcher` — an optional read-only custom agent for
   discovering commands, architecture, and existing guidance in large
   repositories.
@@ -55,6 +64,17 @@ You can also provide a focus:
 Refresh this repository's Copilot instructions and remove duplicated guidance.
 ```
 
+To audit and prune guidance that already exists instead of creating it:
+
+```text
+/audit-guidance
+```
+
+```text
+Slim this repository's agent-facing text: convert what CI or a lint can
+enforce into checks and delete the prose.
+```
+
 The skill chooses among these surfaces:
 
 | Surface | Purpose |
@@ -84,6 +104,25 @@ migration artifact synchronization, API compatibility, or use of MCP context
 verified in repository Copilot settings. Local or plugin MCP configuration alone
 does not establish hosted review access. Better Init preserves useful existing
 checks and does not create a generic bug, security, test, or style checklist.
+
+### Audit existing guidance
+
+`/audit-guidance` targets repositories whose agent-facing text has outgrown
+its value. It inventories every guidance surface the supported harnesses read
+— root and nested `AGENTS.md` for Copilot, Codex, OpenCode, and Pi, Copilot
+instruction and skill paths, Codex overrides and `.agents/skills`, and
+compatibility shims when present — classifies each claim as restating code,
+mechanically enforceable, or irreducible judgment, and then:
+
+- deletes restated and stale prose,
+- lands enforcement first and verifies each new check fires before deleting
+  the prose it replaces,
+- shrinks root instructions to what automated checks cannot catch.
+
+The blinded ablation eval — three text conditions, isolated replicates, leak
+auditing, and blinded grading — runs only with explicit approval for the
+model, call count, and spending. Without approval the skill reports the phase
+as `not_run`.
 
 ## Resources
 

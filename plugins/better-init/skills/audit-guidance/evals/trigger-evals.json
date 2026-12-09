@@ -1,0 +1,48 @@
+[
+  {
+    "query": "Audit this repo's AGENTS.md and skills — most of it just restates the code.",
+    "should_trigger": true
+  },
+  {
+    "query": "Prune our agent guidance: convert the enforceable rules into lints and tests and delete the prose.",
+    "should_trigger": true
+  },
+  {
+    "query": "Figure out which instruction files actually earn their context window and cut the rest.",
+    "should_trigger": true
+  },
+  {
+    "query": "Slim down .github/copilot-instructions.md and the nested AGENTS.md files; move what CI can check into CI.",
+    "should_trigger": true
+  },
+  {
+    "query": "Review our repository rules and custom agents, and prove the remaining ones help with a blinded eval.",
+    "should_trigger": true
+  },
+  {
+    "query": "This AGENTS.md feels bloated. Audit it and replace what we can with checks.",
+    "should_trigger": true,
+    "files": ["evals/files/bloated-repo/AGENTS.md"]
+  },
+  {
+    "query": "Create AGENTS.md and a code-review skill for this new repository.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain what this repo's AGENTS.md says without changing anything.",
+    "should_trigger": false,
+    "files": ["evals/files/bloated-repo/AGENTS.md"]
+  },
+  {
+    "query": "Add a new project skill for the release workflow.",
+    "should_trigger": false
+  },
+  {
+    "query": "Fix the lint errors in src/ and run the test suite.",
+    "should_trigger": false
+  },
+  {
+    "query": "Write contributor documentation for installing the application.",
+    "should_trigger": false
+  }
+]
