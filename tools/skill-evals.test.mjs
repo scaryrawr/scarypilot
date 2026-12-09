@@ -1,16 +1,29 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { coverageReport, inventory, loadPolicy, parseDiff, selectSkills, validatePolicyCoverage } from "./skill-evals.mjs";
+import {
+  coverageReport,
+  inventory,
+  loadPolicy,
+  parseDiff,
+  selectSkills,
+  validatePolicyCoverage,
+} from "./skill-evals.mjs";
 
 const policy = {
   version: 1,
   execution: "approval-required",
-  sharedDependencies: [{ source: "external_plugins/pstack/skills/", consumers: ["external_plugins/pstack/skills/"], reason: "Sibling routing" }],
+  sharedDependencies: [
+    {
+      source: "external_plugins/pstack/skills/",
+      consumers: ["external_plugins/pstack/skills/"],
+      reason: "Sibling routing",
+    },
+  ],
   offlineSuites: [{ skill: "plugins/sample/skills/sample", taskIds: [7], triggerIndexes: [0] }],
 };
 
@@ -30,12 +43,32 @@ async function put(root, file, content) {
 async function sample(root) {
   const skill = "plugins/sample/skills/sample";
 
-  await put(root, `${skill}/SKILL.md`, "---\nname: sample\ndescription: Generate a greeting.\n---\n# Sample\n");
-  await put(root, `${skill}/evals/evals.json`, JSON.stringify({
-    skill_name: "sample",
-    evals: [{ id: 7, prompt: "Write a greeting.", expected_output: "A greeting.", expectations: ["It greets the reader."], files: ["evals/files/input.txt"] }],
-  }));
-  await put(root, `${skill}/evals/trigger-evals.json`, JSON.stringify([{ query: "Write a greeting.", should_trigger: true }]));
+  await put(
+    root,
+    `${skill}/SKILL.md`,
+    "---\nname: sample\ndescription: Generate a greeting.\n---\n# Sample\n",
+  );
+  await put(
+    root,
+    `${skill}/evals/evals.json`,
+    JSON.stringify({
+      skill_name: "sample",
+      evals: [
+        {
+          id: 7,
+          prompt: "Write a greeting.",
+          expected_output: "A greeting.",
+          expectations: ["It greets the reader."],
+          files: ["evals/files/input.txt"],
+        },
+      ],
+    }),
+  );
+  await put(
+    root,
+    `${skill}/evals/trigger-evals.json`,
+    JSON.stringify([{ query: "Write a greeting.", should_trigger: true }]),
+  );
   await put(root, `${skill}/evals/files/input.txt`, "Hello");
   await put(root, "tools/skill-evals/policy.json", JSON.stringify(policy));
 
@@ -65,6 +98,30 @@ test("checked-in skill inventory satisfies coverage contracts without model acce
 
   assert.ok(skills.length > 0);
   validatePolicyCoverage(skills, await loadPolicy(root));
+});
+
+test("relocated skill-only packages retain eval inventory and shared-input selection", async (t) => {
+  const root = await fixture(t);
+
+  await sample(root);
+  await rename(path.join(root, "plugins"), path.join(root, "skills"));
+
+  const skills = await inventory(root);
+  const skillPath = "skills/sample/skills/sample";
+
+  assert.equal(skills.length, 1);
+  assert.equal(skills[0].path, skillPath);
+  assert.deepEqual(skills[0].taskIds, [7]);
+  assert.equal(skills[0].triggerCount, 1);
+
+  for (const input of [`${skillPath}/SKILL.md`, "skills/sample/plugin.json"]) {
+    const selected = selectSkills(skills, [input], { ...policy, offlineSuites: [] });
+
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].path, skillPath);
+    assert.equal(selected[0].status, "not_run");
+    assert.equal(selected[0].excludedCases, 2);
+  }
 });
 
 test("task expected-output descriptions are required inventory metadata", async (t) => {
@@ -98,7 +155,17 @@ test("trigger fixtures validate presence, confinement, format and collisions", a
   const suitePath = `${skill}/evals/trigger-evals.json`;
 
   await put(root, `${skill}/evals/files/AGENTS.md`, "# Fixture guidance\n");
-  await put(root, suitePath, JSON.stringify([{ query: "Explain AGENTS.md without edits.", should_trigger: false, files: ["evals/files/AGENTS.md"] }]));
+  await put(
+    root,
+    suitePath,
+    JSON.stringify([
+      {
+        query: "Explain AGENTS.md without edits.",
+        should_trigger: false,
+        files: ["evals/files/AGENTS.md"],
+      },
+    ]),
+  );
   assert.equal((await inventory(root))[0].triggerCount, 1);
 
   for (const [files, message] of [
@@ -109,12 +176,25 @@ test("trigger fixtures validate presence, confinement, format and collisions", a
     [["evals/files/input.txt"], /visible Markdown files/],
     [["evals/files/AGENTS.md", "evals/files/AGENTS.md"], /Colliding trigger fixture names/],
   ]) {
-    await put(root, suitePath, JSON.stringify([{ query: "Explain guidance.", should_trigger: false, files }]));
+    await put(
+      root,
+      suitePath,
+      JSON.stringify([{ query: "Explain guidance.", should_trigger: false, files }]),
+    );
     await assert.rejects(inventory(root), message);
   }
 
-  await symlink(path.join(root, "tools/skill-evals/policy.json"), path.join(root, `${skill}/evals/files/linked.md`));
-  await put(root, suitePath, JSON.stringify([{ query: "Explain guidance.", should_trigger: false, files: ["evals/files/linked.md"] }]));
+  await symlink(
+    path.join(root, "tools/skill-evals/policy.json"),
+    path.join(root, `${skill}/evals/files/linked.md`),
+  );
+  await put(
+    root,
+    suitePath,
+    JSON.stringify([
+      { query: "Explain guidance.", should_trigger: false, files: ["evals/files/linked.md"] },
+    ]),
+  );
   await assert.rejects(inventory(root), /Symlinks are not allowed/);
 });
 
@@ -176,9 +256,27 @@ test("policy cannot silently authorize execution or unknown cases", async (t) =>
 
 test("selection widens shared inputs and reports missing coverage", () => {
   const skills = [
-    { name: "first", path: "external_plugins/pstack/skills/first", pluginPath: "external_plugins/pstack", taskIds: [], triggerCount: 0 },
-    { name: "second", path: "external_plugins/pstack/skills/second", pluginPath: "external_plugins/pstack", taskIds: [], triggerCount: 1 },
-    { name: "other", path: "plugins/other/skills/other", pluginPath: "plugins/other", taskIds: [], triggerCount: 0 },
+    {
+      name: "first",
+      path: "external_plugins/pstack/skills/first",
+      pluginPath: "external_plugins/pstack",
+      taskIds: [],
+      triggerCount: 0,
+    },
+    {
+      name: "second",
+      path: "external_plugins/pstack/skills/second",
+      pluginPath: "external_plugins/pstack",
+      taskIds: [],
+      triggerCount: 1,
+    },
+    {
+      name: "other",
+      path: "plugins/other/skills/other",
+      pluginPath: "plugins/other",
+      taskIds: [],
+      triggerCount: 0,
+    },
   ];
 
   assert.equal(selectSkills(skills, ["README.md"], policy).length, 0);
@@ -186,7 +284,11 @@ test("selection widens shared inputs and reports missing coverage", () => {
   assert.equal(selectSkills(skills, [".agents/plugins/marketplace.json"], policy).length, 3);
   assert.equal(selectSkills(skills, ["external_plugins/pstack/plugin.json"], policy).length, 2);
 
-  const selected = selectSkills(skills, ["external_plugins/pstack/skills/first/playbooks/shared.md"], policy);
+  const selected = selectSkills(
+    skills,
+    ["external_plugins/pstack/skills/first/playbooks/shared.md"],
+    policy,
+  );
 
   assert.equal(selected.length, 2);
   assert.equal(selected[0].coverage, "missing_evals");
@@ -196,9 +298,10 @@ test("selection widens shared inputs and reports missing coverage", () => {
 });
 
 test("NUL-delimited diffs preserve spaces, newlines, rename origins, and deletions", () => {
-  assert.deepEqual(parseDiff("R100\0old name/SKILL.md\0new\nname/SKILL.md\0D\0deleted/SKILL.md\0"), [
-    "deleted/SKILL.md", "new\nname/SKILL.md", "old name/SKILL.md",
-  ]);
+  assert.deepEqual(
+    parseDiff("R100\0old name/SKILL.md\0new\nname/SKILL.md\0D\0deleted/SKILL.md\0"),
+    ["deleted/SKILL.md", "new\nname/SKILL.md", "old name/SKILL.md"],
+  );
   assert.throws(() => parseDiff("M\0../outside\0"), /Noncanonical/);
   assert.throws(() => parseDiff("M\0"), /relative path/);
 });
@@ -209,7 +312,16 @@ test("explicit refs select committed changes and local mode includes untracked c
 
   git(root, "init", "-q");
   git(root, "add", ".");
-  git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Initial fixture");
+  git(
+    root,
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-qm",
+    "Initial fixture",
+  );
 
   const base = git(root, "rev-parse", "HEAD");
   const empty = await coverageReport(root, base, "HEAD");
@@ -226,18 +338,49 @@ test("explicit refs select committed changes and local mode includes untracked c
   await assert.rejects(coverageReport(root, base, "HEAD"), /untracked eval inputs/);
 
   git(root, "add", ".");
-  git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Change instructions");
+  git(
+    root,
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-qm",
+    "Change instructions",
+  );
   assert.equal((await coverageReport(root, base, "HEAD")).selected.length, 1);
   await assert.rejects(coverageReport(root, base, base), /checked-out HEAD/);
 
   await put(root, `${skill}/SKILL.md`, "---\nname: sample\ndescription: Local edit.\n---\n");
   await assert.rejects(coverageReport(root, base, "HEAD"), /clean tracked worktree/);
   git(root, "add", ".");
-  git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Record local instruction edit");
+  git(
+    root,
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-qm",
+    "Record local instruction edit",
+  );
 
   git(root, "rm", "-qr", "plugins");
-  git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Remove skill");
-  await put(root, "tools/skill-evals/policy.json", JSON.stringify({ ...policy, offlineSuites: [] }));
+  git(
+    root,
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-qm",
+    "Remove skill",
+  );
+  await put(
+    root,
+    "tools/skill-evals/policy.json",
+    JSON.stringify({ ...policy, offlineSuites: [] }),
+  );
 
   const removed = await coverageReport(root, base);
 

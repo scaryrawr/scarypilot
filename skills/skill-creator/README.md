@@ -19,6 +19,13 @@ copilot plugin marketplace add scaryrawr/scarypilot
 copilot plugin install skill-creator@scarypilot
 ```
 
+Or install just the skill:
+
+```sh
+gh skill install scaryrawr/scarypilot skill-creator
+npx skills add scaryrawr/scarypilot --skill skill-creator
+```
+
 This publication targets Copilot. Legacy harness adapters are retained from the
 source for explicitly requested comparisons; they are not a Codex publication
 or a claim of current compatibility with other clients.
@@ -102,7 +109,7 @@ modified files.
 Model-free regression checks use the repository's unittest flow:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 uv run --no-project python -m unittest discover -s external_plugins/skill-creator/tests -v
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project python -m unittest discover -s skills/skill-creator/tests -v
 ```
 
 Run this command from the marketplace root with Node.js available for the

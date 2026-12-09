@@ -33,12 +33,18 @@ copilot plugin install azure-devops@scarypilot
 Install only an individual skill with GitHub CLI:
 
 ```sh
-gh skill install scaryrawr/scarypilot plugins/azure-devops/skills/azure-devops --scope user
-gh skill install scaryrawr/scarypilot plugins/azure-devops/skills/ado-agent-merge --scope user
+gh skill install scaryrawr/scarypilot skills/azure-devops/skills/azure-devops --scope user
+gh skill install scaryrawr/scarypilot skills/azure-devops/skills/ado-agent-merge --scope user
+```
+
+Or install both with the Skills CLI:
+
+```sh
+npx skills add scaryrawr/scarypilot --skill azure-devops --skill ado-agent-merge
 ```
 
 The `ado-agent-merge` skill expects the sibling `azure-devops` skill and its
-bundled helpers, so install the complete plugin for that workflow.
+bundled helpers, so install both skills or the complete plugin for that workflow.
 
 If `azure-devops` was previously installed from `scaryrawr/agentic`, add
 `--force` once to replace its source-tracking metadata.
@@ -90,7 +96,7 @@ words from a user's.
 Use the snapshot helper for readiness checks:
 
 ```sh
-uv run plugins/azure-devops/skills/azure-devops/scripts/ado-pr.py snapshot --id 4821 --org https://dev.azure.com/example
+uv run --no-project python skills/azure-devops/skills/azure-devops/scripts/ado-pr.py snapshot --id 4821 --org https://dev.azure.com/example
 ```
 
 The snapshot combines fresh PR details, reviewers, threads, policies, and
