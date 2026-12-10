@@ -136,7 +136,7 @@ budget it draws only bug paths, and no chart when no rule breaks.
 Replay each reported bug against real code. A model counterexample alone
 does not establish a product bug, and a passing model does not prove the whole app.
 
-The CLI needs Node.js 22.18 or later and a POSIX host. Model checking requires
+The CLI needs Node.js 22.18 or later on macOS, Linux, or Windows. Model checking requires
 Java 11 or later and `tla2tools.jar` selected through `TLA2TOOLS`. Optional images
 use the skill's separate rendering reference and existing approved tools.
 Missing dependencies or image-reading tools are reported
@@ -144,13 +144,17 @@ explicitly. They are not installed automatically. Keep original specs unchanged
 and use fresh approved scratch outputs. Generated TLA+ verification skills
 refer to `/statechart` by name rather than hard-coding its changing CLI.
 
+Lean 4 proofs compile to lemma-dependency and proof charts that identify
+unproven gaps, failed steps, native-code trust, and custom axioms. Use the existing
+Lean project toolchain described in the skill; no compiler is installed automatically.
+
 ## Open the PR
 
 ```text
 /poteto-mode open the pr. small ordered commits, evidence in the description.
 ```
 
-The [Opening a PR playbook](../../skills/poteto-mode/playbooks/opening-a-pr.md) works from a worktree, rebases the work into small ordered commits, cleans the diff, unslops the prose, and returns the PR link. Five narrow PRs beat one fat one, and stacked follow-ups beat a growing branch.
+The [Opening a PR playbook](../../skills/poteto-mode/playbooks/opening-a-pr.md) works from a worktree, rebases the work into small landable commits, cleans the diff, writes a one-minute briefing as the body, and opens the PR ready. Stacked follow-ups beat a growing branch.
 
 Use a matching built-in PR creation or update tool when the current host exposes one for the exact operation. Its repository, branch, base, and PR scope still apply. Do not assume an update tool can retarget a PR or change readiness. Unsupported operations use the repository's available forge workflow, subject to the tool's scope and failure instructions.
 

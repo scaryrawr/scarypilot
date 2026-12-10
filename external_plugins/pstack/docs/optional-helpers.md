@@ -35,12 +35,23 @@ permission system, or replacement for gh-stack's shipping contract. Current-base
 evidence, independent review, and explicit publication or merge authority remain
 mandatory in the playbooks that require them.
 
+## Validate a saved plan
+
+The optional `skills/poteto-mode/scripts/check-plan.mjs` retains `basic` and
+`verified-stack` profiles for saved plans. The
+[legacy template](./legacy-plan-template.md) documents the latter's fixed
+checklist and evidence contract. New plans follow the shorter
+[Multi-phase plan playbook](../skills/poteto-mode/playbooks/multi-phase-plan.md);
+they are not required to pass the legacy skeleton checker.
+
 ## Run the current statechart compiler
 
 Use `node skills/statechart/scripts/statechart.mjs SPEC.tla` and the options in
-the [statechart skill](../skills/statechart/SKILL.md). Its adjacent `worker.mjs`
-is bundled from the same current compiler source. Existing Node, POSIX process
-supervision, Java, and TLC are still required. A bundle does not provide TLC or
+the [statechart skill](../skills/statechart/SKILL.md), or pass a Lean 4 proof
+using that skill's documented options. Keep adjacent helper bundles and the Lean
+extractor with the CLI. Existing Node is required, plus Java and TLC for TLA+
+or the Lean toolchain selected through `LEAN_SYSROOT` for proofs. Process supervision supports
+macOS, Linux, and Windows. A bundle does not provide these toolchains or
 authorize downloads, renderer installation, or execution of untrusted view code.
 
 ## Use retained conversion commands

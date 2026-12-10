@@ -13,9 +13,16 @@ const bundles = [
   ["tools/entries/watch-pr.mjs", "skills/poteto-mode/scripts/watch-pr/watch-pr.mjs"],
   ["skills/statechart/scripts/statechart.ts", "skills/statechart/scripts/statechart.mjs"],
   ["skills/statechart/scripts/worker.ts", "skills/statechart/scripts/worker.mjs"],
+  ["skills/statechart/scripts/janitor.ts", "skills/statechart/scripts/janitor.mjs"],
 ];
 
-const inputs = new Set(["build.mjs", "package.json", "package-lock.json"]);
+const inputs = new Set([
+  "build.mjs",
+  "package.json",
+  "package-lock.json",
+  "skills/statechart/scripts/lean/Extract.lean",
+]);
+
 const files = new Map();
 const digest = (bytes) => createHash("sha256").update(Buffer.from(bytes).toString("utf8").replace(/\r\n/g, "\n")).digest("hex");
 

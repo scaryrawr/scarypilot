@@ -1,6 +1,6 @@
 # Make it yours
 
-poteto-mode is one person's style. The playbooks, routing, and model roles underneath it work just as well with yours. This page covers generating a personal mode, capturing lessons from a session, fixing the repo so agents stop repeating mistakes, authoring a focused skill, and testing a skill change before you trust it.
+poteto-mode is one person's style. The playbooks, routing, and model roles underneath it work just as well with yours. This page covers generating a personal mode, capturing lessons from a session, fixing the repo so agents stop repeating mistakes, pruning agent-facing prose, authoring a focused skill, and testing a skill change before you trust it.
 
 Start smaller than you think. You don't need many skills on day one, or even this whole plugin. Prompt plainly, watch where agents fail, and add a skill or check when the same failure shows up twice.
 
@@ -28,7 +28,7 @@ Right after a task that taught you something, run:
 /reflect that took way too long. capture what we learned so the next run doesn't repeat it.
 ```
 
-[`/reflect`](../../skills/reflect/SKILL.md) sends the transcript to three parallel reviewers, then a synthesizer sorts the proposals into `Accepted`, `Rejected`, and `Backlog` and waits for your approval before any skill changes. Approve a proposal only if it would change a future decision. One weird session is an anecdote, not a rule.
+[`/reflect`](../../skills/reflect/SKILL.md) reads the transcript, keeps only lessons that would change a future agent's work, and sorts the proposals into `Accepted`, `Rejected`, and `Backlog`. It waits for your approval before any skill changes. Approve a proposal only if it would change a future decision. One weird session is an anecdote, not a rule.
 
 ## Fix the environment with `/correct`
 
@@ -48,6 +48,16 @@ A reviewer who must catch the same mistake on every PR is the problem this fixes
 It reads available recent commits, reverts, review comments, and comments that explain workarounds, then groups mistakes into classes. A class counts once it has happened twice. It fixes the most frequent classes one verifiable unit each, at the highest level that works, and proves each new check fails on a real past mistake. It commits units only when authorized. It keeps a table in repository agent guidance pairing each rule with what enforces it, so unenforced rules stay visible. The reply lists each class, its evidence, the level chosen, and why a higher level didn't work.
 
 Run it with no argument to discover classes from accessible history. `/reflect` improves skills from one session. `/correct` changes the repo to prevent repeated mistakes. Pair it with `/architect` when the fix is a new boundary. [Coordinate several bodies of work](./07-overnight.md#coordinate-several-bodies-of-work) has a gated planning prompt that combines them.
+
+## Prune agent-facing prose with `/no-prose`
+
+```text
+/no-prose
+```
+
+[`/no-prose`](../../skills/no-prose/SKILL.md) audits agent-facing markdown in scope, including repository guidance, supported host instruction files, project skills, and architecture docs. It replaces enforceable claims with code, types, lints, or tests and deletes redundant prose. For substantial surviving text, it proposes a three-arm blinded ablation under the [Eval playbook](../../skills/poteto-mode/playbooks/eval.md). Model calls, spending, and permissions require approval and external isolation before execution. Unrun behavior stays `not_run`; an unrun eval cannot justify deletion.
+
+`/correct` and `/no-prose` split the work. `/correct` starts from recurring agent mistakes and encodes fixes. `/no-prose` audits existing docs, rules, and skills top-down and deletes prose that fails blinded ablation.
 
 ## Author a focused skill
 

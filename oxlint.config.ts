@@ -21,6 +21,7 @@ export default defineConfig({
     "external_plugins/pstack/skills/poteto-mode/scripts/watch-pr/watch-pr.mjs",
     "external_plugins/pstack/skills/statechart/scripts/statechart.mjs",
     "external_plugins/pstack/skills/statechart/scripts/worker.mjs",
+    "external_plugins/pstack/skills/statechart/scripts/janitor.mjs",
     "tools/oxlint/anti-slop/**",
   ],
   jsPlugins: [
@@ -70,16 +71,11 @@ export default defineConfig({
         "**/state.{ts,tsx,js,mjs,cjs}",
       ],
       rules: {
-        "anti-slop/no-runtime-typeof": [
-          "error",
-          { allowInTypeGuards: true },
-        ],
+        "anti-slop/no-runtime-typeof": ["error", { allowInTypeGuards: true }],
       },
     },
     {
-      files: [
-        "**/skills/**/scripts/**/*.{js,mjs,cjs,ts,mts,cts}",
-      ],
+      files: ["**/skills/**/scripts/**/*.{js,mjs,cjs,ts,mts,cts}"],
       rules: {
         "anti-slop/no-runtime-typeof": "off",
         "anti-slop/no-unknown-parameters": "off",

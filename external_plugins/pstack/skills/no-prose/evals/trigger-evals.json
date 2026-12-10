@@ -1,0 +1,18 @@
+[
+  {
+    "query": "/no-prose audit AGENTS.md and replace enforceable instructions with checks.",
+    "should_trigger": true
+  },
+  {
+    "query": "Prune our agent-facing guidance using blinded ablation after encoding enforceable rules.",
+    "should_trigger": true
+  },
+  {
+    "query": "Remove AI writing tells from this customer announcement.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain what AGENTS.md currently says without changing it.",
+    "should_trigger": false
+  }
+]

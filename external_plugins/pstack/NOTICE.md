@@ -5,13 +5,13 @@ This plugin is adapted from
 The adaptation originally imported upstream commit
 `46125561306434d8a1d7745d540d8932ab0cd2a2` and includes compatible changes
 through upstream repository commit
-`bb68f2365eceafa0cb2d253112f675acf5f144cc` (pstack version `0.15.36`).
+`aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb` (pstack version `0.15.51`).
 The latest commit changing the `pstack/` subtree at that boundary is
-`c742dd61706fbacc1b95f1a20b7b988cf096ce6c`, the content boundary.
+`aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb`, the content boundary.
 
 The reviewed range starts after
-`9b93e81fb2921b9263d9463c15bafeabfe3903aa`, the previous reviewed repository
-boundary (`0.15.30`, content `4ec7ffa173eaa70d3d9467a627baf0954645a353`).
+`bb68f2365eceafa0cb2d253112f675acf5f144cc`, the previous reviewed repository
+boundary (`0.15.36`, content `c742dd61706fbacc1b95f1a20b7b988cf096ce6c`).
 The machine-readable boundary,
 ownership rules, and exclusions live in [`upstream-sync.json`](./upstream-sync.json).
 
@@ -26,6 +26,25 @@ The original and adapted files are distributed under the MIT License in
 
 ScaryPilot changed the integration layer for Copilot and Codex:
 
+- Integrated compatible upstream `0.15.37` through `0.15.51` in
+  `4.0.0-copilot.1` and `0.15.51-codex.1`. Added `/reframe` and `/no-prose`,
+  Lean 4 proof charts, Windows statechart supervision and CRLF support,
+  clearer SANY errors, and hierarchical Mermaid edge fixes. Toolchains stay
+  explicit prerequisites, not automatic downloads. The inventory is 61 skills.
+  Adopted shorter architect, how, why, reflect, principle, and prose guidance,
+  worker.md kickoffs, and controlled eval design. Preserved scoped history,
+  real-evidence completion gates, cross-language tests, and source attribution.
+  Retired Orchestrate in favor of figure-it-out and removed obsolete prompt
+  references and setup roles. Kept the optional ledger, legacy statechart
+  conversions, and saved-plan validator. New plans use the shorter format.
+  Arena judging now requires a known different vendor and still skips when
+  independence cannot be established. Cursor's model defaults, automatic
+  model migrations, effort/fast slugs, cloud assumptions, and native
+  configuration paths are not copied. Worker instructions cannot override
+  repository checks or approval gates. Model-backed evals require explicit
+  call/spending approval and external isolation. Retained detailed GitHub
+  watcher, gh-stack, freshness, and publication-attribution safeguards where
+  upstream's shorter PR playbooks would discard local behavior.
 - Added the native Codex manifest in `0.15.36-codex.5` and shared runtime
   adaptation in `3.1.0-copilot.1`. Both manifests discover one `skills/` tree.
   The current Copilot-derived skills and overlapping helpers remain canonical.

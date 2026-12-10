@@ -7,10 +7,10 @@ planning, delegation, review, and verification.
 
 ## What this plugin provides
 
-- 59 Agent Skills, including `poteto-mode`, `poteto-help`, `ketchup`, `ketchup-video`,
+- 61 Agent Skills, including `poteto-mode`, `poteto-help`, `ketchup`, `ketchup-video`,
   `in-your-own-words`, `sharpen`, `how`, `why`,
   `architect`, `arena`, `swarm`, `interrogate`, `correct`, `benchmark-checklist`,
-  `tdd`, `deslop`, `unslop`, `create-formal-verification-skill`,
+  `tdd`, `deslop`, `unslop`, `reframe`, `no-prose`, `create-formal-verification-skill`,
   `maintain-formal-verification-skill`, `statechart`, and 24 pstack principles.
 - The `poteto-agent` and `comment-sicko` custom agents for Copilot, with the
   same agent bodies available as prompt references on hosts without registration.
@@ -18,8 +18,8 @@ planning, delegation, review, and verification.
   workspace-confined file reads.
 - PR watching, decision-log, and worktree-audit helpers used by
   advanced playbooks.
-- Verified multi-phase planning with an executable checklist checker.
-- Compatible upstream changes through pstack 0.15.36, with client-specific
+- Short multi-phase plans, with legacy checklist validation retained for saved plans.
+- Compatible upstream changes through pstack 0.15.51, with client-specific
   Cursor and Claude Code features intentionally excluded.
 - User-level model configuration through `/setup-pstack`.
 
@@ -38,10 +38,11 @@ a workflow. It answers the question without starting the suggested task.
 - Node.js 22.18 or later for the bundled watcher, orchestration, statechart, decision-log,
   and validation helpers. Installed users need no npm dependencies. Confined artifact
   validation requires macOS or Linux and fails explicitly on other platforms.
-- For `/statechart` only, Node.js 22.18 or later on macOS or Linux, Java 11 or
-  later, and `tla2tools.jar` configured through `JAVA` and `TLA2TOOLS`. The CLI
-  uses POSIX process supervision and fails explicitly on Windows. Portable
-  parser/compiler tests still run there. Optional images use the separate
+- For `/statechart` only, Node.js 22.18 or later on macOS, Linux, or Windows.
+  TLA+ models need Java 11 or later and `tla2tools.jar` configured through
+  `JAVA` and `TLA2TOOLS`. Lean 4 proofs need an existing toolchain selected
+  through `LEAN_SYSROOT` as described in the skill; PATH shims are not probed.
+  Optional images use the separate
   Pele rendering reference and already available approved tools. The skill
   does not install missing tools or packages.
 - GitHub CLI with the separately installed [`github/gh-stack`](https://github.com/github/gh-stack)
@@ -100,6 +101,8 @@ Invoke a focused skill:
 /benchmark-checklist vet this speedup before it goes in the PR
 /in-your-own-words play back the goal and problem before starting
 /sharpen rewrite this diagnosis prompt deeper, not bigger
+/reframe find the expert terms for this problem before we implement it
+/no-prose audit agent instructions and replace enforceable prose with checks
 /ketchup catch me up on what changed since my last message
 /create-formal-verification-skill the job lease and retry logic
 /maintain-formal-verification-skill
@@ -111,6 +114,37 @@ Use the full workflow style:
 ```text
 /poteto-mode implement this feature and prove it works
 ```
+
+### Upstream refresh in `4.0.0-copilot.1`
+
+The shared tree integrates upstream `0.15.37` through `0.15.51` at
+[`aa9d1df`](https://github.com/cursor/plugins/commit/aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb).
+Copilot publishes `4.0.0-copilot.1`; Codex publishes `0.15.51-codex.1`.
+Neither publication requires a native SDK or extension.
+
+New `/reframe` teaches expert terms, checks its sources, and rewrites a problem
+description without implementing it. `/no-prose` replaces enforceable agent
+instructions with checks and proposes blinded ablation for substantial surviving
+prose. Model-backed evals require approved calls and spending in an externally
+isolated environment; unrun behavior is `not_run`.
+
+Statechart gains Lean 4 lemma-dependency and proof charts, native Windows process
+supervision, CRLF parsing, clearer SANY diagnostics, and hierarchical-chart fixes.
+Toolchains must already exist; the skill never installs them automatically.
+
+**Breaking workflow changes.** Orchestrate is retired in favor of `/figure-it-out`.
+Its optional ledger remains available without launching workers. `/architect`
+sketches two shapes directly and routes large or contested designs to `/arena`.
+`/how`, `/why`, and `/reflect` no longer use multi-stage reviewer pipelines.
+New plans use a short checklist instead of the legacy fixed skeleton; saved
+plan profiles and their optional validator remain supported. Setup drops the
+retired role lines. Every poteto-mode worker kickoff points to `worker.md`.
+
+Arena's judge must now use another known vendor, not merely another family.
+Unavailable vendor identity means an explicit skip. Cursor-specific model IDs,
+effort variants, native paths, and cloud execution assumptions are not imported.
+Host-default models, scoped history, isolated writers, permission gates, and
+fresh integration evidence remain local adaptations.
 
 ### Shared runtime adaptation in `3.1.0-copilot.1`
 
@@ -278,7 +312,8 @@ sandbox the caller's other shell commands.
 
 The standalone [`check-plan.mjs`](./skills/poteto-mode/scripts/check-plan.mjs)
 keeps its existing human-readable checklist diagnostics. Both entrypoints share
-the same pure plan rules.
+the same pure plan rules for [saved legacy plans](./docs/legacy-plan-template.md).
+New plans use the shorter Multi-phase plan playbook instead of that skeleton.
 
 Configure worker models for the current host:
 
@@ -362,7 +397,7 @@ confined reads.
 `check` validates the shipped inventory, provenance, links, extension-free
 packaging, and Copilot-compatible skill metadata. `plan` produces a bounded,
 fail-closed classification of newer upstream changes.
-The plan regressions exercise the shipped skeleton, saved legacy plans,
+The plan regressions exercise the retained legacy skeleton and saved plans,
 the CLI, and the portable artifact validator. Reader regressions exercise
 outside/symlink rejection and ancestor-swap confinement on supported platforms.
 No extension bundle, SDK install or live model worker is required.
@@ -379,8 +414,9 @@ prerelease: upstream replaces its assets and moves its tag, so it cannot
 serve as a fixed version pin. Do not refresh a checksum just to accept
 replacement prerelease bytes.
 CI sets `PSTACK_REQUIRE_TLC=1`, so a missing jar or unusable Java fails the
-suite instead of silently skipping model checking. Windows runs the portable
-compiler subset; POSIX process tests are not claimed as Windows coverage.
+suite instead of silently skipping model checking. Windows runs the compiler
+and platform-aware process tests without a provisioned TLC jar. Passing fixture
+replay does not establish a live Windows TLC run.
 
 For the same required local check, set `TLA2TOOLS` and `JAVA` to approved local
 installations and set `PSTACK_REQUIRE_TLC=1` in the host shell before running

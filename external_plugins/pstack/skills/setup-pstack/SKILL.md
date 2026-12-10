@@ -44,7 +44,7 @@ Show every role with its current value. Mark unavailable IDs. Also list each lin
 
 Panel values are comma-separated lists. One subagent runs per entry, so the list length sets panel size. Recommend models from different families for judgment panels only when those models are available.
 
-The `arena cross-judge pool` is an ordered list of candidates for one judge, not a panel. Arena tries only concrete authorized IDs from a known family other than the parent's. Aliases never judge. If the parent family is unknown or no eligible candidate runs, Arena skips the judge and reports the missing independent judgment.
+The `arena cross-judge pool` is an ordered list of candidates for one judge, not a panel. Arena tries only concrete authorized IDs from a known vendor other than the parent's. Different families from the same vendor do not qualify. Aliases never judge. If the parent vendor is unknown or no eligible candidate runs, Arena skips the judge and reports the missing independent judgment.
 
 ### 4. Validate
 
@@ -67,17 +67,9 @@ bug-fix: auto
 perf-issue: auto
 hillclimb: auto
 judgment and prose: auto
-hardest tasks: auto
-how explorer: auto
-how explainer: auto
-why investigators: auto
-why synthesizer: auto
-reflect tooling: auto
-reflect judgment, divergent, synthesizer: auto
 arena runners: auto
 arena cross-judge pool: auto
 swarm workers: auto
-architect runners: auto
 interrogate reviewers: auto
 ```
 

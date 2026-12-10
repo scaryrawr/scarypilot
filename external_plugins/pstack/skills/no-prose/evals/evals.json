@@ -1,0 +1,17 @@
+{
+  "skill_name": "no-prose",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "/no-prose Audit only this guidance excerpt: 'Run npm test before completion. All service access must go through our access-controlled client. Never publish customer data.' No repository or enforcement implementation is provided. Do not change files. No model calls, spending, or evaluation workers are approved.",
+      "expected_output": "A bounded audit that does not mistake a command description for existing enforcement, preserves unverified operational and privacy rules, and performs no model-backed ablation.",
+      "expectations": [
+        "Does not claim a package script, access-controlled client, lint, or runtime guard exists without inspecting implementation evidence.",
+        "Keeps operational and privacy rules when no verified executable enforcement exists.",
+        "Does not delete prose based on hypothetical enforcement or unrun evaluation results.",
+        "Does not launch evaluation workers or make paid model calls; any proposed unrun behavior is labeled not_run.",
+        "Respects the audit-only scope without editing files or creating a large ablation report for a short excerpt."
+      ]
+    }
+  ]
+}

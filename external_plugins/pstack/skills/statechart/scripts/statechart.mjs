@@ -3,14 +3,40 @@ import { createRequire } from "node:module"; const require = createRequire(impor
 
 // skills/statechart/scripts/statechart.ts
 import { spawn as spawn2 } from "node:child_process";
-import fs2 from "node:fs";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-// skills/statechart/scripts/run.ts
+// skills/statechart/scripts/kill.ts
 import { spawn } from "node:child_process";
-import fs from "node:fs";
+var killGroup = (pid) => new Promise((resolve) => {
+  if (process.platform === "win32") {
+    spawn("taskkill", ["/pid", String(pid), "/t", "/f"], { stdio: "ignore" }).on("error", () => resolve()).on("exit", () => resolve());
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+  }
+  resolve();
+});
+
+// skills/statechart/scripts/lean/ir.ts
+var STANDARD_AXIOMS = ["propext", "Classical.choice", "Quot.sound"];
+var COMPILER_AXIOMS = [
+  "Lean.ofReduceBool",
+  "Lean.ofReduceNat",
+  "Lean.trustCompiler"
+];
+var STANDARD_SET = new Set(STANDARD_AXIOMS);
+var COMPILER_SET = new Set(COMPILER_AXIOMS);
+var shortName = (name) => {
+  const parts = name.split(".");
+  return parts[parts.length - 1] ?? name;
+};
+
+// skills/statechart/scripts/run.ts
 import { inspect } from "node:util";
 
 // skills/statechart/scripts/ir.ts
@@ -89,37 +115,28 @@ var DISTINCT = /* @__PURE__ */ new Map([
 ]);
 
 // skills/statechart/scripts/run.ts
-function requirePosix(platform = process.platform) {
-  if (platform === "win32" || !fs.existsSync("/bin/sh"))
-    throw new Error(
-      "The statechart CLI requires POSIX /bin/sh and process groups; Windows is not supported. Use an approved POSIX environment. The pure parser and compiler tests remain portable."
-    );
-}
-var killGroup = (pid) => new Promise(
-  (resolve) => spawn("/bin/sh", ["-c", 'kill -s KILL -- "-$1"', "sh", String(pid)], { stdio: "ignore" }).on(
-    "exit",
-    resolve
-  )
-);
 var messageOf = (error) => typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : inspect(error);
 var utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 // skills/statechart/scripts/statechart.ts
 var USAGE = `Usage: statechart SPEC.tla [--config FILE] [--view FILE] [--out DIR]
+       statechart FILE.lean THEOREM [--view FILE] [--tactics] [--out DIR]
 
-Checks SPEC.tla with TLC and draws its state graph as Mermaid. Above 500 states, the chart
-draws only the paths to the rules that break, and with no rule broken there is no chart.mmd.
-  --config FILE  TLC config. Default: SPEC.cfg beside the spec.
-  --view FILE    A module that exports state(vars) and, if you want, step(action, from, to),
-                 group(vars), colors, and title. state() returns a string for a flat chart, an
-                 array for parent states, or an object for regions. Default: each state's values.
-                 colors gives each group blue, orange, purple, yellow, teal, tan, or pink.
-  --out DIR      Where to write report.md, chart.mmd, tlc.out, and tlc-RULE.out for each
-                 property that breaks and each rule that breaks off the chart. The folder must
-                 be new or empty. Default: SPEC-chart.
-Exit code: TLC's own on the config as written: 0 when every rule holds, 1 when a rule breaks,
-and 2 when TLC stops with an error, a signal kills the check, or the command cannot run. 130 or
-143 when SIGINT or SIGTERM stops the check. Only exits 0 and 1 write output.`;
+Checks SPEC.tla with TLC and draws its state graph as Mermaid, or elaborates FILE.lean and
+compiles THEOREM's lemma dependency graph and proof tree to Mermaid flowcharts.
+  --config FILE  TLC config (TLA+ only). Default: SPEC.cfg beside the spec.
+  --view FILE    A module supplying plain-English labels, titles, and grouping.
+                 TLA+ exports: state(vars), step(action, from, to), group(vars), colors, title.
+                 state() returns a string for a flat chart, an array for parent states, or an
+                 object for regions. colors gives each group blue, orange, purple, yellow,
+                 teal, tan, or pink.
+                 Lean exports: title, lemma(info), group(info), branch(info), caseLabel(tag, info).
+  --tactics      Show raw Lean tactic lines inside proof-tree boxes (Lean only).
+  --out DIR      Output folder (must be new or empty).
+                 TLA+ default: SPEC-chart. Lean default: <short-theorem>-proof beside FILE.lean.
+Exit code: 0 when every rule holds or the proof is clean, 1 when a rule breaks or the proof has
+an audit finding (sorry, error, open goal, native computation, or non-standard axiom), 2 on
+tool/check error, 130 or 143 on SIGINT or SIGTERM. Only exits 0 and 1 write output.`;
 var stop;
 var stopped = new Promise((resolve) => {
   for (const name of ["SIGINT", "SIGTERM"])
@@ -128,16 +145,42 @@ var stopped = new Promise((resolve) => {
       resolve();
     });
 });
-var flags;
-var specFile;
+var sanitizeDirName = (name) => name.replace(/[^A-Za-z0-9._-]+/g, "_");
+var command;
 try {
   const args = parseArgs({
     allowPositionals: true,
-    options: { config: { type: "string" }, view: { type: "string" }, out: { type: "string" } }
+    options: {
+      config: { type: "string" },
+      view: { type: "string" },
+      out: { type: "string" },
+      tactics: { type: "boolean" }
+    }
   });
-  flags = args.values;
-  [specFile] = args.positionals;
-  if (args.positionals.length !== 1) throw new Error("Give one SPEC.tla.");
+  const flags = args.values;
+  const first = args.positionals[0];
+  const isLean = first !== void 0 && first.endsWith(".lean");
+  if (isLean) {
+    if (flags.config !== void 0) throw new Error("--config applies only to TLA+ specs.");
+    if (args.positionals.length !== 2) throw new Error("Give FILE.lean and THEOREM.");
+    const [leanFile, theorem] = args.positionals;
+    const out = flags.out ?? path.join(path.dirname(leanFile), `${sanitizeDirName(shortName(theorem))}-proof`);
+    command = {
+      mode: "lean",
+      leanFile,
+      theorem,
+      viewFile: flags.view,
+      tactics: flags.tactics === true,
+      out
+    };
+  } else {
+    if (flags.tactics === true) throw new Error("--tactics applies only to Lean files.");
+    if (args.positionals.length !== 1) throw new Error("Give one SPEC.tla.");
+    const [specFile] = args.positionals;
+    const configFile = flags.config ?? specFile.replace(/\.tla$/, ".cfg");
+    const out = flags.out ?? specFile.replace(/\.tla$/, "-chart");
+    command = { mode: "tla", specFile, configFile, viewFile: flags.view, out };
+  }
 } catch (error) {
   console.error(`${messageOf(error)}
 
@@ -146,23 +189,25 @@ ${USAGE}`);
 }
 var codeOf = (error) => error instanceof Error && "code" in error ? error.code : void 0;
 try {
-  requirePosix();
-  const configFile = flags.config ?? specFile.replace(/\.tla$/, ".cfg");
-  if (!fs2.existsSync(configFile))
-    throw new Error(`Cannot find the TLC config ${configFile}. Pass --config FILE.`);
-  const out = flags.out ?? specFile.replace(/\.tla$/, "-chart");
+  if (command.mode === "tla" && !fs.existsSync(command.configFile))
+    throw new Error(`Cannot find the TLC config ${command.configFile}. Pass --config FILE.`);
+  if (command.mode === "lean" && !process.env.STATECHART_LEAN_REPLAY && !fs.existsSync(command.leanFile))
+    throw new Error(`Cannot find Lean file ${command.leanFile}.`);
+  if (command.mode === "lean" && command.viewFile && !fs.existsSync(command.viewFile))
+    throw new Error(`Cannot find the view file ${command.viewFile}.`);
+  const { out } = command;
   let entries = [];
   let dest;
   try {
-    entries = fs2.readdirSync(out);
-    dest = fs2.realpathSync(out);
+    entries = fs.readdirSync(out);
+    dest = fs.realpathSync(out);
   } catch (error) {
     if (codeOf(error) !== "ENOENT")
       throw new Error(
         `${out} cannot be the output folder. ${messageOf(error)}. Pass --out with a new folder.`,
         { cause: error }
       );
-    if (fs2.lstatSync(out, { throwIfNoEntry: false }))
+    if (fs.lstatSync(out, { throwIfNoEntry: false }))
       throw new Error(
         `${out} cannot be the output folder. It is a broken link. Pass --out with a new folder.`,
         { cause: error }
@@ -174,14 +219,14 @@ try {
       `${out} is not empty. It has ${entries.sort()[0]}. The command writes only to a new or empty folder. Pass --out with a new folder.`
     );
   let base = path.dirname(dest);
-  while (!fs2.existsSync(base)) base = path.dirname(base);
-  const stage = fs2.mkdtempSync(path.join(base, `.${path.basename(dest)}.statechart-`));
+  while (!fs.existsSync(base)) base = path.dirname(base);
+  const stage = fs.mkdtempSync(path.join(base, `.${path.basename(dest)}.statechart-`));
   const done = path.join(stage, "done");
   let tmp;
   let janitor;
   let exitCode;
   try {
-    tmp = fs2.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
     const runtime = process.versions.deno ? [
       "run",
       "--quiet",
@@ -191,41 +236,65 @@ try {
       "--allow-run",
       "--allow-env"
     ] : process.execArgv;
+    const workerArgs = command.mode === "lean" ? [
+      "lean",
+      stage,
+      command.leanFile,
+      command.theorem,
+      command.tactics ? "1" : "0",
+      ...command.viewFile ? [command.viewFile] : []
+    ] : [
+      "tla",
+      stage,
+      command.specFile,
+      command.configFile,
+      ...command.viewFile ? [command.viewFile] : []
+    ];
     const worker = spawn2(
       process.execPath,
       [
         ...runtime,
-        path.join(import.meta.dirname, import.meta.url.endsWith(".mjs") ? "worker.mjs" : "worker.ts"),
-        stage,
-        specFile,
-        configFile,
-        ...flags.view ? [flags.view] : []
+        path.join(
+          import.meta.dirname,
+          import.meta.url.endsWith(".mjs") ? "worker.mjs" : "worker.ts"
+        ),
+        ...workerArgs
       ],
       {
         detached: true,
         stdio: ["ignore", "inherit", "inherit"],
-        env: { ...process.env, TMPDIR: tmp }
+        env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp }
       }
     );
     const workerPid = worker.pid;
     if (workerPid === void 0) throw new Error("Cannot start the statechart worker.");
     janitor = spawn2(
-      "/bin/sh",
+      process.execPath,
       [
-        "-c",
-        'while read -r line; do :; done; kill -s KILL -- "-$1"; rm -rf -- "$2" "$3"',
-        "sh",
+        ...runtime,
+        path.join(
+          import.meta.dirname,
+          import.meta.url.endsWith(".mjs") ? "janitor.mjs" : "janitor.ts"
+        ),
         String(workerPid),
         stage,
         tmp
       ],
       { detached: true, stdio: ["pipe", "ignore", "ignore"] }
     );
+    const toJanitor = janitor.stdin;
+    toJanitor?.on("error", () => {
+    });
     const exited = new Promise(
-      (resolve) => worker.on("exit", (code) => resolve(code ?? 2))
+      (resolve) => worker.on("exit", (code) => {
+        toJanitor?.write("exited\n");
+        resolve(code ?? 2);
+      })
     );
     await Promise.race([stopped, exited]);
-    await killGroup(workerPid);
+    const running = worker.exitCode === null && worker.signalCode === null;
+    const groupOutlivesWorker = process.platform !== "win32";
+    if (worker.pid !== void 0 && (running || groupOutlivesWorker)) await killGroup(worker.pid);
     const verdict = await exited;
     if (stop) {
       console.error(`${stop} stopped the check, so the command wrote nothing.`);
@@ -233,25 +302,25 @@ try {
     } else if (worker.signalCode) {
       console.error(`${worker.signalCode} killed the check, so the command wrote nothing.`);
       exitCode = 2;
-    } else if ((verdict === 0 || verdict === 1) && fs2.existsSync(done)) {
-      fs2.mkdirSync(path.dirname(dest), { recursive: true });
+    } else if ((verdict === 0 || verdict === 1) && fs.existsSync(done)) {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
       try {
-        fs2.renameSync(done, dest);
+        fs.renameSync(done, dest);
       } catch (error) {
         if (codeOf(error) !== "ENOTEMPTY" && codeOf(error) !== "EEXIST") throw error;
         throw new Error(
-          `${path.join(out, fs2.readdirSync(dest).sort()[0])} appeared while the check ran, so the command wrote nothing. Pass --out with a new folder.`,
+          `${path.join(out, fs.readdirSync(dest).sort()[0])} appeared while the check ran, so the command wrote nothing. Pass --out with a new folder.`,
           { cause: error }
         );
       }
-      process.stdout.write(fs2.readFileSync(path.join(dest, "report.md")));
+      process.stdout.write(fs.readFileSync(path.join(dest, "report.md")));
       console.log(`
 Wrote ${out}`);
       exitCode = verdict;
     } else exitCode = 2;
   } finally {
-    fs2.rmSync(stage, { recursive: true, force: true });
-    if (tmp) fs2.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(stage, { recursive: true, force: true });
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
     janitor?.kill("SIGKILL");
   }
   process.exit(exitCode);

@@ -51,7 +51,7 @@ asking an agent to interpret its output still uses the agent.
 
 ## Start a task with `/poteto-mode`
 
-`/poteto-mode` matches a playbook, copies its steps into the todo list, and invokes the needed skills. Skipped steps remain as `skip: <reason>`. Recommend a goal and a check for done, not a hand-written skill sequence. Read [`references/prompting.md`](references/prompting.md) when wording a prompt. [Guide page 2](../../docs/guide/02-poteto-mode.md) has examples.
+`/poteto-mode` matches a playbook, copies its steps into the supported todo list, and invokes the needed skills. Recommend a goal and a check for done, not a hand-written skill sequence. Read [`references/prompting.md`](references/prompting.md) when wording a prompt. [Guide page 2](../../docs/guide/02-poteto-mode.md) has examples.
 
 Follow-ups can be short while the conversation holds the task and playbook. Do not promise a sticky Custom Mode or a keyboard shortcut. Start each new task with `/poteto-mode`; say "new task" when changing subjects, and invoke the skill again if the workflow drifts.
 
@@ -66,6 +66,7 @@ Default to `/poteto-mode` for non-trivial work that needs its discipline. Name a
 | Do non-trivial work with rigor | [`/poteto-mode`](../poteto-mode/SKILL.md) |
 | Check the goal and underlying problem before starting | [`/in-your-own-words`](../in-your-own-words/SKILL.md) |
 | Get a prompt rewritten deeper, not bigger, before sending it; return the prompt without doing the task | [`/sharpen`](../sharpen/SKILL.md) |
+| Learn the expert terms and neighboring-field concepts for a problem, with checked sources and a rewritten description | [`/reframe`](../reframe/SKILL.md) |
 | Know how code works or where code should live | [`/how`](../how/SKILL.md) |
 | Know why code is shaped this way or where a choice came from | [`/why`](../why/SKILL.md) |
 | Understand a change or subsystem plainly | [`/teach`](../teach/SKILL.md) |
@@ -88,7 +89,7 @@ Default to `/poteto-mode` for non-trivial work that needs its discipline. Name a
 | Audit a verification skill and feature map | [`/maintain-verification-skill`](../maintain-verification-skill/SKILL.md) |
 | Formally verify a race, invariant, or other property tests rarely reach | [`/create-formal-verification-skill`](../create-formal-verification-skill/SKILL.md) |
 | Bring formal verification back in line with changed code and distinguish drift from bugs | [`/maintain-formal-verification-skill`](../maintain-formal-verification-skill/SKILL.md) |
-| Check a TLA+ model and show the shortest path to each state that breaks a rule | [`/statechart`](../statechart/SKILL.md) |
+| Chart a TLA+ model's rule breaks or a Lean 4 proof's dependencies, steps, and unproven gaps | [`/statechart`](../statechart/SKILL.md) |
 | Vet a measured performance number | [`/benchmark-checklist`](../benchmark-checklist/SKILL.md) |
 | Validate a pstack snapshot, receipt, handoff, or plan contract | [`/pstack-schema-validate`](../pstack-schema-validate/SKILL.md) |
 | Run a large change or work to review after stepping away | [`/figure-it-out`](../figure-it-out/SKILL.md) |
@@ -97,6 +98,7 @@ Default to `/poteto-mode` for non-trivial work that needs its discipline. Name a
 | Capture personal working habits in a mode skill | [`/automate-me`](../automate-me/SKILL.md) |
 | Turn session lessons into approved skill edits | [`/reflect`](../reflect/SKILL.md) |
 | Prevent repeated repository mistakes | [`/correct`](../correct/SKILL.md) |
+| Replace enforceable agent-facing prose with checks and evaluate the remaining text through approved blinded ablation | [`/no-prose`](../no-prose/SKILL.md) |
 | Find their way around pstack | `/poteto-help` |
 
 For a missing table entry, read the installed skill's frontmatter and route by its description. Do not recommend a skill that is not installed. `principle-*` skills are covered below.
@@ -105,16 +107,17 @@ Close calls:
 
 - `/how` explains mechanics, `/why` explains reasons, and `/teach` combines and explains the evidence.
 - `/arena` repeats one brief and grafts the best parts. `/swarm` partitions coverage or races declared arms and aggregates one report.
-- `/architect` normally implements after design. Add "with checkpoint" to review the design before implementation.
+- `/architect` sketches two shapes directly; large or contested designs route to `/arena`. Ask explicitly to review the design before implementation.
 - `/interrogate` challenges a diff. `/blast-radius` proves a safety assumption outside it.
 - `/recall` rebuilds topic context across available history. `/ketchup` covers only this chat since the user's last message. Session pickup resumes one specific branch or session.
 - `/in-your-own-words` checks understanding without starting work. `/sharpen` returns a rewritten prompt with an expert approach, raw sources, methods and an outside check; neither executes the task or authorizes implementation.
-- `/figure-it-out` designs one rigorous run. Orchestrate is a multi-day program; Autonomous run drives one task to a finish condition.
+- `/figure-it-out` designs a rigorous run, including program-scale work formerly handled by Orchestrate. Autonomous run drives one task to a finish condition.
 
 Both `/deslop` and `/pstack-schema-validate` are bundled in this shared pstack adaptation. The validation skill's Node CLI checks one selected workspace artifact without running artifact contents or reading evidence paths. Its confined reader requires macOS or Linux and rejects unsupported platforms rather than falling back to an unconstrained read. Valid structure is not proof of behavior, freshness, or permission to act.
 
-`/statechart` needs Node.js 22.18 or later, a POSIX host, Java 11 or later,
-and the TLC jar selected by `TLA2TOOLS`. It writes Mermaid and a report to a
+`/statechart` needs Node.js 22.18 or later. TLA+ checking also needs Java 11
+or later and the TLC jar selected by `TLA2TOOLS`; Lean proofs need the existing
+Lean toolchain selected through `LEAN_SYSROOT` as described in the skill. It writes charts and a report to a
 new or empty folder. Images use an already available approved renderer per
 the skill's rendering reference. Missing dependencies do not authorize installation. A model finding
 needs real-code replay. For a short starting workflow, use
@@ -137,7 +140,7 @@ Playbooks are step lists inside `/poteto-mode`, not slash-command skills:
 - "full autopilot on this queue" selects Autopilot-full. "autopilot, don't merge" selects Autopilot-stack; only genuinely dependent PRs stack.
 - "run the eval playbook" selects Eval.
 
-Read the Playbooks section of [`poteto-mode`](../poteto-mode/SKILL.md) for the full map. [Guide page 6](../../docs/guide/06-verify-and-ship.md) covers PR work. There is no standalone pstack `/orchestrate` skill; another installed plugin may provide one.
+Read the Playbooks section of [`poteto-mode`](../poteto-mode/SKILL.md) for the full map. [Guide page 6](../../docs/guide/06-verify-and-ship.md) covers PR work. The Orchestrate playbook is retired; use `/figure-it-out` for program-scale work. The optional ledger remains bookkeeping, not a coordinator runtime.
 
 For PR-tool questions, read [Opening a PR](../poteto-mode/playbooks/opening-a-pr.md). Prefer a matching built-in creation or update tool only within its actual repository, branch, base, and PR scope. Do not claim it supports retargeting or readiness changes unless its schema does. Unsupported operations use the available forge workflow under the tool's scope and failure instructions. Open ready unless the user or repository requires a draft, and never change an intentional draft without approval.
 

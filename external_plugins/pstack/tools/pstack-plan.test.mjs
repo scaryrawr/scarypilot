@@ -8,19 +8,19 @@ import test from "node:test";
 
 import { validatePlanText } from "../skills/poteto-mode/scripts/plan-rules.mjs";
 
-const playbook = readFileSync(
-  new URL("../skills/poteto-mode/playbooks/multi-phase-plan.md", import.meta.url),
+const legacyReference = readFileSync(
+  new URL("../docs/legacy-plan-template.md", import.meta.url),
   "utf8",
 );
 
 function planTemplate(text) {
   const template = text.split(/````markdown\r?\n/)[1]?.split(/\r?\n````/)[0];
-  assert.equal(typeof template, "string", "the playbook must contain a fenced Markdown plan");
+  assert.equal(typeof template, "string", "the legacy reference must contain a fenced Markdown plan");
 
   return template;
 }
 
-const template = planTemplate(playbook);
+const template = planTemplate(legacyReference);
 
 test("inline code uses matching backtick runs without hiding adjacent prose", () => {
   for (const code of [
@@ -52,8 +52,8 @@ const fencedCadences = [
 ];
 
 for (const [label, newline] of [["LF", "\n"], ["CRLF", "\r\n"]]) {
-  test(`the ${label} playbook yields a plan with stable validation and CLI diagnostics`, (t) => {
-    const plan = planTemplate(playbook.replace(/\r?\n/g, newline));
+  test(`the ${label} legacy template yields stable validation and CLI diagnostics`, (t) => {
+    const plan = planTemplate(legacyReference.replace(/\r?\n/g, newline));
     const line = plan.split(/\r?\n/).indexOf("## Program checklist") + 1;
     assert.ok(line > 0);
     assert.deepEqual(validatePlanText(plan, "verified-stack").findings, []);

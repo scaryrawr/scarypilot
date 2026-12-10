@@ -1,6 +1,8 @@
 #!/bin/sh
 self=$0
 while [ -L "$self" ]; do
+  dir=$(CDPATH= cd -P "$(dirname "$self")" && pwd) || exit 2
+  self=$dir/${self##*/}
   link=$(readlink "$self")
   case $link in
     /*) self=$link ;;
