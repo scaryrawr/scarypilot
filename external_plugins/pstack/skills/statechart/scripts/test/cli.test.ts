@@ -9,6 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
+import { drawn } from "./drawn.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
@@ -59,7 +60,9 @@ function run(
     },
   );
 
-  const configs: { [name: string]: string } = {};
+  const configs: {
+    [name: string]: string;
+  } = {};
 
   if (fs.existsSync(log))
     for (const c of read(log).split(/^## /m)) if (c) configs[c.slice(0, c.indexOf("\n"))] = c;
@@ -106,6 +109,40 @@ for (const name of fs.readdirSync(corpus)) {
     for (const f of r.files) assert.doesNotMatch(read(path.join(r.out, f)), /@!@!@/, f);
     assert.match(r.configs.ChartRun, /^INVARIANT ChartMark$/m);
     assert.match(r.configs.ChartRun, /^CONSTRAINT ChartBudget$/m);
+  });
+}
+
+function asTlcPrintsOnWindows(text: string) {
+  const lines = text.split("\n");
+  let depth = 0;
+
+  for (let i = 0; i < lines.length - 1; i++) {
+    if (/@!@!@STARTMSG \d+:\d+ @!@!@$/.test(lines[i])) depth++;
+    else if (/^@!@!@ENDMSG \d+ @!@!@$/.test(lines[i])) depth--;
+
+    if (!depth) lines[i] += "\r";
+  }
+
+  return lines.join("\n");
+}
+
+for (const name of fs.readdirSync(corpus)) {
+  test(`${name} writes the committed chart and report from TLC's output with Windows line ends`, () => {
+    const dir = copyCase(name, (d) => {
+      for (const f of fs.readdirSync(d))
+        if (f.endsWith(".out"))
+          fs.writeFileSync(path.join(d, f), asTlcPrintsOnWindows(read(path.join(d, f))));
+    });
+
+    const r = run(dir);
+    assert.equal(r.stderr, "");
+    const first = path.join(dir, "verdict-1.exit");
+    const plain = fs.existsSync(first) ? Number(read(first)) : 0;
+    assert.equal(r.status, plain === 0 ? 0 : [11, 12, 13].includes(plain) ? 1 : 2);
+    assert.equal(r.report, read(path.join(corpus, name, "report.md")));
+    assert.equal(read(path.join(r.out, "chart.mmd")), read(path.join(corpus, name, "chart.mmd")));
+
+    for (const f of r.files) assert.doesNotMatch(read(path.join(r.out, f)), /\r|@!@!@/, f);
   });
 }
 
@@ -258,7 +295,10 @@ function startCommand(
   {
     java = path.join(here, "java.ts"),
     tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-")),
-  }: { java?: string; tmpdir?: string } = {},
+  }: {
+    java?: string;
+    tmpdir?: string;
+  } = {},
 ) {
   const name = path.basename(dir);
   const view = path.join(dir, "view.mjs");
@@ -285,9 +325,16 @@ function startCommand(
   );
 }
 
-async function signalWhile<T extends { dir: string; reached: (parent: string) => boolean }>(
+async function signalWhile<
+  T extends {
+    dir: string;
+    reached: (parent: string) => boolean;
+  },
+>(
   signal: NodeJS.Signals,
-  setup: (fakes: string) => T & { java?: string },
+  setup: (fakes: string) => T & {
+    java?: string;
+  },
 ) {
   const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
@@ -297,7 +344,7 @@ async function signalWhile<T extends { dir: string; reached: (parent: string) =>
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
   const closed = once(child, "close");
-  const end = Date.now() + 60_000;
+  const end = Date.now() + 60000;
 
   while (!phase.reached(parent))
     assert.ok(Date.now() < end, "The command did not reach the phase.");
@@ -348,7 +395,7 @@ function gridCase(n: number) {
 
   for (const run of ["ChartRun.out", "verdict-1.out"])
     fs.copyFileSync(path.join(corpus, "Login", run), path.join(dir, run));
-  const id = (x: number, y: number) => String(1_000_000 + x * n + y);
+  const id = (x: number, y: number) => String(1000000 + x * n + y);
   const lines = ["strict digraph DiskGraph {"];
 
   for (let x = 0; x < n; x++)
@@ -385,7 +432,7 @@ function sleepyJava(fakes: string) {
 
 test(
   "a SIGKILL of the command stops TLC, removes the temporary folder, and writes nothing",
-  { timeout: 30_000 },
+  { timeout: 30000 },
   async () => {
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
@@ -405,7 +452,7 @@ test(
 
 test(
   "a SIGKILL of the command while the view draws the chart leaves no folder behind",
-  { timeout: 30_000 },
+  { timeout: 30000 },
   async () => {
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
@@ -442,7 +489,7 @@ test(
 
 test(
   "a check killed by a signal stops the command with exit 2, and it writes nothing",
-  { timeout: 30_000 },
+  { timeout: 30000 },
   async () => {
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
@@ -465,7 +512,7 @@ test(
 for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
   test(
     `${signal} stops TLC, removes the temporary folder, and writes nothing`,
-    { timeout: 30_000 },
+    { timeout: 30000 },
     async () => {
       const { pidFile } = await signalWhile(signal, (fakes) => {
         const fake = sleepyJava(fakes);
@@ -480,10 +527,9 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
       await assertGone(Number(read(pidFile)));
     },
   );
-
   test(
     `${signal} while the view draws the chart stops the command, and it writes nothing`,
-    { timeout: 60_000 },
+    { timeout: 60000 },
     async () => {
       await signalWhile(signal, (fakes) => {
         const drawing = path.join(fakes, "drawing");
@@ -506,10 +552,9 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
       });
     },
   );
-
   test(
     `${signal} while the command writes its files stops it, and it writes nothing`,
-    { timeout: 60_000 },
+    { timeout: 60000 },
     async () => {
       await signalWhile(signal, () => ({
         dir: gridCase(150),
@@ -973,21 +1018,6 @@ test("a view with a group in a theme color draws that color and names the group 
   assert.match(chart, new RegExp(`^ {2}class ${legend} teal$`, "m"));
 });
 
-const shown = (text: string) => text.replace(/#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
-
-const drawn = (chart: string) => {
-  const names = new Map<string, string>();
-
-  for (const m of chart.matchAll(/^ *(?:state "(.*)" as (s\d+) \{|(s\d+): (.*))$/gm))
-    names.set(m[2] ?? m[3], shown(m[1] ?? m[4]));
-  const arrows: string[] = [];
-
-  for (const [, from, to, text] of chart.matchAll(/^ *(s\d+) --> (s\d+): (.*)$/gm))
-    arrows.push(`${names.get(from)} --> ${names.get(to)}: ${shown(text)}`);
-
-  return { states: [...names.values()], arrows };
-};
-
 const byX = (labels: unknown[]) => `export const state = (v) => ${JSON.stringify(labels)}[v.x];\n`;
 
 const fanOut = (n: number) => {
@@ -1024,7 +1054,7 @@ for (const [what, c] of [
       view: byX([["a\0b"], ["a", "b"], ["c"], ["d"]]),
       status: 0,
       states: ["ab", "a", "b", "c", "d"],
-      arrows: ["ab --> b: Inc", "b --> c: Inc", "c --> d: Inc"],
+      arrows: ["a start --> b", "ab --> a: Inc", "b --> c: Inc", "c --> d: Inc"],
       says: /^TLC reached 4 states and 3 steps\. The chart draws 4 states and 3 arrows\.$/m,
     },
   ],
@@ -1040,7 +1070,14 @@ for (const [what, c] of [
       ]),
       status: 0,
       states: ["R f", "S p", "R ab", "S q", "R a", "R b", "S r"],
-      arrows: ["S p --> S q: Inc", "S p --> S r: Inc"],
+      arrows: [
+        "R f start --> S p",
+        "R ab start --> S q",
+        "R b start --> S r",
+        "R a start --> R b",
+        "S p --> R ab: Inc",
+        "S p --> R a: Inc",
+      ],
       says: /^The regions chart lets R f, S p go to R a\0b, S r by Inc, which the model never does\. So the chart draws parent states in place of regions\.$/m,
     },
   ],
@@ -1062,7 +1099,7 @@ for (const [what, c] of [
       view: byX([["a\u0001b"], ["a", "b"], ["c"], ["d"]]),
       status: 0,
       states: ["a\u0001b", "a", "b", "c", "d"],
-      arrows: ["a\u0001b --> b: Inc", "b --> c: Inc", "c --> d: Inc"],
+      arrows: ["a start --> b", "a\u0001b --> a: Inc", "b --> c: Inc", "c --> d: Inc"],
       says: /^TLC reached 4 states and 3 steps\. The chart draws 4 states and 3 arrows\.$/m,
     },
   ],
@@ -1100,7 +1137,7 @@ for (const [what, c] of [
       view: byX([["a"], ["P", "b\u0002c"], ["d"], ["e"]]),
       status: 1,
       states: ["a", "P", "b\u0002c", "d", "e"],
-      arrows: ["a --> b\u0002c: Next", "b\u0002c --> d: Next", "d --> e: Next"],
+      arrows: ["P start --> b\u0002c", "a --> P: Next", "b\u0002c --> d: Next", "d --> e: Next"],
       says: /^## NotOne breaks\nThe shortest path has 1 step:\n0\. a\n1\. Next: P \/ b\cBc$/m,
     },
   ],
@@ -1137,10 +1174,15 @@ for (const [what, c] of [
       status: 0,
       states: ["R f", "S p", "R a", "S r", "R b", "S q", "R X\u0003a", "S q", "R X\u0003b", "S r"],
       arrows: [
-        "S p --> S r: Go\u0003X",
-        "S p --> S q: Go\u0003X",
-        "S p --> S q: Go",
-        "S p --> S r: Go",
+        "R f start --> S p",
+        "R a start --> S r",
+        "R b start --> S q",
+        "R X\u0003a start --> S q",
+        "R X\u0003b start --> S r",
+        "S p --> R a: Go\u0003X",
+        "S p --> R b: Go\u0003X",
+        "S p --> R X\u0003a: Go",
+        "S p --> R X\u0003b: Go",
       ],
       says: /^The regions chart lets R f, S p go to R a, S q by Go\cCX, which the model never does\. So the chart draws parent states in place of regions\.$/m,
     },
@@ -1198,7 +1240,10 @@ const contents = (p: string) => {
   if (stat.isSymbolicLink()) return fs.readlinkSync(p);
 
   if (!stat.isDirectory()) return read(p);
-  const files: { [name: string]: string } = {};
+
+  const files: {
+    [name: string]: string;
+  } = {};
 
   for (const f of fs.readdirSync(p)) files[f] = read(path.join(p, f));
 

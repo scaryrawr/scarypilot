@@ -54,8 +54,16 @@ const loads = (...targets: string[]) => {
   const name = (url: string) =>
     url.startsWith("file:") ? path.relative(scripts, fileURLToPath(url)) : url;
 
-  // SAFETY: RECORD serializes resolver parent/target URL string pairs for module imports.
-  return (JSON.parse(out) as string[][]).map(([from, to]) => [name(from), name(to)]);
+  const edges: unknown = JSON.parse(out);
+  assert.ok(Array.isArray(edges));
+
+  return edges.map((edge: unknown) => {
+    assert.ok(Array.isArray(edge));
+    const [from, to] = edge;
+    assert.ok(typeof from === "string" && typeof to === "string");
+
+    return [name(from), name(to)];
+  });
 };
 
 const COMMENT =
@@ -70,8 +78,17 @@ const RUNTIME =
 const TYPE_IMPORT =
   /\b(?:import|export)\s+type\b\s*(?:[\w$]+|\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"']*)["']/g;
 
-const typeImports = (file: string) =>
-  Array.from(codeOf(file).matchAll(TYPE_IMPORT), (m) => path.join(path.dirname(file), m[1]));
+const typeImports = (file: string, paths = path) =>
+  Array.from(codeOf(file).matchAll(TYPE_IMPORT), (m) => paths.join(paths.dirname(file), m[1]));
+
+for (const [platform, paths] of [
+  ["POSIX", path.posix],
+  ["Windows", path.win32],
+] as const) {
+  test(`type import paths use ${platform} separators consistently`, () => {
+    assert.deepEqual(typeImports("lean/passes/blocks.ts", paths), [paths.join("lean", "ir.ts")]);
+  });
+}
 
 test("ir.ts imports nothing", () => {
   assert.deepEqual(loads("ir.ts"), []);
@@ -291,5 +308,71 @@ test("a run that does not check for deadlock never names CHECK_DEADLOCK", () => 
   for (const result of [invariant, twoStates([], "NoDeadlock")]) {
     result.rules = holding(result.spec);
     assert.doesNotMatch(compile(result, noView).report, /CHECK_DEADLOCK/);
+  }
+});
+
+test("lean/ir.ts imports nothing", () => {
+  assert.deepEqual(loads("lean/ir.ts"), []);
+  assert.deepEqual(typeImports("lean/ir.ts"), []);
+});
+
+test("each lean pass imports only lean/ir.ts", () => {
+  const files = sources("lean/passes");
+  assert.deepEqual(
+    files.filter((file) => !file.endsWith(".ts")),
+    [],
+  );
+  const found = loads("lean/passes");
+  assert.ok(found.length > 0);
+
+  for (const [from, to] of found)
+    assert.equal(to, path.join("lean", "ir.ts"), `${from} imports ${to}`);
+
+  for (const file of files)
+    for (const to of typeImports(file))
+      assert.equal(to, path.join("lean", "ir.ts"), `${file} imports types from ${to}`);
+});
+
+test("lean/pipeline.ts reaches no node: module", () => {
+  assert.deepEqual(
+    loads("lean/pipeline.ts").filter(([, to]) => to.startsWith("node:")),
+    [],
+  );
+
+  for (const to of typeImports("lean/pipeline.ts"))
+    assert.equal(to, path.join("lean", "ir.ts"), `lean/pipeline.ts imports types from ${to}`);
+});
+
+test("lean pure modules name no listed runtime global and call no import()", () => {
+  const targets = [
+    "lean/ir.ts",
+    "lean/toolchain.ts",
+    "lean/passes",
+    "lean/pipeline.ts",
+    "lean/frontends",
+    "lean/backends",
+  ];
+
+  const reached = loads(...targets).flatMap(([, to]) => (to.startsWith("node:") ? [] : [to]));
+  const files = [...new Set([...targets.flatMap(sources), ...reached])];
+  assert.deepEqual(
+    files.filter((file) => !file.endsWith(".ts")),
+    [],
+  );
+
+  for (const file of files) assert.deepEqual(codeOf(file).match(RUNTIME), null, file);
+});
+
+test("no lean frontend or backend loads a node: module when imported", () => {
+  for (const folder of ["lean/frontends", "lean/backends"]) {
+    const files = fs
+      .readdirSync(path.join(scripts, folder), { encoding: "utf8", recursive: true })
+      .filter((f) => f.endsWith(".ts"));
+
+    assert.ok(files.length > 0, folder);
+
+    for (const f of files)
+      for (const [, to] of loads(path.join(folder, f)))
+        assert.ok(!to.startsWith("node:"), `${folder}/${f} reaches ${to}`);
   }
 });

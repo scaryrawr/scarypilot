@@ -3,17 +3,17 @@
   "upstream": {
     "repository": "https://github.com/cursor/plugins",
     "subtree": "pstack",
-    "reviewedFromCommit": "9b93e81fb2921b9263d9463c15bafeabfe3903aa",
-    "integratedCommit": "bb68f2365eceafa0cb2d253112f675acf5f144cc",
-    "contentCommit": "c742dd61706fbacc1b95f1a20b7b988cf096ce6c",
-    "version": "0.15.36"
+    "reviewedFromCommit": "bb68f2365eceafa0cb2d253112f675acf5f144cc",
+    "integratedCommit": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
+    "contentCommit": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
+    "version": "0.15.51"
   },
-  "localVersion": "3.1.0-copilot.2",
+  "localVersion": "4.0.0-copilot.2",
   "hostAdaptation": {
     "sharedSkills": "skills/",
     "copilotManifest": "plugin.json",
     "codexManifest": ".codex-plugin/plugin.json",
-    "codexVersion": "0.15.36-codex.6",
+    "codexVersion": "0.15.51-codex.2",
     "runtimeActions": "docs/runtime-actions.md",
     "preservedCodexHelpers": {
       "source": "https://github.com/scaryrawr/scarydex",
@@ -41,7 +41,9 @@
     "create-formal-verification-skill",
     "maintain-formal-verification-skill",
     "statechart",
-    "ketchup-video"
+    "ketchup-video",
+    "reframe",
+    "no-prose"
   ],
   "forbiddenSkillFrontmatter": [
     "disable-model-invocation"
@@ -136,10 +138,12 @@
     "contracts",
     "docs/runtime-actions.md",
     "docs/optional-helpers.md",
+    "docs/legacy-plan-template.md",
     "docs/guide/quick-start.md",
     "skills/deslop",
     "skills/pstack-schema-validate",
     "skills/poteto-mode/scripts/orch",
+    "skills/poteto-mode/scripts/check-plan.mjs",
     "skills/statechart/scripts/legacy",
     "NOTICE.md",
     "THIRD_PARTY_NOTICES.md",

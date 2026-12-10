@@ -1,0 +1,18 @@
+[
+  {
+    "query": "/reframe I am building a job queue that must survive retries without charging twice.",
+    "should_trigger": true
+  },
+  {
+    "query": "Teach me the expert terms and neighboring-field concepts for this system, then rewrite my description using them.",
+    "should_trigger": true
+  },
+  {
+    "query": "Implement retries in this job queue.",
+    "should_trigger": false
+  },
+  {
+    "query": "Rewrite this prompt to ask for a better diagnosis plan.",
+    "should_trigger": false
+  }
+]

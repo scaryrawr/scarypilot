@@ -10,6 +10,6 @@ Make a deeper version of the user's task, not a bigger one. Before rewriting it,
 3. Name the specific methods and tools they would use.
 4. Say what, other than you or the user, would show the result is right.
 
-Then rewrite the prompt to ask for exactly that. Leave the user's choices open instead of deciding them.
+Then rewrite the prompt to ask for exactly that. Ask for prototypes to settle choices an experiment can answer and a recommendation from what the agent observes, within the user's authorized scope. Leave product and preference choices to the user rather than deciding them.
 
 Return the rewritten prompt; do not do the task. Respect the requested mode and scope. Sharpening does not authorize implementation, publication, or irreversible actions.

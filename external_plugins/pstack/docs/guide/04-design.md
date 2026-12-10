@@ -10,15 +10,9 @@ The two most common design mistakes are taking the agent's first design and poli
 /architect design the import pipeline before writing any code. i care most about how callers use it.
 ```
 
-[`/architect`](../../skills/architect/SKILL.md) grounds itself first, running `/how` over the code the design touches and `/why` when it moves ownership or layers. Then it runs `/arena` to produce competing design sketches, with the caller's usage written first in each, followed by types, signatures, and a module map.
+[`/architect`](../../skills/architect/SKILL.md) traces every system the change touches first. Then it sketches two different shapes, each with types, signatures, and module boundaries, and picks the one where each piece of state has one owner, each task has one way to do it, and callers need to know least. For a large or contested design, it runs `/arena` instead of sketching alone. If you want to see the design before any code, say so in the prompt.
 
-By default it proceeds straight from the synthesized design into implementation. If you want to see the design first, say so:
-
-```text
-/architect with checkpoint. stop and show me before implementing.
-```
-
-The design isn't sacred once code starts. If implementation shows the same workaround in unrelated places, or types that only compile with `any` or forced casts, `/architect` treats that as evidence the design is wrong. It scraps the sketch and starts over instead of patching around it.
+The design isn't sacred once code starts. If the same workaround keeps coming back, `/architect` redesigns instead of patching around it.
 
 ## Fan out attempts with `/arena`
 
@@ -26,7 +20,7 @@ The design isn't sacred once code starts. If implementation shows the same worka
 /arena take my prompt to the arena verbatim. i want to compare their proposals with yours.
 ```
 
-[`/arena`](../../skills/arena/SKILL.md) is the general tool underneath. N subagents attempt the same design or code brief in parallel, each writing to its own worktree or directory. A read-only judge, on a different model family when your configuration allows one, scores every candidate against a rubric. The coordinator reads each candidate end to end, picks a base, grafts in the best ideas from the losers, and verifies the result.
+[`/arena`](../../skills/arena/SKILL.md) gives N workers the same design or code brief, each in its own worktree or directory. A read-only judge from another known vendor scores the candidates against a rubric when your configuration allows one. Otherwise the coordinator reports the gap and picks alone. It reads every candidate, chooses a base, grafts the best parts of the others, and verifies the result.
 
 ```mermaid
 flowchart LR
@@ -42,7 +36,7 @@ flowchart LR
     H --> I[Verify]
 ```
 
-The panel comes from your [`/setup-pstack`](../../skills/setup-pstack/SKILL.md) configuration, and you can adjust it per task. The judge must use a concrete authorized model from a known family other than the parent's. If no such model can run, including when Auto hides the parent's family, the coordinator picks alone and reports that gap. Ask for more candidates when the decision matters, fewer when it doesn't:
+The panel comes from your [`/setup-pstack`](../../skills/setup-pstack/SKILL.md) configuration. The judge must use a concrete authorized model from another known vendor; different families from one vendor do not qualify. If Auto hides the parent vendor, the judge is skipped. Ask for more candidates when the decision matters, fewer when it doesn't:
 
 ```text
 /arena this, 5 candidates. the cache key format is expensive to change later.
@@ -116,7 +110,7 @@ For a migration, state the bar:
 
 "bugs included" keeps the migration from quietly fixing things on the way, which would make old and new output impossible to compare. Plans normally live in session artifacts. For a multi-day project, explicitly request a repository plan if other agents need to read it, then remove it when the work lands.
 
-[`/pstack-schema-validate`](../../skills/pstack-schema-validate/SKILL.md) checks the plan's required shape through its portable Node CLI. Confined artifact reads require macOS or Linux. A valid plan is not proof that its verification claims are true.
+[`/pstack-schema-validate`](../../skills/pstack-schema-validate/SKILL.md) still checks saved legacy plan profiles through its portable Node CLI. The shorter new plan format does not use that skeleton. Confined artifact reads require macOS or Linux. A valid legacy plan is not proof that its verification claims are true.
 
 New program plans specify hourly audits through available approved session automation or a bounded timer while the session remains active. The shared plan validator also accepts legacy 30-minute audit plans; that compatibility does not change a new plan's hourly cadence or guarantee a closed session can wake.
 
@@ -125,7 +119,7 @@ New program plans specify hourly audits through available approved session autom
 You might be wondering whether every change needs this. No. Most changes need none of it. A rough ladder:
 
 - A small, finished change you're unsure about needs `/interrogate` alone.
-- A change that crosses function boundaries or moves ownership earns `/architect`, which brings `/arena` with it.
+- A change that crosses function boundaries or moves ownership earns `/architect`, which brings `/arena` with it when the design is large or contested.
 - A standalone decision where independent attempts would help, like naming, formats, or an algorithm, is `/arena` directly.
 - A coverage matrix, set of parallel checks, or race with declared arms is `/swarm`.
 - An empirical question about layout, timing, or behavior gets a prototype, not a debate.

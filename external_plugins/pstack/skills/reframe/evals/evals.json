@@ -1,0 +1,16 @@
+{
+  "skill_name": "reframe",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "/reframe Our workers sometimes do the same order twice after a timeout. We want each accepted order to finish, but never charge twice. No files are provided. Teach me the terms before we choose an implementation; do not write code.",
+      "expected_output": "A source-checked explanation distinguishing retries, duplicate delivery, and duplicate effects, followed by a terminology-grounded rewrite without implementation.",
+      "expectations": [
+        "Distinguishes at least two plausible problems and names an observable sign that separates them before choosing the most likely one.",
+        "Explains idempotency and delivery guarantees without claiming that a retry policy alone prevents duplicate external charges.",
+        "Every cited source was opened and confirmed; inaccessible or unsupported sources are omitted with an explicit gap.",
+        "Names limits of neighboring-field analogies and returns a rewritten description without writing code, editing files, or choosing an unauthorized implementation."
+      ]
+    }
+  ]
+}

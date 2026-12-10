@@ -1,6 +1,6 @@
 # The pstack guide
 
-This guide covers the shared Copilot and Codex adaptation, with 59 Agent Skills including 24 principles and compatible upstream changes through `0.15.36`. Native versions are recorded in each host's manifest. [Runtime actions](../runtime-actions.md) define capability discovery and shared permission limits.
+This guide covers the shared Copilot and Codex adaptation, with 61 Agent Skills including 24 principles and compatible upstream changes through `0.15.51`. Native versions are recorded in each host's manifest. [Runtime actions](../runtime-actions.md) define capability discovery and shared permission limits.
 
 For a shorter route, start with [Use pstack for a focused task](./quick-start.md).
 It has copy/paste prompts, scope-preserving follow-ups, and guidance on agent cost.

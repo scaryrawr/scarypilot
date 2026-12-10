@@ -71,7 +71,7 @@ For a quick status instead of an audit, run [`/ketchup`](../../skills/ketchup/SK
 
 ## When the night holds a queue, not a task
 
-The contract above drives one task to one finish condition. Some nights hold more, a queue of independent changes or a whole program. Three playbooks scale the same trust up.
+The contract above drives one task to one finish condition. Some nights hold more, a queue of independent changes or a whole program. Two playbooks and one skill scale the same trust up.
 
 [Autopilot-full](../../skills/poteto-mode/playbooks/autopilot-full.md) runs a queue of independent PRs to merged. Each PR gets one owner agent that carries it from build through merge, and no owner merges on its own verdict. A swarm starts at the code-ready head and again when the patch changes. The root then audits final self-proof, CI, and babysit receipts at merge-ready. Any trunk or intended-base movement requires fresh integration evidence on the combined base and head. Only a clean verdict under those checks authorizes the merge:
 
@@ -85,15 +85,17 @@ The contract above drives one task to one finish condition. Some nights hold mor
 /poteto-mode autopilot these five changes, but don't merge. i'll land them in the morning.
 ```
 
-[Orchestrate](../../skills/poteto-mode/playbooks/orchestrate.md) is for a program that outlives any single agent: multi-day, many PRs, fleets of subagents under one standing coordinator. It uses advertised worker and session actions and durable project or session artifacts. The [optional orchestration ledger](../optional-helpers.md#keep-an-orchestration-ledger) records bookkeeping without launching workers or granting authority. One owner is the only writer of each PR branch; the coordinator authors briefs and checks artifacts without writing code. Event subscriptions are optional host capabilities, not a plugin promise. If one agent could finish the work in a session, use the overnight contract above:
+Program-scale work now routes to [`/figure-it-out`](../../skills/figure-it-out/SKILL.md), which designs a rigorous run instead of using the retired Orchestrate playbook. The [optional orchestration ledger](../optional-helpers.md#keep-an-orchestration-ledger) remains bookkeeping without launching workers or granting authority. Keep one writer per PR branch and use only advertised worker and session capabilities:
 
 ```text
-/poteto-mode orchestrate the store migration. own it until every package is converted and merged. i'll check in twice a day.
+/poteto-mode migrate every package to the new store. own it until each one is converted and merged. i'll check in twice a day.
 ```
 
 ## Coordinate several bodies of work
 
 If the current host exposes persistent sessions, messaging, and isolated child workspaces, a standing coordinator can direct owners instead of writing their code. Otherwise use bounded independent workers and durable handoffs, or keep the program supervised. Inspect the actual host's advertised tools and treat unknown capabilities as unavailable until proven otherwise.
+
+Each started agent reads [`worker.md`](../../skills/poteto-mode/worker.md) first, so scope, required checks, PR conventions, and permission gates reach workers as well as the coordinator.
 
 A few habits help:
 

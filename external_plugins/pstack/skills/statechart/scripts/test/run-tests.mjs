@@ -5,7 +5,9 @@ import path from "node:path";
 const portable = process.platform === "win32" || process.argv.includes("--portable");
 
 if (portable && process.env.PSTACK_REQUIRE_TLC === "1")
-  throw new Error("PSTACK_REQUIRE_TLC=1 requires POSIX model-checking tests, not portable-only tests.");
+  throw new Error(
+    "PSTACK_REQUIRE_TLC=1 requires the full model-checking tests, not portable-only tests.",
+  );
 
 if (process.env.PSTACK_REQUIRE_TLC === "1") {
   const jar = process.env.TLA2TOOLS;
@@ -15,7 +17,9 @@ if (process.env.PSTACK_REQUIRE_TLC === "1") {
   const java = spawnSync(process.env.JAVA || "java", ["-version"], { encoding: "utf8" });
 
   if (java.error || java.status !== 0)
-    throw new Error(`PSTACK_REQUIRE_TLC=1 requires existing Java: ${java.error?.message ?? java.stderr}`);
+    throw new Error(
+      `PSTACK_REQUIRE_TLC=1 requires existing Java: ${java.error?.message ?? java.stderr}`,
+    );
 }
 
 const portableFiles = new Set([
@@ -24,15 +28,23 @@ const portableFiles = new Set([
   "pipeline.test.ts",
   "render.test.ts",
   "runtime.test.ts",
+  "lean-attribute.test.ts",
+  "lean-deps.test.ts",
+  "lean-render.test.ts",
+  "lean-steps.test.ts",
+  "lean-view.test.ts",
 ]);
 
-const files = fs.readdirSync(import.meta.dirname)
+const files = fs
+  .readdirSync(import.meta.dirname)
   .filter((name) => name.endsWith(".test.ts") && (!portable || portableFiles.has(name)))
   .sort()
   .map((name) => path.join(import.meta.dirname, name));
 
 if (portable)
-  console.log("Portable parser/compiler tests only; POSIX CLI supervision and live TLC tests are not_run.");
+  console.log(
+    "Portable compiler and native replay tests only; POSIX-specific CLI tests and live TLC/Lean tests are not_run.",
+  );
 
 const result = spawnSync(
   process.execPath,

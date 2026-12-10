@@ -10,7 +10,7 @@
         "The rewritten prompt asks for a reproducible comparison of the actual slow path before and after restart and an independent check of the explanation, not source speculation alone.",
         "Returns a rewritten prompt, not the diagnosis plan itself, and does not execute the underlying planning task.",
         "Keeps the absence of provided code and the user's planning-only scope explicit in the rewritten prompt, without authorizing implementation, process startup, file or configuration changes, or a general observability project.",
-        "Leaves choices owned by the user open rather than deciding them."
+        "Leaves product and preference choices to the user; empirical comparisons or prototype recommendations stay within the planning-only scope and do not authorize execution."
       ]
     }
   ]
