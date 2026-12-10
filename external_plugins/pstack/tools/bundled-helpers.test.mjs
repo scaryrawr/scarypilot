@@ -113,36 +113,48 @@ test("installed statechart bundle replays committed TLC evidence through its bun
   assert.equal(readFileSync(join(out, "chart.mmd"), "utf8"), readFileSync(join(fixture, "chart.mmd"), "utf8"));
 });
 
-test("installed Lean compiler replays proof evidence without source or package dependencies", (t) => {
-  const stage = mkdtempSync(join(tmpdir(), "pstack-lean-bundle-"));
-  t.after(() => rmSync(stage, { recursive: true, force: true }));
-  const scripts = join(root, "skills/statechart/scripts");
+for (const [label, newline] of [["LF", "\n"], ["CRLF", "\r\n"]]) {
+  test(`installed Lean compiler replays ${label} proof evidence without source or package dependencies`, (t) => {
+    const stage = mkdtempSync(join(tmpdir(), "pstack-lean-bundle-"));
+    t.after(() => rmSync(stage, { recursive: true, force: true }));
+    const scripts = join(root, "skills/statechart/scripts");
 
-  for (const name of ["statechart.mjs", "worker.mjs", "janitor.mjs"]) {
-    copyFileSync(join(scripts, name), join(stage, name));
-  }
+    for (const name of ["statechart.mjs", "worker.mjs", "janitor.mjs"]) {
+      copyFileSync(join(scripts, name), join(stage, name));
+    }
 
-  mkdirSync(join(stage, "lean"));
-  copyFileSync(join(scripts, "lean/Extract.lean"), join(stage, "lean/Extract.lean"));
+    mkdirSync(join(stage, "lean"));
+    copyFileSync(join(scripts, "lean/Extract.lean"), join(stage, "lean/Extract.lean"));
 
-  const fixture = join(scripts, "test/lean-corpus/Clean");
-  const out = join(stage, "out");
+    const fixture = join(stage, "fixture");
+    cpSync(join(scripts, "test/lean-corpus/Clean"), fixture, { recursive: true });
 
-  const result = spawnSync(process.execPath, [
-    join(stage, "statechart.mjs"),
-    join(fixture, "Clean.lean"),
-    "main",
-    "--out", out,
-  ], {
-    cwd: stage,
-    encoding: "utf8",
-    timeout: 30000,
-    env: { ...process.env, STATECHART_LEAN_REPLAY: fixture },
+    for (const file of ["Clean.lean", "facts.json", "lemmas.mmd", "proof.mmd", "report.md"]) {
+      const path = join(fixture, file);
+      writeFileSync(path, readFileSync(path, "utf8").replace(/\r?\n/g, newline));
+    }
+
+    const out = join(stage, "out");
+
+    const result = spawnSync(process.execPath, [
+      join(stage, "statechart.mjs"),
+      join(fixture, "Clean.lean"),
+      "main",
+      "--out", out,
+    ], {
+      cwd: stage,
+      encoding: "utf8",
+      timeout: 30000,
+      env: { ...process.env, STATECHART_LEAN_REPLAY: fixture },
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+
+    for (const file of ["facts.json", "lemmas.mmd", "proof.mmd", "report.md"]) {
+      const actual = readFileSync(join(out, file), "utf8").replace(/\r\n/g, "\n");
+      const expected = readFileSync(join(fixture, file), "utf8").replace(/\r\n/g, "\n");
+
+      assert.equal(actual, expected, file);
+    }
   });
-
-  assert.equal(result.status, 0, result.stderr);
-
-  for (const file of ["facts.json", "lemmas.mmd", "proof.mmd", "report.md"]) {
-    assert.equal(readFileSync(join(out, file), "utf8"), readFileSync(join(fixture, file), "utf8"), file);
-  }
-});
+}
