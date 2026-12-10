@@ -410,37 +410,46 @@ test("the graph that parseDot returns keeps none of the text it read", () => {
   assert.ok(kept < 4 * MiB, `the graph keeps ${(kept / MiB).toFixed(1)} MiB of ${pieces} MiB read`);
 });
 
-test("TLC's marks place on their states even when TLC wraps them over lines", () => {
-  const spec = corpusSpec("TwoPhase");
-  const out = fs.readFileSync(corpus("TwoPhase", "ChartRun.out"), "utf8");
-  const graph = parseDot(fs.readFileSync(corpus("TwoPhase", "graph.dot"), "utf8"));
-  assert.equal(
-    mark(graph, readMarks(readMessages(out), "chart"), spec.variables, stateRules(spec)).size,
-    0,
-  );
-  const bad: Value[][] = [];
+for (const [ending, newline] of [
+  ["LF", "\n"],
+  ["CRLF", "\r\n"],
+]) {
+  test(`TLC's marks place on their states even when TLC wraps them over lines (${ending})`, () => {
+    const spec = corpusSpec("TwoPhase");
 
-  for (const s of graph.states.values())
-    if (s.breaks.length)
-      bad.push([field(s.vars.rmState, "r1"), field(s.vars.rmState, "r2")].sort());
-  assert.deepEqual(bad, [
-    ["aborted", "committed"],
-    ["aborted", "committed"],
-  ]);
-  const cut = out.slice(0, out.indexOf("{r1},"));
-  assert.throws(
-    () =>
-      mark(
-        parseDot(fs.readFileSync(corpus("TwoPhase", "graph.dot"), "utf8")),
-        readMarks(readMessages(cut), "chart"),
-        spec.variables,
-        stateRules(spec),
-      ),
-    {
-      message: `TLC's output ends inside a marked state, so the command cannot tell which rules it breaks:\n${cut.slice(cut.lastIndexOf('<< "chart",'))}\n`,
-    },
-  );
-});
+    const out = fs
+      .readFileSync(corpus("TwoPhase", "ChartRun.out"), "utf8")
+      .replace(/\r?\n/g, newline);
+
+    const graph = parseDot(fs.readFileSync(corpus("TwoPhase", "graph.dot"), "utf8"));
+    assert.equal(
+      mark(graph, readMarks(readMessages(out), "chart"), spec.variables, stateRules(spec)).size,
+      0,
+    );
+    const bad: Value[][] = [];
+
+    for (const s of graph.states.values())
+      if (s.breaks.length)
+        bad.push([field(s.vars.rmState, "r1"), field(s.vars.rmState, "r2")].sort());
+    assert.deepEqual(bad, [
+      ["aborted", "committed"],
+      ["aborted", "committed"],
+    ]);
+    const cut = out.slice(0, out.indexOf("{r1},"));
+    assert.throws(
+      () =>
+        mark(
+          parseDot(fs.readFileSync(corpus("TwoPhase", "graph.dot"), "utf8")),
+          readMarks(readMessages(cut), "chart"),
+          spec.variables,
+          stateRules(spec),
+        ),
+      {
+        message: `TLC's output ends inside a marked state, so the command cannot tell which rules it breaks:\n${cut.slice(cut.lastIndexOf('<< "chart",')).replaceAll("\r\n", "\n")}\n`,
+      },
+    );
+  });
+}
 
 test("a chart tuple that TLC prints inside one of its messages is not a mark", () => {
   const chart = '<<"chart", <<2>>, {"Bad"}>>';

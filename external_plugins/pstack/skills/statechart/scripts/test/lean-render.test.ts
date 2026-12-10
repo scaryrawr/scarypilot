@@ -20,11 +20,24 @@ const PELE_OPTS = { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 }
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "lean-corpus");
 const guide = fs.readFileSync(path.join(here, "../../references/render.md"), "utf8");
-const cssMatch = guide.match(/```css\n([\s\S]*?)```/);
+const CSS_BLOCK = /```css\r?\n([\s\S]*?)```/;
+const cssMatch = guide.match(CSS_BLOCK);
 
 assert.ok(cssMatch, "references/render.md has no css block");
 
 const theme = cssMatch[1];
+
+for (const [ending, newline] of [
+  ["LF", "\n"],
+  ["CRLF", "\r\n"],
+]) {
+  test(`the render guide's CSS fence preserves its full theme with ${ending} line ends`, () => {
+    const markdown = guide.replace(/\r?\n/g, newline);
+    const css = markdown.match(CSS_BLOCK);
+    assert.ok(css, "references/render.md has no css block");
+    assert.equal(css[1].replaceAll("\r\n", "\n"), theme.replaceAll("\r\n", "\n"));
+  });
+}
 
 const dependencies = createRequire(import.meta.url);
 

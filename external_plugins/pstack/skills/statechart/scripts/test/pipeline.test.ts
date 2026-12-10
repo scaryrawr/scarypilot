@@ -78,8 +78,17 @@ const RUNTIME =
 const TYPE_IMPORT =
   /\b(?:import|export)\s+type\b\s*(?:[\w$]+|\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"']*)["']/g;
 
-const typeImports = (file: string) =>
-  Array.from(codeOf(file).matchAll(TYPE_IMPORT), (m) => path.join(path.dirname(file), m[1]));
+const typeImports = (file: string, paths = path) =>
+  Array.from(codeOf(file).matchAll(TYPE_IMPORT), (m) => paths.join(paths.dirname(file), m[1]));
+
+for (const [platform, paths] of [
+  ["POSIX", path.posix],
+  ["Windows", path.win32],
+] as const) {
+  test(`type import paths use ${platform} separators consistently`, () => {
+    assert.deepEqual(typeImports("lean/passes/blocks.ts", paths), [paths.join("lean", "ir.ts")]);
+  });
+}
 
 test("ir.ts imports nothing", () => {
   assert.deepEqual(loads("ir.ts"), []);
@@ -316,11 +325,12 @@ test("each lean pass imports only lean/ir.ts", () => {
   const found = loads("lean/passes");
   assert.ok(found.length > 0);
 
-  for (const [from, to] of found) assert.equal(to, "lean/ir.ts", `${from} imports ${to}`);
+  for (const [from, to] of found)
+    assert.equal(to, path.join("lean", "ir.ts"), `${from} imports ${to}`);
 
   for (const file of files)
     for (const to of typeImports(file))
-      assert.equal(to, "lean/ir.ts", `${file} imports types from ${to}`);
+      assert.equal(to, path.join("lean", "ir.ts"), `${file} imports types from ${to}`);
 });
 
 test("lean/pipeline.ts reaches no node: module", () => {
@@ -330,7 +340,7 @@ test("lean/pipeline.ts reaches no node: module", () => {
   );
 
   for (const to of typeImports("lean/pipeline.ts"))
-    assert.equal(to, "lean/ir.ts", `lean/pipeline.ts imports types from ${to}`);
+    assert.equal(to, path.join("lean", "ir.ts"), `lean/pipeline.ts imports types from ${to}`);
 });
 
 test("lean pure modules name no listed runtime global and call no import()", () => {

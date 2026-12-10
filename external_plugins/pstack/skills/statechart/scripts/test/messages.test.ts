@@ -14,13 +14,25 @@ const tool = (code: number, level: number, ...lines: string[]) =>
 
 const plain = (text: string) => [...plainText(readMessages(text))].join("");
 
-test("TLC output with Windows line ends names the rule that breaks and prints as with Unix ones", () => {
-  const unix = fs.readFileSync(path.join(here, "corpus", "FirstRule", "verdict-1.out"), "utf8");
-  const windows = unix.replaceAll("\n", "\r\n");
-  assert.deepEqual(readVerdict(readMessages(windows)).broke, { kind: "invariant", name: "NotOne" });
-  assert.deepEqual(readVerdict(readMessages(windows)), readVerdict(readMessages(unix)));
-  assert.equal(plain(windows), plain(unix));
-});
+for (const [ending, newline] of [
+  ["LF", "\n"],
+  ["CRLF", "\r\n"],
+]) {
+  test(`TLC output with Windows line ends names the rule that breaks and prints as with Unix ones (${ending} fixture)`, () => {
+    const fixture = fs
+      .readFileSync(path.join(here, "corpus", "FirstRule", "verdict-1.out"), "utf8")
+      .replace(/\r?\n/g, newline);
+
+    const unix = fixture.replaceAll("\r\n", "\n");
+    const windows = fixture.replace(/\r?\n/g, "\r\n");
+    assert.deepEqual(readVerdict(readMessages(windows)).broke, {
+      kind: "invariant",
+      name: "NotOne",
+    });
+    assert.deepEqual(readVerdict(readMessages(windows)), readVerdict(readMessages(unix)));
+    assert.equal(plain(windows), plain(unix));
+  });
+}
 
 test("TLC's -tool output prints as plain TLC prints it", () => {
   const text = [
