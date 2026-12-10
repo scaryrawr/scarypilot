@@ -27,8 +27,8 @@ export const REFLECTION_PROMPT =
   "existing guidance before editing, prefer correcting it over duplicating text, " +
   "and use the narrowest relevant instruction surface. Do not add generic advice, " +
   "one-off task details, secrets, private data, or speculative preferences. Make " +
-  "no change when there is no durable improvement; in that case finish silently. " +
-  "Do not acknowledge this hook.";
+  "no change when there is no durable improvement. In that case, finish with a " +
+  "brief, non-empty final status that preserves the task's outcome. Do not describe this hook.";
 
 const REFLECTION_PROMPT_PREFIX = "Run one repository-guidance review before finishing.";
 
@@ -69,10 +69,7 @@ const PATH_KEYS = new Set([
 
 const LOCAL_COMMAND_TOOLS = new Set(["bash", "powershell"]);
 
-type EvidenceKind =
-  | "repo-correction"
-  | "recovered-command-mistake"
-  | "repeated-failure-recovered";
+type EvidenceKind = "repo-correction" | "recovered-command-mistake" | "repeated-failure-recovered";
 
 interface FailedOperation {
   readonly toolName: string;
@@ -215,10 +212,7 @@ function normalizeCommandOperation(input: OperationInput): CommandOperation | un
 
   if (!command) return undefined;
 
-  const candidates = [
-    ...explicitPathCandidates(input.toolArgs),
-    ...shellPathCandidates(command),
-  ];
+  const candidates = [...explicitPathCandidates(input.toolArgs), ...shellPathCandidates(command)];
 
   if (candidates.some(isUrlLike)) return undefined;
 
@@ -264,9 +258,7 @@ function explicitPathCandidates(value: JsonValue): string[] {
   if (!Value.Check(JsonObjectSchema, value)) return [];
 
   return Object.entries(value).flatMap(([key, item]) =>
-    PATH_KEYS.has(key.toLowerCase()) && Value.Check(StringSchema, item)
-      ? [item]
-      : [],
+    PATH_KEYS.has(key.toLowerCase()) && Value.Check(StringSchema, item) ? [item] : [],
   );
 }
 
@@ -302,9 +294,7 @@ function shellPathCandidates(value: string): string[] {
         token.startsWith("./") ||
         token.startsWith("../") ||
         token.includes("/") ||
-        /^[\w.-]+\.(?:json|ya?ml|toml|md|js|mjs|cjs|ts|tsx|py|rb|rs|go|java|sh)$/.test(
-          token,
-        ),
+        /^[\w.-]+\.(?:json|ya?ml|toml|md|js|mjs|cjs|ts|tsx|py|rb|rs|go|java|sh)$/.test(token),
     );
 }
 
