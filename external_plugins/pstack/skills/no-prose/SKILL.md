@@ -31,8 +31,8 @@ Follow the [Eval playbook](../poteto-mode/playbooks/eval.md) of the **poteto-mod
 Obtain approval for the tasks, model/provider, maximum calls, repetitions, baseline arms, timeouts, spending, and agent permissions before any model-backed run. Use a disposable externally isolated environment without private files or unrelated credentials. A temporary working directory alone is not isolation. Report unrun or ungraded behavior as `not_run`; do not prune based on an unrun eval.
 
 1. Pick 1 or 2 representative real tasks from the repository, each with an objective rubric and automated stress or probe tests.
-2. Pre-register the prune rule before running any arm. For example, drop the larger text set unless its median beats the smaller set by at least 2 points with no probe regressions.
-3. Run 3 fresh isolated replicates per condition on clean commits that differ only in the text under test:
+2. Pre-register the prune rule before running any arm. Exclude guardrails retained under Step 2.3 from score-based pruning. For other prose, for example, drop the larger text set unless its median beats the smaller set by at least 2 points with no probe regressions.
+3. Run 3 fresh isolated replicates per condition on clean commits that differ only in the text under test. Retain Step 2.3 guardrails in every condition, including when their enclosing document or skill is excluded:
    - Condition A has the full current instructions and skills.
    - Condition B has domain-only instructions.
    - Condition C has minimal root instructions only, with zero skills and zero extra docs.
@@ -43,5 +43,5 @@ Obtain approval for the tasks, model/provider, maximum calls, repetitions, basel
 
 1. Report the scorecard across Conditions A, B, and C with medians, replicate spreads, probe pass rates, and byte sizes before and after.
 2. List every doc and skill that was never opened, every leak or blinding defect found in transcripts or artifacts, and every case where extra text helped or hurt.
-3. Delete every doc, rule, or skill that fails the pre-registered prune rule. Never rationalize keeping prose that missed the bar.
+3. Delete every doc, rule, or skill that fails the pre-registered prune rule, except guardrails retained under Step 2.3. Preserve those guardrails even when their enclosing document or skill fails the score comparison. Never rationalize keeping other prose that missed the bar.
 4. Convert every recurring failure mode seen across replicates into a test, type, or lint instead of adding new prose.

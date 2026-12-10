@@ -115,17 +115,19 @@ Use the full workflow style:
 /poteto-mode implement this feature and prove it works
 ```
 
-### Upstream refresh in `4.0.0-copilot.1`
+### Upstream refresh in `4.0.0-copilot.2`
 
 The shared tree integrates upstream `0.15.37` through `0.15.51` at
 [`aa9d1df`](https://github.com/cursor/plugins/commit/aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb).
-Copilot publishes `4.0.0-copilot.1`; Codex publishes `0.15.51-codex.1`.
+Copilot publishes `4.0.0-copilot.2`; Codex publishes `0.15.51-codex.2`.
 Neither publication requires a native SDK or extension.
 
 New `/reframe` teaches expert terms, checks its sources, and rewrites a problem
 description without implementing it. `/no-prose` replaces enforceable agent
 instructions with checks and proposes blinded ablation for substantial surviving
-prose. Model-backed evals require approved calls and spending in an externally
+prose. It retains operational, risk, and policy guardrails until executable
+enforcement is verified, regardless of scores for their enclosing document or skill.
+Model-backed evals require approved calls and spending in an externally
 isolated environment; unrun behavior is `not_run`.
 
 Statechart gains Lean 4 lemma-dependency and proof charts, native Windows process
