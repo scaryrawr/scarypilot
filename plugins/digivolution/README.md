@@ -70,6 +70,8 @@ Every handler requires the event's session ID to match the extension's joined pr
 
 The continuation includes the reflection rules directly and avoids the skill name and routing language instead of asking the continuation turn to resolve and invoke the installed skill again. This avoids skill lookup failures in the stop-hook lifecycle. It is loop-safe: the extension claims the reflection before blocking, ignores its own continuation prompt, and allows any stop where `stopHookActive` is set. If hook processing is uncertain or fails, the turn ends normally.
 
+If the review finds nothing to change, the Copilot continuation leaves guidance untouched and ends with a brief status about the original task outcome, not the review. This keeps a completed automation from returning an empty final response.
+
 ## Development
 
 In `plugins/digivolution/extensions/digivolution`, install dependencies and run
