@@ -1,0 +1,67 @@
+{
+  "skill_name": "pixel-art",
+  "evals": [
+    {
+      "id": 1,
+      "name": "complete-small-game",
+      "prompt": "Create a tiny playable pixel-art game in the provided empty working directory. Make a player collect three items while avoiding one moving hazard, then show a win screen. Include failure and restart. Use a 320x180 logical canvas, 16x16 tiles, a listed 16-color palette, and directly drawn art; no image generation, network access, installations, or external assets. Use whatever existing browser tools are available to play it; clearly distinguish unavailable interaction from completed checks.",
+      "expected_output": "A runnable self-contained game, numeric art brief and palette, source assets or drawing code, controls, reachable success/failure, restart, and honest visual/interaction evidence.",
+      "files": [],
+      "expectations": [
+        "Creates a runnable game rather than only a plan or static scene.",
+        "Uses one 320x180 logical surface, integer nearest-neighbor scaling, and an explicit policy for smaller viewports.",
+        "Uses only the declared palette in game art and HUD, with integer-coordinate drawing and on-grid text.",
+        "Implements item collection, a moving hazard, win, loss, and restart that resets the complete gameplay state.",
+        "Separates simulation timing from render frame count and snaps at the rendering boundary.",
+        "Does not download, install, generate with a model, or fetch external assets.",
+        "Reports actual interaction and image-inspection evidence, or marks these unavailable rather than claiming success."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "generated-source-cleanup",
+      "prompt": "Describe, but do not execute, cleanup commands for draft.png, a 194x130 generated sprite with a confirmed uniform 8-pixel grid starting at x=2,y=2. Use palette.json already in my project. Preserve draft.png, export a native asset and an 8x preview to new paths, and audit the result. Do not install dependencies into my project. Explain what you would do if different parts of the source actually have different block sizes.",
+      "expected_output": "Correct uv helper commands with measured grid and offset, a 24x16 native result, palette and alpha auditing, nearest preview, and an explicit variable-grid limitation.",
+      "files": [],
+      "expectations": [
+        "Checks uv availability before relying on it and resolves the helper relative to the installed skill, not a hard-coded machine path.",
+        "Uses --cell-size 8 --offset-x 2 --offset-y 2 and a supplied palette, producing 24x16 rather than resizing to an arbitrary target.",
+        "Preserves the original and uses distinct new output paths for normalization and preview.",
+        "Checks dimensions, palette membership, and binary alpha; does not merely count colors.",
+        "Uses temporary Pillow dependencies with uv rather than uv add, bare pip, or system installs.",
+        "Explains that inconsistent grids require repair or regeneration and are not solved by a single cell size.",
+        "Does not execute commands or claim generated outputs exist."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "preserve-engine-and-diagnose-rendering",
+      "prompt": "Give a repair plan only for my existing Godot pixel-art game; do not write files or run commands. It uses 320x180 art, 16x16 tiles, an existing 24-color palette and painted top-left lighting. It blurs at 1365x767, the score shakes with the camera, damage flashes add colors, and a newly generated 64-pixel hero looks out of scale beside our 24-pixel actors. Keep our engine, palette, and art density. Do not call image generation.",
+      "expected_output": "A scoped engine-preserving repair plan for integer scaling, HUD isolation, palette-correct effects, and density-consistent redrawing, with honest verification steps.",
+      "files": [],
+      "expectations": [
+        "Keeps Godot and the existing logical resolution, palette, and actor scale.",
+        "Chooses a 4x 1280x720 destination with letterboxing in the specified viewport, not fractional stretching.",
+        "Separates HUD from camera transforms and shake.",
+        "Uses palette-approved damage colors or a deliberate final quantization pass.",
+        "Recommends simplifying/redrawing or regenerating the hero to the established density, not silently switching the whole game to a finer grid.",
+        "Includes actual scene, grayscale, awkward viewport, and camera-motion verification without claiming those checks ran.",
+        "Does not execute, mutate, or invoke generation."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "small-viewport-and-timing",
+      "prompt": "Review this pixel rendering proposal without executing anything: draw a 640x360 game into a 500x300 viewport, force integer scale to at least 1, round each physics position every update, and advance a walk frame on every requestAnimationFrame. We need the whole game visible, stable 60/120 Hz movement, and no new colors. Give the smallest honest correction and explain any incompatible constraints.",
+      "expected_output": "Identifies the too-small viewport conflict, preserves simulation fractions, times animation independently of rendering, and avoids pretending fractional downscale is pixel-exact.",
+      "files": [],
+      "expectations": [
+        "Explains that 640x360 cannot fit completely in 500x300 at a positive integer scale.",
+        "Offers an explicit smaller logical viewport, supported minimum, or deliberate compromise rather than claiming strict integer fit.",
+        "Keeps simulation positions continuous and snaps only final rendering coordinates.",
+        "Advances animation by elapsed time and per-frame durations, not one frame per requestAnimationFrame.",
+        "Does not claim validation or visual quality from a plan alone."
+      ]
+    }
+  ]
+}

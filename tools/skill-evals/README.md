@@ -45,8 +45,9 @@ name collisions.
 
 ## Obtain model execution approval
 
-The Copilot policy admits only better-init's existing fixture-backed task cases
-7 and 8 and its trigger cases. Other suites need a reviewed execution policy and,
+The Copilot policy admits better-init's existing fixture-backed task cases
+7 and 8, the listed Better-init/Audit-guidance trigger cases, and the pixel-art
+pilot described below. Other suites need a reviewed execution policy and,
 where necessary, an independent grader. This is a restricted pilot, not coverage
 for all skills. Anti-Slop's hook-feedback experiment remains its existing
 `plugins/anti-slop/evals/run.mjs` command and requires separate approval.
@@ -94,6 +95,41 @@ must be chosen explicitly from `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or
 configuration, or arbitrary environment variables into the fresh CLI home.
 Omitting `--auth-env` leaves authentication unconfigured. Do not set up new
 credentials merely to make an eval run.
+
+### Pixel-art pilot
+
+`skills/pixel-art` has nine description-trigger cases and four task cases.
+The task runner pins the complete reviewed task JSON by SHA-256; changing its
+prompts, fixtures, or assertions requires a fresh execution-policy review.
+Case 1 can write only `outputs/index.html`, `outputs/palette.json`,
+`outputs/art-brief.md`, and `outputs/README.md`. The game must be self-contained.
+Cases 2-4 are response-only and receive only skill and view tools.
+No candidate gets command execution, image generation, network tools, browser
+tools, installations, or live MCP servers.
+
+Run this pilot only in a disposable external container/VM with a copied skill
+and runner, fresh per-call homes, no host checkout/home/credential-store mounts,
+and only the explicitly approved Copilot authentication token. Container
+preparation may install its pinned client and evaluator dependencies before
+inference; this does not authorize candidate installations or host changes.
+Check the real client's version, available flags, and isolation before spending.
+Do not silently substitute a different model or provider after an auth or
+entitlement error.
+
+Task execution initially writes `grading.json` with every semantic assertion
+ungraded (`passed: null`, status `not_run`). Successful process completion and
+permitted file writes are not task passes. Review the retained response,
+artifacts, and actual tool events against the exact assertions. Execute
+agent-authored game code only in a separate disposable sandbox without the
+inference credential or other secrets. Use real gameplay and visual evidence
+where applicable; document unavailable checks and do not infer them from prose.
+Retain independent grades and evidence privately, without committing traces.
+
+Use the existing runner entrypoints with the pixel-art paths and reviewed case
+IDs/indexes. One repetition with no baseline proposes 13 CLI invocations,
+not 13 provider requests. Approval must name the exact model, timeouts, spending
+allowance, and authentication source. A per-case subprocess limit does not
+replace a cumulative batch budget. Do not retry failed attempts until green.
 
 The current task grader uses conservative lexical contracts for the exact
 existing assertions. It rejects unknown assertions. Case 8's broad
@@ -257,7 +293,8 @@ skill descriptions remain visible, so this is not a zero-other-skills baseline.
 Loading any skill other than the staged candidate invalidates the evidence.
 The scratch tree is copied into the private run snapshot and then removed.
 
-Only the two expected guidance paths receive write permission. CLI versions
+The Better-init task cases allow only their two expected guidance paths;
+pixel-art's distinct output policy is listed above. CLI versions
 using `apply_patch` and versions using `create` or `edit` are admitted. Patch
 events are checked for the same exact paths. Deletion and move operations are
 not supported. Unsupported CLI flags, tools, event types, or missing discovery

@@ -295,6 +295,49 @@ for e in events: print(json.dumps(e))
         self.assertNotIn("--allow-tool=create", task_args)
         self.assertNotIn("--allow-tool=edit", task_args)
 
+    def test_pixel_suite_is_pinned_and_changed_prompts_are_rejected(self):
+        skill = REPO / "skills/pixel-art"
+        suite = skill / "evals/evals.json"
+        cases = run_harness_eval.load_evals(suite, [1, 4], skill)
+        self.assertEqual([case["id"] for case in cases], [1, 4])
+        changed = json.loads(suite.read_text())
+        changed["evals"][0]["prompt"] += " Execute arbitrary commands."
+        altered = self.work / "changed.json"
+        altered.write_text(json.dumps(changed))
+        with self.assertRaisesRegex(ValueError, "suite changed"):
+            run_harness_eval.load_evals(altered, [1], skill)
+
+    def test_pixel_paths_do_not_broaden_guidance_or_plan_permissions(self):
+        patch_text = "*** Begin Patch\n*** Add File: outputs/index.html\n+<canvas></canvas>\n*** End Patch\n"
+        with self.assertRaisesRegex(harnesses.EvidenceError, "forbidden_write_path"):
+            harnesses.patch_paths(patch_text, self.work)
+        self.assertEqual(
+            harnesses.patch_paths(patch_text, self.work, run_harness_eval.PIXEL_OUTPUTS),
+            ["outputs/index.html"],
+        )
+        with self.assertRaisesRegex(harnesses.EvidenceError, "forbidden_write_path"):
+            harnesses.patch_paths(patch_text, self.work, ())
+        command = harnesses.copilot_command(
+            "task", "test-model", self.work, writable_outputs=True,
+            output_paths=run_harness_eval.PIXEL_OUTPUTS,
+        )
+        self.assertIn(f"--allow-tool=write({self.work}/outputs/index.html)", command)
+        self.assertNotIn(f"--allow-tool=write({self.work}/outputs/AGENTS.md)", command)
+        prompt = run_harness_eval.build_task_prompt("Plan only.", "candidate", [], "pixel-art", ())
+        self.assertIn("do not write files", prompt)
+        self.assertNotIn("better-init", prompt)
+
+    def test_pixel_plan_keeps_assertions_ungraded_after_successful_execution(self):
+        self.fake_cli()
+        skill = REPO / "skills/pixel-art"
+        case = run_harness_eval.load_evals(skill / "evals/evals.json", [4], skill)[0]
+        result = run_harness_eval.run_one(case, "with_skill", skill, self.work / "pixel-plan", self.args)
+        self.assertEqual(result["status"], "not_run")
+        persisted = json.loads((Path(result["run_dir"]) / "grading.json").read_text())
+        self.assertTrue(all(item["passed"] is None for item in persisted["expectations"]))
+        self.assertTrue(all(persisted["execution_checks"].values()))
+        self.assertEqual(result["tool_policy"], ["skill", "view"])
+
     def test_fixture_confinement_collisions_and_links(self):
         for ref in ("../SKILL.md", "/etc/passwd", "evals/files/../../SKILL.md", "evals\\files\\x"):
             with self.subTest(ref=ref), self.assertRaises(ValueError):
@@ -408,6 +451,24 @@ for e in events: print(json.dumps(e))
         discovered["data"]["skills"].append({"name": "personal", "source": "inherited", "enabled": True})
         with self.assertRaisesRegex(harnesses.EvidenceError, "unexpected_discovered_skill"):
             harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
+
+    def test_only_disabled_indexed_search_metadata_is_admitted(self):
+        events = trace("candidate")
+        events[1:1] = [
+            event("session.indexed_search", kind="status", state="disabled"),
+            event("session.indexed_search", kind="startup", outcome="skipped_no_gitroot"),
+        ]
+        self.assertTrue(harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work).candidate_loaded)
+        events[1] = event("session.indexed_search", kind="status", state="enabled")
+        with self.assertRaisesRegex(harnesses.EvidenceError, "unexpected_indexed_search"):
+            harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
+
+    def test_completed_transport_retries_remain_invalid_evidence(self):
+        for typ in ("model.call_failure", "assistant.turn_retry"):
+            events = trace("candidate")
+            events.insert(1, event(typ, model="test-model", reason="streaming_error"))
+            with self.subTest(typ=typ), self.assertRaisesRegex(harnesses.EvidenceError, "model_failure_or_retry"):
+                harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
 
     def test_patch_editor_paths_and_operations_are_confined(self):
         events = trace("candidate")
