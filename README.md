@@ -85,8 +85,16 @@ npx skills add scaryrawr/scarypilot --skill kokoro
 copilot plugin install kokoro@scarypilot
 ```
 
-`kokoro` and `skill-creator` are standalone skills; each keeps a small
-`plugin.json` that registers the skill directory itself for plugin compatibility.
+Standalone skills include [pixel-art](./skills/pixel-art/README.md) for complete
+pixel-art games, sprites, and animation:
+
+```sh
+gh skill install scaryrawr/scarypilot pixel-art
+```
+
+`kokoro` and `skill-creator` also keep a small `plugin.json` that registers the
+skill directory itself for existing plugin installs. `pixel-art` is skill-only
+and does not register a marketplace plugin.
 Cohesive multi-skill packages such as `azure-devops`, and integrations requiring
 hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 `external_plugins/`.

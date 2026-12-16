@@ -41,3 +41,16 @@ Per-run metadata, output, timing, and grading conventions retain the original
 lineage. `scripts/grading.py` and the contract tests are repository additions.
 
 This directory is development tooling, not a published skill or plugin.
+
+The repository-only task runner also admits an exact-hash-pinned pixel-art
+suite: one self-contained game with four named output paths and three
+response-only planning cases. These cases keep semantic grades pending
+independent review rather than reusing Better-init's lexical grader. Write
+permissions and trace checks use the selected suite's explicit paths without
+broadening the default Better-init paths.
+
+Copilot 1.0.128 emits `session.indexed_search` lifecycle metadata. This subset
+admits only its disabled status and `skipped_no_gitroot` startup records;
+enabled or unreviewed indexed-search states still invalidate the evidence.
+Model-call failures and assistant retries explicitly invalidate the run, even
+when the CLI subsequently recovers and exits successfully.

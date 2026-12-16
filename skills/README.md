@@ -2,19 +2,21 @@
 
 Each directory here is an individual skill with its own `SKILL.md` and bundled
 resources, not a plugin package containing another `skills/` tree.
-A small `plugin.json` registers `./` so existing Copilot plugin installs keep
-working from the same files. There are no generated copies or cross-package
-symlinks.
+Existing plugin-compatible skills keep a small `plugin.json` registering `./`.
+New standalone skills can be installed directly without plugin manifests.
+There are no generated copies or cross-package symlinks.
 
 | Skill | Purpose | Documentation |
 | --- | --- | --- |
 | `kokoro` | Local speech synthesis | [Kokoro](kokoro/README.md) |
+| `pixel-art` | Create and polish playable pixel-art games and assets | [Pixel art](pixel-art/README.md) |
 | `skill-creator` | Create, validate, package, and evaluate skills | [Skill Creator](skill-creator/README.md) |
 
 Install a selected skill by name:
 
 ```sh
 gh skill install scaryrawr/scarypilot kokoro
+gh skill install scaryrawr/scarypilot pixel-art
 npx skills add scaryrawr/scarypilot --skill kokoro
 ```
 

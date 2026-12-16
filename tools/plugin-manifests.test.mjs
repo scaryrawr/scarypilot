@@ -103,7 +103,7 @@ for (const plugin of marketplace.plugins) {
   });
 }
 
-test("standalone skills have root SKILL.md files and colocated plugin compatibility manifests", () => {
+test("standalone skills have root SKILL.md files and optional plugin compatibility manifests", () => {
   const entries = readdirSync(path.join(root, "skills"), { withFileTypes: true }).filter((entry) =>
     entry.isDirectory(),
   );
@@ -114,20 +114,28 @@ test("standalone skills have root SKILL.md files and colocated plugin compatibil
     const source = `./skills/${entry.name}`;
     const directory = confinedPath(root, source);
     const text = readFileSync(confinedPath(directory, "SKILL.md"), "utf8");
-    const manifest = JSON.parse(readFileSync(path.join(directory, "plugin.json"), "utf8"));
-
     assert.match(text, /^---\r?\n/);
     assert.ok(text.includes(`name: ${entry.name}\n`), `${entry.name}: mismatched skill metadata`);
-    assert.deepEqual(manifest.skills, ["./"]);
-    assert.ok(
-      marketplace.plugins.some(
-        (plugin) => plugin.name === manifest.name && plugin.source === source,
-      ),
-    );
     assert.ok(
       !existsSync(path.join(directory, "skills")),
       "Standalone skills must not nest another skill tree",
     );
+
+    if (existsSync(path.join(directory, "plugin.json"))) {
+      const manifest = JSON.parse(readFileSync(path.join(directory, "plugin.json"), "utf8"));
+
+      assert.deepEqual(manifest.skills, ["./"]);
+      assert.ok(
+        marketplace.plugins.some(
+          (plugin) => plugin.name === manifest.name && plugin.source === source,
+        ),
+      );
+    } else {
+      assert.ok(
+        !marketplace.plugins.some((plugin) => plugin.source === source),
+        "Published plugins still require a compatibility manifest",
+      );
+    }
   }
 });
 

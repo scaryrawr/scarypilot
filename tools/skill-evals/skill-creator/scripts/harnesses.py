@@ -23,6 +23,7 @@ from scripts.utils import parse_skill_md
 
 
 TOOLS = ("skill", "view", "create", "edit", "apply_patch")
+GUIDANCE_OUTPUTS = ("AGENTS.md", ".github/skills/code-review/SKILL.md")
 AUTH_ENV = ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
 MAX_FILES = 512
 MAX_BYTES = 10 * 1024 * 1024
@@ -43,6 +44,8 @@ EVENT_TYPES = {
     "model.call_start", "model.call_finished", "model.call_final_result",
     "session.custom_agents_updated", "session.mcp_servers_loaded",
     "session.skills_loaded", "session.tools_updated", "session.usage_checkpoint",
+    "session.indexed_search",
+    "model.call_failure", "assistant.turn_retry",
 }
 
 
@@ -62,7 +65,7 @@ class Evidence:
     usage: dict | None = None
 
 
-def patch_paths(arguments: object, sandbox: Path) -> list[str]:
+def patch_paths(arguments: object, sandbox: Path, output_paths: tuple[str, ...] = GUIDANCE_OUTPUTS) -> list[str]:
     if isinstance(arguments, str):
         patch = arguments
     elif isinstance(arguments, dict):
@@ -90,7 +93,7 @@ def patch_paths(arguments: object, sandbox: Path) -> list[str]:
             confined(sandbox, relative)
         except ValueError as error:
             raise EvidenceError("tool_path_escape") from error
-        if relative not in {"outputs/AGENTS.md", "outputs/.github/skills/code-review/SKILL.md"}:
+        if relative not in {f"outputs/{path}" for path in output_paths}:
             raise EvidenceError("forbidden_write_path")
         paths.append(relative)
     if not paths:
@@ -247,11 +250,11 @@ def cli_fingerprint(executable: str) -> dict:
     return {"path": str(Path(resolved).resolve()), "sha256": digest.hexdigest()}
 
 
-def copilot_command(prompt: str, model: str, sandbox: Path, executable: str = "copilot", writable_outputs: bool = False) -> list[str]:
+def copilot_command(prompt: str, model: str, sandbox: Path, executable: str = "copilot", writable_outputs: bool = False, output_paths: tuple[str, ...] = GUIDANCE_OUTPUTS) -> list[str]:
     tools = TOOLS if writable_outputs else ("skill", "view")
     write_permissions = [
         f"--allow-tool=write({sandbox / 'outputs' / relative})"
-        for relative in ("AGENTS.md", ".github/skills/code-review/SKILL.md")
+        for relative in output_paths
     ] if writable_outputs else ["--deny-tool=write"]
     return [
         executable, "-C", str(sandbox), "-p", prompt, "--model", model,
@@ -277,7 +280,7 @@ def _not_found_result(data: dict) -> bool:
     return False
 
 
-def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbox: Path, tools: tuple[str, ...] = TOOLS) -> Evidence:
+def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbox: Path, tools: tuple[str, ...] = TOOLS, output_paths: tuple[str, ...] = GUIDANCE_OUTPUTS) -> Evidence:
     evidence = Evidence()
     pending = {}
     requested = set()
@@ -300,6 +303,13 @@ def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbo
         typ, data = event["type"], event.get("data", {})
         if typ not in EVENT_TYPES:
             raise EvidenceError("unsupported_event_type")
+        if typ in {"model.call_failure", "assistant.turn_retry"}:
+            raise EvidenceError("model_failure_or_retry")
+        if typ == "session.indexed_search" and not (
+            (data.get("kind") == "status" and data.get("state") == "disabled")
+            or (data.get("kind") == "startup" and data.get("outcome") == "skipped_no_gitroot")
+        ):
+            raise EvidenceError("unexpected_indexed_search")
         if "toolName" in data and data["toolName"] not in tools:
             raise EvidenceError("forbidden_tool")
         if typ == "session.skills_loaded":
@@ -357,7 +367,7 @@ def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbo
             if name != "apply_patch" and not isinstance(arguments, dict):
                 raise EvidenceError("malformed_tool_start")
             if name == "apply_patch":
-                evidence.writes.extend(patch_paths(arguments, sandbox))
+                evidence.writes.extend(patch_paths(arguments, sandbox, output_paths))
             if name == "skill" and (candidate is None or arguments.get("skill") != candidate):
                 raise EvidenceError("unexpected_skill_load")
             view_path = None
@@ -378,7 +388,7 @@ def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbo
                     raise EvidenceError("tool_path_escape") from error
                 if name == "view":
                     view_path = relative
-                elif relative not in {"outputs/AGENTS.md", "outputs/.github/skills/code-review/SKILL.md"}:
+                elif relative not in {f"outputs/{path}" for path in output_paths}:
                     raise EvidenceError("forbidden_write_path")
                 else:
                     evidence.writes.append(relative)

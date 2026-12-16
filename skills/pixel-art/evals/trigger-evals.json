@@ -1,0 +1,38 @@
+[
+  {
+    "query": "Build a complete little pixel-art platformer with a finish, hazards, and restart.",
+    "should_trigger": true
+  },
+  {
+    "query": "Make a consistent pixel-art tileset and six-frame walk cycle for my existing game.",
+    "should_trigger": true
+  },
+  {
+    "query": "Our AI-generated pixel sprites have soft edges and inconsistent block sizes. Clean them onto our palette and grid.",
+    "should_trigger": true
+  },
+  {
+    "query": "Fix blurry scaling, mixels, and off-palette lighting in this retro game.",
+    "should_trigger": true
+  },
+  {
+    "query": "Draw a tiny pixel-art inventory icon with a limited palette.",
+    "should_trigger": true
+  },
+  {
+    "query": "Generate a photorealistic portrait of a cat.",
+    "should_trigger": false
+  },
+  {
+    "query": "Describe how to pixelate faces in a photo for privacy. Explain only; no image is provided.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain likely causes of a multiplayer matchmaking timeout and outline a diagnosis plan. Do not inspect files or change graphics.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain device pixel ratio for a normal web dashboard.",
+    "should_trigger": false
+  }
+]
