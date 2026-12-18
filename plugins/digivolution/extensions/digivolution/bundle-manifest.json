@@ -2,8 +2,8 @@
   "version": 1,
   "inputs": {
     "extension.mjs": "f5fac73e0d348827c3757f7b4780bf90fb5e306d28be08400022a3054dc577eb",
-    "package-lock.json": "b53df9b291b72763641aac69ba299c890e79dcae72ef6c5e6acaaf11f4ba4abb",
-    "package.json": "68c1a4f55c411a127ff23ea8355aebe2e1dfc74be3db91d3a05ccbe89f816300",
+    "package-lock.json": "4daa2b101cd6774ff932130a2db3dcca45d74debbcd1a5948df9fa816eabec15",
+    "package.json": "cc7316bbea6855d9af4661a328a4d3fb4f8b64149ea7d7461f41bf9997dc1831",
     "src/extension.ts": "8cd26ee6a84822056a6be46fd0259d10eb31d87d55f444e05e5d7df99af01df6",
     "src/register.ts": "a43c748d8b63a79e121d60ac51abd6cafeadea3648c0b18dc09792eb5a6219e7",
     "src/turn-monitor.ts": "6cb5ef1331128aaad353750a8c65656b1e51f4d0f038bc0f50cd33a5809090d5",
