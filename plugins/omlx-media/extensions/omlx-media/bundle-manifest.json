@@ -2,8 +2,8 @@
   "version": 1,
   "inputs": {
     "extension.mjs": "f5fac73e0d348827c3757f7b4780bf90fb5e306d28be08400022a3054dc577eb",
-    "package-lock.json": "6f87d29853e87ae334ec104b77f2193aa8f4e786e1575be68336057f045d6b28",
-    "package.json": "60e3bbb8ec6d12a06fc6697ca73988ac7d0547ecf2690deb9f65ff2aa61a0a95",
+    "package-lock.json": "1f7c8b8ef3b39374f43350d27e3ef65f5ed9eace480c1c4868acefaf0f7c9d07",
+    "package.json": "00ba8b1f501506f9ac2dc0eb5d06f31b2055de43b710e10c37eb11604dae12f1",
     "src/audio-tools.ts": "47be4fc1a5c518f2a38b6fd5ae26d9b63d730069c687d56ce7523c9eaf1a9108",
     "src/domain.ts": "7c59d9bf76e4f9fc16d822398cc7eeb05a9150ae1127bc6528421635f8840cce",
     "src/execute-audio.ts": "9d48dd22861319075086af12f79e619cbd560d54d02bcd787e2f541519316158",
