@@ -10,21 +10,20 @@
   "scripts": {
     "build": "turbo run build",
     "check": "turbo run check",
-    "lint": "oxlint .",
-    "lint:fix": "oxlint --fix --allow all --deny anti-slop/require-readable-spacing .",
+    "lint": "bun lint .",
+    "lint:fix": "bun lint --fix --allow all --deny anti-slop/require-readable-spacing .",
     "test": "node --test tools/plugin-manifests.test.mjs tools/opencode-plugins.test.mjs tools/copilot-stop.test.mjs tools/opencode-stop.test.mjs && bun run test:pi",
     "test:pi": "turbo run test:run --filter='./pi-plugins/*'"
   },
   "devEngines": {
     "packageManager": {
       "name": "bun",
-      "version": "1.4.4"
+      "version": "1.5.0"
     }
   },
   "devDependencies": {
     "@oxlint/plugins": "1.83.0",
     "esbuild": "0.28.2",
-    "oxlint": "1.83.0",
     "turbo": "2.11.13"
   }
 }

@@ -1,6 +1,4 @@
-import { defineConfig } from "oxlint";
-
-export default defineConfig({
+export default {
   ignorePatterns: [
     ".agent/**",
     ".agents/**",
@@ -84,4 +82,4 @@ export default defineConfig({
       },
     },
   ],
-});
+};

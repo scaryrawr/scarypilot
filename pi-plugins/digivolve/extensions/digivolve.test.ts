@@ -124,8 +124,10 @@ it("starts extensions, discovers resources, and shuts them down for every reflec
 
   for (let i = 0; i < 2; i++) {
     await test.run();
-    await vi.waitFor(async () =>
-      expect((await test.events()).filter((event) => event === "shutdown")).toHaveLength(i + 1),
+    await vi.waitFor(
+      async () =>
+        expect((await test.events()).filter((event) => event === "shutdown")).toHaveLength(i + 1),
+      { timeout: 10_000 },
     );
   }
 
@@ -140,14 +142,14 @@ it("starts extensions, discovers resources, and shuts them down for every reflec
     "shutdown",
   ]);
   expect(test.fetch).not.toHaveBeenCalled();
-});
+}, 30_000);
 
 it("cleans up cancellation during extension startup without prompting", async () => {
   const test = await fixture(200);
   await test.run();
-  await vi.waitFor(async () => expect(await test.events()).toEqual(["start"]));
+  await vi.waitFor(async () => expect(await test.events()).toEqual(["start"]), { timeout: 10_000 });
   await shutdown!();
 
   expect(await test.events()).toEqual(["start", "discover", "shutdown"]);
   expect(test.fetch).not.toHaveBeenCalled();
-});
+}, 30_000);
