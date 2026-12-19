@@ -7,7 +7,6 @@
       "devDependencies": {
         "@oxlint/plugins": "1.83.0",
         "esbuild": "0.28.2",
-        "oxlint": "1.83.0",
         "turbo": "2.11.13",
       },
     },
