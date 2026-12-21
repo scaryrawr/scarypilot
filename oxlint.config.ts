@@ -73,7 +73,12 @@ export default defineConfig({
     "no-caller": "warn",
     "no-iterator": "warn",
     "no-unassigned-vars": "warn",
+    // Bun default warning; the preset raises it to error for JS files. The
+    // preset's TypeScript override (off) still wins there, per review.
+    "no-unreachable": "warn",
     "no-unused-vars": "warn",
+    // Bun default warning (dead stores), not a newly introduced rule.
+    "no-useless-assignment": "warn",
     "no-useless-escape": "warn",
     "oxc/bad-array-method-on-arguments": "warn",
     "oxc/bad-match-all-arg": "warn",
@@ -109,7 +114,6 @@ export default defineConfig({
     "no-new-wrappers": "off",
     "no-promise-executor-return": "off",
     "no-regex-spaces": "off",
-    "no-useless-assignment": "off",
     "oxc/bad-bitwise-operator": "off",
     "prefer-const": "off",
     "preserve-caught-error": "off",
