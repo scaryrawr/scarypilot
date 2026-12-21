@@ -1,0 +1,31 @@
+# Setup steps for GitHub Copilot coding agent
+# This repository is primarily Markdown and JSON configuration files
+# with no build or test steps, but some plugins depend on npm packages.
+name: "Copilot Setup Steps"
+
+# Automatically run the setup steps when they are changed to allow for easy
+# validation, and allow manual testing through the repository's Actions tab
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+jobs:
+  # The job MUST be called `copilot-setup-steps` or the Copilot coding agent
+  # will not pick it up.
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          # The quality-gate lint check runs Oxlint, whose TypeScript config
+          # loading requires Node.js 22.18+ or 24+.
+          node-version: "24"
