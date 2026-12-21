@@ -10,6 +10,11 @@
   - `shared/dictionary-types.ts` checks mapped-type key constraints before
     classifying them as open dictionaries, avoiding false positives for finite
     key unions.
+  - `effect/shared/tagged-values.ts` widens `propertyName` to accept
+    `ObjectMethodProperty` in addition to `ObjectProperty`. The ESTree types in
+    `@oxlint/plugins` 1.99 split method properties into their own interface,
+    and the helper only reads `computed` and `key`, which both share. The
+    change is type-only; upstream still pins `@oxlint/plugins` 1.78.
 
 Repository-specific rule enablement and ignore patterns live in the root
 `oxlint.config.ts`.

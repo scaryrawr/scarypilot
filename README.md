@@ -206,7 +206,8 @@ The Code quality workflow runs separate `Formatting` and `Lint` checks on every
 pull request. Both are required by the default branch's repository ruleset before
 merging. Formatting checks changed files against the pull request's base commit
 using `bun fmt --check --changed=<base-sha>`; lint checks the repository with
-`bun run lint`. Keep these check names stable when editing the workflow, or update
+`bun run lint`, which runs Oxlint and requires Node.js 22.18+ or 24+. Keep these
+check names stable when editing the workflow, or update
 the required status checks in the repository ruleset to match.
 
 Copilot's repository `agentStop` hook shares `.quality-gate.json` and the portable
@@ -227,7 +228,8 @@ checks again. If the checks still fail, the hook logs the remaining diagnostics
 and lets the session go idle.
 
 The checks are read-only and require Bun and workspace dependencies
-(`bun install --frozen-lockfile`). Formatting follows `bunfig.toml` exclusions.
+(`bun install --frozen-lockfile`); the lint check additionally requires Node.js
+22.18+ or 24+ for Oxlint. Formatting follows `bunfig.toml` exclusions.
 Run `bun fmt --changed=main` to fix formatting and rerun all configured checks
 after repairs. The runner shares the configured `timeout_sec` budget across checks.
 
