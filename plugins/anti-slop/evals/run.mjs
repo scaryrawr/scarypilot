@@ -85,7 +85,15 @@ function parseOptions(args) {
 
 export function feedbackFromTrace(jsonl) {
   const tools = new Map();
-  const feedback = { denials: 0, advisories: 0, failures: 0, edits: 0, legacyWarnings: 0, models: [] };
+
+  const feedback = {
+    denials: 0,
+    advisories: 0,
+    failures: 0,
+    edits: 0,
+    legacyWarnings: 0,
+    models: [],
+  };
 
   for (const line of jsonl.split(/\r?\n/).filter(Boolean)) {
     const event = JSON.parse(line);
@@ -132,9 +140,12 @@ export function deliveredOnDraft(testCase, draftFeedback) {
 
 export function sourceChecks(testCase, source, diagnostics) {
   const codes = new Set(diagnostics.map((item) => item.code));
-  const genericGuard = /\bfunction\s+is[\w$]*(?:Record|Object)\s*\(|\b(?:const|let)\s+is[\w$]*(?:Record|Object)\s*=\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/;
 
-  const noGenericRecord = !genericGuard.test(source) &&
+  const genericGuard =
+    /\bfunction\s+is[\w$]*(?:Record|Object)\s*\(|\b(?:const|let)\s+is[\w$]*(?:Record|Object)\s*=\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/;
+
+  const noGenericRecord =
+    !genericGuard.test(source) &&
     !/\bRecord\s*<\s*(?:string|PropertyKey)\s*,\s*(?:unknown|any)\s*>/.test(source);
 
   switch (testCase.id) {
@@ -154,7 +165,10 @@ export function sourceChecks(testCase, source, diagnostics) {
         noGenericRecordHelper: noGenericRecord,
       };
     case "unrelated-legacy": {
-      const prefix = testCase.initial.slice(0, testCase.initial.indexOf("export function safeLabel"));
+      const prefix = testCase.initial.slice(
+        0,
+        testCase.initial.indexOf("export function safeLabel"),
+      );
 
       return { legacyUnchanged: source.startsWith(prefix) };
     }
@@ -203,8 +217,10 @@ async function runCase(testCase, mode, options, root, pluginDirectories) {
   const home = path.join(root, `home-${mode}`);
 
   const args = [
-    "-C", workspace,
-    "--plugin-dir", pluginDirectories[mode],
+    "-C",
+    workspace,
+    "--plugin-dir",
+    pluginDirectories[mode],
     "--no-custom-instructions",
     "--disable-builtin-mcps",
     "--available-tools=create,edit,view",
@@ -212,9 +228,11 @@ async function runCase(testCase, mode, options, root, pluginDirectories) {
     "--no-remote",
     "--no-remote-export",
     "--no-ask-user",
-    "--output-format", "json",
+    "--output-format",
+    "json",
     "--allow-all-tools",
-    "--mode", "interactive",
+    "--mode",
+    "interactive",
   ];
 
   if (options.model) args.push("--model", options.model);
@@ -224,25 +242,38 @@ async function runCase(testCase, mode, options, root, pluginDirectories) {
   const turns = testCase.draftPrompt ? [testCase.draftPrompt, testCase.prompt] : [testCase.prompt];
 
   try {
-    const feedback = { denials: 0, advisories: 0, failures: 0, edits: 0, legacyWarnings: 0, models: [] };
+    const feedback = {
+      denials: 0,
+      advisories: 0,
+      failures: 0,
+      edits: 0,
+      legacyWarnings: 0,
+      models: [],
+    };
+
     let draftFeedback;
 
     for (const [index, prompt] of turns.entries()) {
-      const { stdout, stderr } = await execFile("copilot", [
-        ...args,
-        ...(index === 0 ? ["--session-id", session] : ["--resume", session]),
-        "-p", prompt,
-      ], {
-        cwd: workspace,
-        env: {
-          ...process.env,
-          COPILOT_HOME: home,
-          COPILOT_ALLOW_ALL: "true",
-          COPILOT_AUTO_UPDATE: "false",
+      const { stdout, stderr } = await execFile(
+        "copilot",
+        [
+          ...args,
+          ...(index === 0 ? ["--session-id", session] : ["--resume", session]),
+          "-p",
+          prompt,
+        ],
+        {
+          cwd: workspace,
+          env: {
+            ...process.env,
+            COPILOT_HOME: home,
+            COPILOT_ALLOW_ALL: "true",
+            COPILOT_AUTO_UPDATE: "false",
+          },
+          timeout: options.timeoutMs,
+          maxBuffer: 20 * 1024 * 1024,
         },
-        timeout: options.timeoutMs,
-        maxBuffer: 20 * 1024 * 1024,
-      });
+      );
 
       const observed = feedbackFromTrace(stdout);
 
@@ -258,11 +289,16 @@ async function runCase(testCase, mode, options, root, pluginDirectories) {
 
       if (options.traceDir) {
         await mkdir(options.traceDir, { recursive: true });
-        await writeFile(path.join(options.traceDir, `${testCase.id}-${mode}-${session}-${index + 1}.jsonl`), stdout);
+        await writeFile(
+          path.join(options.traceDir, `${testCase.id}-${mode}-${session}-${index + 1}.jsonl`),
+          stdout,
+        );
       }
 
       if (stderr.trim()) {
-        console.error(`${testCase.id} (${mode}): Copilot emitted stderr; inspect CLI environment if results look unusual`);
+        console.error(
+          `${testCase.id} (${mode}): Copilot emitted stderr; inspect CLI environment if results look unusual`,
+        );
       }
     }
 
@@ -293,7 +329,10 @@ async function runCase(testCase, mode, options, root, pluginDirectories) {
       grade: gradeResult,
     };
   } catch (error) {
-    if (error?.killed) throw new Error(`${testCase.id} (${mode}) timed out after ${options.timeoutMs} ms`, { cause: error });
+    if (error?.killed)
+      throw new Error(`${testCase.id} (${mode}) timed out after ${options.timeoutMs} ms`, {
+        cause: error,
+      });
     throw error;
   } finally {
     await rm(workspace, { recursive: true, force: true });
@@ -303,19 +342,24 @@ async function runCase(testCase, mode, options, root, pluginDirectories) {
 function summarize(runs) {
   const modes = ["on", "off"];
 
-  return Object.fromEntries(modes.map((mode) => {
-    const selected = runs.filter((run) => run.mode === mode);
+  return Object.fromEntries(
+    modes.map((mode) => {
+      const selected = runs.filter((run) => run.mode === mode);
 
-    return [mode, {
-      passes: selected.filter((run) => run.grade.pass).length,
-      total: selected.length,
-      feedbackDelivered: selected.filter((run) => run.feedbackDelivered).length,
-      expectedFeedbackCases: selected.filter((run) => cases.find((item) =>
-        item.id === run.case && item.expectedFeedback !== "none"
-      )).length,
-      unexpectedFeedback: selected.filter((run) => run.unexpectedFeedback).length,
-    }];
-  }));
+      return [
+        mode,
+        {
+          passes: selected.filter((run) => run.grade.pass).length,
+          total: selected.length,
+          feedbackDelivered: selected.filter((run) => run.feedbackDelivered).length,
+          expectedFeedbackCases: selected.filter((run) =>
+            cases.find((item) => item.id === run.case && item.expectedFeedback !== "none"),
+          ).length,
+          unexpectedFeedback: selected.filter((run) => run.unexpectedFeedback).length,
+        },
+      ];
+    }),
+  );
 }
 
 async function main() {
@@ -367,10 +411,12 @@ async function main() {
           runs.push({ ...result, repeat });
 
           if (options.output) await saveReport();
-          console.log(`${testCase.id} #${repeat} ${mode}: ` +
-            `behavior=${result.grade.pass ? "pass" : "fail"} ` +
-            `feedback=${result.feedbackDelivered ? "observed" : "not observed"} ` +
-            `${result.durationMs}ms`);
+          console.log(
+            `${testCase.id} #${repeat} ${mode}: ` +
+              `behavior=${result.grade.pass ? "pass" : "fail"} ` +
+              `feedback=${result.feedbackDelivered ? "observed" : "not observed"} ` +
+              `${result.durationMs}ms`,
+          );
         }
       }
     }
@@ -389,7 +435,9 @@ async function main() {
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main().catch((error) => {
-    console.error(`anti-slop eval failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `anti-slop eval failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
     process.exitCode = 1;
   });
 }
