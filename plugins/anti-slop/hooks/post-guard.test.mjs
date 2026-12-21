@@ -17,9 +17,9 @@ const temporaryDirectories = [];
 
 const script = fileURLToPath(new URL("./post-guard.mjs", import.meta.url));
 
-const localOxlint = fileURLToPath(
-  new URL("../../../node_modules/oxlint/bin/oxlint", import.meta.url),
-);
+// Resolve the plugin-local Oxlint pinned to the version the shipped hook
+// installs (see ./oxlint-runtime.mjs), not the root repository linting copy.
+const localOxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
 
 function reviewEdit(input) {
   return reviewWithLint(input, { lint: async () => [] });

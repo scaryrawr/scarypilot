@@ -23,9 +23,6 @@ export default defineConfig({
     "**/out/**",
     "external_plugins/pstack/skills/poteto-mode/scripts/orch/orch.mjs",
     "external_plugins/pstack/skills/poteto-mode/scripts/watch-pr/watch-pr.mjs",
-    // The vendored tsconfigs here require an uninstalled bun-types devDependency,
-    // and the type-aware scan reports a tsconfig-error for them.
-    "external_plugins/pstack/skills/poteto-mode/scripts/watch-pr/**",
     "external_plugins/pstack/skills/statechart/scripts/statechart.mjs",
     "external_plugins/pstack/skills/statechart/scripts/worker.mjs",
     "external_plugins/pstack/skills/statechart/scripts/janitor.mjs",
@@ -120,8 +117,9 @@ export default defineConfig({
     "typescript/array-type": "off",
     "typescript/consistent-type-imports": "off",
     // Type-aware rules the previous Bun-lint setup never actually ran (type-aware
-    // linting was off), so they were never part of effective coverage. Oxlint
-    // runs them via tsrs; defer to the rule-by-rule review before enabling.
+    // linting was off), so they were never part of effective coverage. The
+    // options.typeAware gate below keeps every type-aware rule inert until the
+    // rule-by-rule review enables it.
     "typescript/no-base-to-string": "off",
     "typescript/no-floating-promises": "off",
     "typescript/no-import-type-side-effects": "off",
@@ -157,6 +155,11 @@ export default defineConfig({
     "unicorn/text-encoding-identifier-case": "off",
   },
   options: {
+    // The inherited preset enables typeAware through its own options, which
+    // would run type-aware rules (e.g. await-thenable, only-throw-error) as
+    // errors before the rule-by-rule review. Keep every type-aware rule inert
+    // until that review enables it individually.
+    typeAware: false,
     // Workspace checks remain the compiler gate during this migration.
     typeCheck: false,
     reportUnusedDisableDirectives: "off",

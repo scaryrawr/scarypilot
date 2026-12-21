@@ -14,11 +14,11 @@ const execFile = promisify(execFileCallback);
 
 const pluginRoot = fileURLToPath(new URL("..", import.meta.url));
 
-const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
-
 const grader = fileURLToPath(new URL("./grade-case.mjs", import.meta.url));
 
-const localOxlint = path.join(repositoryRoot, "node_modules", "oxlint", "bin", "oxlint");
+// Exercise the Oxlint version the shipped hook installs (see
+// ../hooks/oxlint-runtime.mjs), not the root repository linting copy.
+const localOxlint = path.join(pluginRoot, "node_modules", "oxlint", "bin", "oxlint");
 
 const editingTools = new Set(["create", "edit", "apply_patch", "str_replace_editor"]);
 

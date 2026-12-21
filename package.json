@@ -11,7 +11,7 @@
     "build": "turbo run build",
     "check": "turbo run check",
     "lint": "oxlint .",
-    "lint:fix": "oxlint --fix --allow all --deny anti-slop/require-readable-spacing .",
+    "lint:fix": "oxlint --fix --allow all --config oxlint.lintfix.config.ts .",
     "test": "node --test tools/plugin-manifests.test.mjs tools/opencode-plugins.test.mjs tools/copilot-stop.test.mjs tools/opencode-stop.test.mjs && bun run test:pi",
     "test:pi": "turbo run test:run --filter='./pi-plugins/*'"
   },
