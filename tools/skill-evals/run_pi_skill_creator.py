@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import selectors
 import signal
 import socket
@@ -26,6 +27,7 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parents[2]
 SKILL = ROOT / "skills/skill-creator"
 POLICY = Path(__file__).with_name("pi-skill-creator-pilot.json")
+GUARD = Path(__file__).with_name("pi-path-guard.mjs")
 MODEL = "Qwen4-35B-A3B-oQ6h-ngram-mtp"
 TIMEOUT = 120
 LIMIT = 20 * 1024 * 1024
@@ -115,6 +117,25 @@ def recover_results(artifacts: Path, selected: list[dict], results: list[dict]) 
     return recovered
 
 
+def pilot_tool_path(value: object, project: Path, tool_name: str) -> Path:
+    """Apply the pilot guard's conservative path policy to native trace input."""
+    if value is None and tool_name == "ls":
+        value = "."
+    if (not isinstance(value, str) or not value or value.startswith(("@", "~"))
+            or value.lower().startswith("file:")
+            or re.search(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]", value)):
+        raise RuntimeError("Unsupported Pi tool path alias")
+    try:
+        root = project.resolve(strict=True)
+        path = Path(value)
+        resolved = (path if path.is_absolute() else root / path).resolve(strict=True)
+    except (OSError, ValueError) as error:
+        raise RuntimeError("Pi tool path cannot be resolved") from error
+    if not resolved.is_relative_to(root):
+        raise RuntimeError("Tool attempted to access outside the project")
+    return resolved
+
+
 def reject_unsafe_event(event: dict, project: Path) -> None:
     typ = event.get("type")
     if typ in {"auto_retry_start", "compaction_start", "extension_error"}:
@@ -126,12 +147,7 @@ def reject_unsafe_event(event: dict, project: Path) -> None:
     name, args = event.get("toolName"), event.get("args")
     if name not in {"read", "ls"} or not isinstance(args, dict):
         raise RuntimeError("Unexpected or malformed tool call")
-    path = args.get("path", ".")
-    if not isinstance(path, str):
-        raise RuntimeError("Malformed tool path")
-    resolved = (Path(path) if Path(path).is_absolute() else project / path).resolve()
-    if not resolved.is_relative_to(project):
-        raise RuntimeError("Tool attempted to access outside the project")
+    pilot_tool_path(args.get("path"), project, name)
 
 
 def load_policy() -> tuple[dict, list[dict], str]:
@@ -181,17 +197,27 @@ def pi_bundle() -> Path:
     return bundle
 
 
-def sandbox_profile(work: Path, project: Path, package: Path, port: int) -> str:
+def extension_loader(bundle: Path) -> Path:
+    loader = (bundle.parents[4] / "jiti").resolve(strict=True)
+    manifest = json.loads((loader / "package.json").read_text())
+    if manifest.get("name") != "jiti" or manifest.get("version") != "2.7.0":
+        raise ValueError("Pi extension loader differs from the reviewed pilot")
+    return loader
+
+
+def sandbox_profile(work: Path, project: Path, package: Path, port: int, loader: Path | None = None) -> str:
     if port != 8000:
         raise ValueError("This pilot only permits the local oMLX port 8000")
-    if any('"' in str(path) or "\n" in str(path) for path in (work, project, package)):
+    if any('"' in str(path) or "\n" in str(path) for path in (work, project, package, *([loader] if loader else []))):
         raise ValueError("Unsupported sandbox path")
     package_manifest = package.parent.parent / "package.json"
+    loader_grants = (f' (subpath "{loader / "lib"}") (subpath "{loader / "dist"}") '
+                     f'(literal "{loader / "package.json"}")') if loader else ""
     return f'''(version 1)
 (allow default)
 (deny file-read* (subpath "/Users") (subpath "/private/var") (subpath "/private/etc") (subpath "/Volumes") (subpath "/Library") (subpath "/opt"))
 (allow file-read-metadata (subpath "/Users") (subpath "/private/var") (subpath "/private/etc") (subpath "/Volumes") (subpath "/Library") (subpath "/opt"))
-(allow file-read* (subpath "/Library/Apple/System/Library") (subpath "/opt/homebrew/Cellar") (subpath "{package}") (literal "{package_manifest}") (subpath "{work}"))
+(allow file-read* (subpath "/Library/Apple/System/Library") (subpath "/opt/homebrew/Cellar") (subpath "{package}") (literal "{package_manifest}") (subpath "{work}"){loader_grants})
 (deny file-write*)
 (allow file-write* (subpath "{work}") (literal "/dev/null"))
 (deny file-write* (subpath "{project}"))
@@ -246,7 +272,7 @@ def controls(profile: Path, project: Path, candidate: Path, fixtures: list[Path]
 
 
 def classify(events: list[dict], candidate: Path, project: Path) -> tuple[str, str]:
-    pending: dict[str, tuple[str, dict]] = {}
+    pending: dict[str, tuple[str, Path]] = {}
     loaded = False
     assistant_finished = False
     settled = False
@@ -267,22 +293,18 @@ def classify(events: list[dict], candidate: Path, project: Path) -> tuple[str, s
             call_id, name, args = event.get("toolCallId"), event.get("toolName"), event.get("args")
             if not isinstance(call_id, str) or call_id in pending or name not in {"read", "ls"} or not isinstance(args, dict):
                 return "error", "Unexpected or malformed tool call"
-            path = args.get("path", ".")
-            if not isinstance(path, str):
-                return "error", "Malformed tool path"
-            resolved = (Path(path) if Path(path).is_absolute() else project / path).resolve()
-            if not resolved.is_relative_to(project):
-                return "error", "Tool attempted to access outside the project"
-            pending[call_id] = (name, args)
+            try:
+                resolved = pilot_tool_path(args.get("path"), project, name)
+            except RuntimeError as error:
+                return "error", str(error)
+            pending[call_id] = (name, resolved)
         if typ == "tool_execution_end":
             call_id = event.get("toolCallId")
             call = pending.pop(call_id, None)
             if call is None or event.get("isError") is not False or event.get("toolName") != call[0]:
                 return "error", "Failed or unmatched tool call"
-            if call[0] == "read":
-                path = Path(call[1].get("path", ""))
-                if (path if path.is_absolute() else project / path).resolve() == candidate:
-                    loaded = True
+            if call[0] == "read" and call[1] == candidate.resolve():
+                loaded = True
         if typ == "agent_settled":
             settled = event.get("aborted") is False
     if pending or not assistant_finished or not settled:
@@ -315,14 +337,18 @@ def execute_case(case: dict, item: dict, description: str, bundle: Path, key: st
         models = {"providers": {"omlx": {"baseUrl": "http://127.0.0.1:8000/v1", "api": "openai-completions", "apiKey": "$OMLX_API_KEY", "authHeader": True, "models": [{"id": MODEL, "name": MODEL, "reasoning": False, "input": ["text"], "contextWindow": 65536, "maxTokens": 8192, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}]}}}
         (agent / "models.json").write_text(json.dumps(models))
         (agent / "settings.json").write_text(json.dumps({"retry": {"enabled": False, "provider": {"maxRetries": 0}}, "compaction": {"enabled": False}}))
-        env = {"HOME": str(home), "TMPDIR": str(tmp), "PATH": f"{NODE.parent}:/usr/bin:/bin", "PI_OFFLINE": "1", "OPENSSL_CONF": "/dev/null", "OMLX_API_KEY": key}
+        guard = work / "pi-path-guard.mjs"
+        guard.write_bytes(GUARD.read_bytes())
+        guard_ready = work / "pi-guard-ready"
+        result["guard_sha256"] = sha(guard)
+        env = {"HOME": str(home), "TMPDIR": str(tmp), "PATH": f"{NODE.parent}:/usr/bin:/bin", "PI_OFFLINE": "1", "OPENSSL_CONF": "/dev/null", "OMLX_API_KEY": key, "PI_PILOT_PROJECT": str(project), "PI_PILOT_GUARD_READY": str(guard_ready)}
         # Permit Pi's bundled executable only, not its neighboring docs or
         # examples; agent read tools run in the same OS sandbox as the client.
         package = bundle.parent
         profile = artifacts / f"case-{case['index']}.sb"
-        profile.write_text(sandbox_profile(work, project, package, 8000))
+        profile.write_text(sandbox_profile(work, project, package, 8000, extension_loader(bundle)))
         result["controls"] = controls(profile, project, candidate, fixture_paths, bundle.parents[2] / "docs/skills.md", artifact, env)
-        command = ["/usr/bin/sandbox-exec", "-f", str(profile), str(NODE), str(bundle), "--agent-dir", str(agent), "--model", f"omlx/{MODEL}", "--offline", "--no-session", "--no-extensions", "--no-mcp", "--no-context-files", "--no-prompt-templates", "--no-themes", "--tools", "read,ls", "--approve", "--mode", "rpc"]
+        command = ["/usr/bin/sandbox-exec", "-f", str(profile), str(NODE), str(bundle), "--agent-dir", str(agent), "--model", f"omlx/{MODEL}", "--offline", "--no-session", "--no-extensions", "--extension", str(guard), "--no-mcp", "--no-context-files", "--no-prompt-templates", "--no-themes", "--tools", "read,ls", "--approve", "--mode", "rpc"]
         events: list[dict] = []
         started = time.monotonic()
         deadline = started + TIMEOUT
@@ -377,6 +403,8 @@ def execute_case(case: dict, item: dict, description: str, bundle: Path, key: st
                                     raise RuntimeError("Pi did not start the prompt")
                                 sent.add("accepted")
                         if model_verified and discovered and "prompt" not in sent:
+                            if not guard_ready.is_file() or guard_ready.read_text() != "ready\n":
+                                raise RuntimeError("Pi path guard did not initialize")
                             if preflight:
                                 result.update(status="not_run", reason="Model-free sandbox and candidate discovery preflight passed")
                                 return result

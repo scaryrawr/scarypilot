@@ -43,6 +43,7 @@
     "Added exact candidate evidence parsing, staged task prompts, seeded discovery-directory isolation, and fake-CLI regression coverage for portable harnesses.",
     "Required completed Copilot and Pi trigger evidence, enabled Pi project discovery and Codex descriptions for evals, staged Codex task I/O, and validated optimizer harness consistency.",
     "Removed the legacy Claude Code eval and optimizer adapter while retaining cleanup of cross-host discovery directories.",
-    "Confined owned staging and Codex artifact copying, rejected ancestor OpenCode discovery contamination, and hardened JSONL framing, Pi completion, OpenCode evidence, and generated skill names."
+    "Confined owned staging and Codex artifact copying, rejected ancestor OpenCode discovery contamination, and hardened JSONL framing, Pi completion, OpenCode evidence, and generated skill names.",
+    "Recognized Pi file-URL candidate reads and resolved Codex command evidence relative to the event working directory."
   ]
 }

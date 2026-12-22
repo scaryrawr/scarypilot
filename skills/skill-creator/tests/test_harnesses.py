@@ -500,6 +500,45 @@ else:
             }}), "candidate", candidate.parent,
         ))
 
+    def test_codex_relative_candidate_paths_use_the_event_working_directory(self):
+        candidate = self.project / ".agents/skills/candidate/SKILL.md"
+        candidate.parent.mkdir(parents=True)
+        candidate.write_text("candidate")
+        nested = self.project / "nested"
+        nested.mkdir()
+        other = nested / ".agents/skills/candidate/SKILL.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("different")
+
+        def event(command, cwd):
+            return json.dumps({"type": "item.completed", "item": {
+                "type": "command_execution", "command": command, "cwd": cwd,
+                "status": "completed", "exit_code": 0,
+            }})
+
+        for cwd in (str(nested), "nested"):
+            with self.subTest(cwd=cwd):
+                self.assertTrue(harnesses.triggered_from_output(
+                    "codex", event("cat ../.agents/skills/candidate/SKILL.md", cwd), "candidate", candidate.parent,
+                ))
+                self.assertFalse(harnesses.triggered_from_output(
+                    "codex", event("cat .agents/skills/candidate/SKILL.md", cwd), "candidate", candidate.parent,
+                ))
+        self.assertFalse(harnesses.triggered_from_output(
+            "codex", event("cat .agents/skills/candidate/SKILL.md", []), "candidate", candidate.parent,
+        ))
+        self.assertFalse(harnesses.triggered_from_output(
+            "codex", event("cat .agents/skills/candidate/SKILL.md", None), "candidate", candidate.parent,
+        ))
+        self.assertFalse(harnesses.triggered_from_output(
+            "codex", event("cat .agents/skills/candidate/SKILL.md", "nested\0invalid"), "candidate", candidate.parent,
+        ))
+        no_cwd = json.dumps({"type": "item.completed", "item": {
+            "type": "command_execution", "command": "cat .agents/skills/candidate/SKILL.md",
+            "status": "completed", "exit_code": 0,
+        }})
+        self.assertTrue(harnesses.triggered_from_output("codex", no_cwd, "candidate", candidate.parent))
+
     def test_opencode_evidence_uses_the_exact_path_derived_id(self):
         candidate = self.project / ".agents/skills/candidate/SKILL.md"
         candidate.parent.mkdir(parents=True)
@@ -624,6 +663,22 @@ else:
                 self.assertFalse(harnesses.triggered_from_output(
                     "pi", trace, "candidate", candidate.parent,
                 ))
+
+    def test_pi_candidate_reads_accept_file_urls_without_changing_codex_paths(self):
+        candidate = self.project / ".agents/skills/space # %/SKILL.md"
+        candidate.parent.mkdir(parents=True)
+        candidate.write_text("candidate")
+        uri = candidate.as_uri()
+        for path in (uri, "@" + uri, uri.replace("file:///", "file://localhost/")):
+            start = json.dumps({"type": "tool_execution_start", "toolCallId": "read", "toolName": "read", "args": {"path": path}})
+            end = json.dumps({"type": "tool_execution_end", "toolCallId": "read", "toolName": "read", "isError": False})
+            with self.subTest(path=path):
+                self.assertTrue(harnesses.triggered_from_output("pi", start + "\n" + end, "candidate", candidate.parent))
+        self.assertFalse(harnesses._pi_path_matches("file://foreign-host/private/SKILL.md", candidate, self.project))
+        self.assertFalse(harnesses._pi_path_matches("file:///bad%2fpath", candidate, self.project))
+        self.assertFalse(harnesses._pi_path_matches("file:///bad%00path", candidate, self.project))
+        self.assertFalse(harnesses._pi_path_matches("file:///bad%zz", candidate, self.project))
+        self.assertFalse(harnesses._path_matches(uri, candidate, self.project))
 
     def test_jsonl_parser_preserves_unicode_line_separators_in_events(self):
         candidate = self.project / ".agents/skills/candidate/SKILL.md"
