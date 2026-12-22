@@ -8,6 +8,7 @@
     "build": "node tools/build.mjs"
   },
   "devDependencies": {
-    "diff": "9.0.0"
+    "diff": "9.0.0",
+    "oxlint": "1.83.0"
   }
 }
