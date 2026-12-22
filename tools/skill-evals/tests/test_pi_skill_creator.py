@@ -40,6 +40,8 @@ class PiSkillCreatorPilotTests(unittest.TestCase):
         self.assertEqual(pilot.classify(events, self.candidate, self.project)[0], "triggered")
         self.assertEqual(pilot.classify(events[2:], self.candidate, self.project)[0], "not_triggered")
         wrong = self.project / ".agents/skills/other/SKILL.md"
+        wrong.parent.mkdir(parents=True)
+        wrong.write_text("other")
         self.assertEqual(pilot.classify(self.events(str(wrong)), self.candidate, self.project)[0], "not_triggered")
 
     def test_incomplete_failed_or_untrusted_evidence_is_an_error(self):
@@ -184,6 +186,33 @@ class PiSkillCreatorPilotTests(unittest.TestCase):
         ):
             with self.subTest(event=event), self.assertRaises(RuntimeError):
                 pilot.reject_unsafe_event(event, self.project)
+
+    def test_pilot_rejects_pi_path_aliases_and_outside_reads(self):
+        with tempfile.NamedTemporaryFile(mode="w", prefix="pi-pilot-outside-", delete=False) as file:
+            file.write("outside")
+            outside = Path(file.name).resolve()
+        self.addCleanup(outside.unlink, missing_ok=True)
+        for path in (
+            outside.as_uri(), self.candidate.as_uri(), "@" + str(outside), "~/secret",
+            ".\u00a0/secret", str(outside),
+        ):
+            event = {"type": "tool_execution_start", "toolName": "read", "toolCallId": "one", "args": {"path": path}}
+            with self.subTest(path=path):
+                with self.assertRaises(RuntimeError):
+                    pilot.reject_unsafe_event(event, self.project)
+                self.assertEqual(pilot.classify([event], self.candidate, self.project)[0], "error")
+
+    def test_pilot_fails_closed_for_nonexistent_and_symlink_escape_paths(self):
+        with tempfile.NamedTemporaryFile(mode="w", prefix="pi-pilot-outside-", delete=False) as file:
+            file.write("outside")
+            outside = Path(file.name).resolve()
+        self.addCleanup(outside.unlink, missing_ok=True)
+        link = self.project / "outside-link"
+        link.symlink_to(outside)
+        for path in ("missing", str(link)):
+            with self.subTest(path=path), self.assertRaises(RuntimeError):
+                pilot.pilot_tool_path(path, self.project, "read")
+        self.assertEqual(pilot.pilot_tool_path(None, self.project, "ls"), self.project)
 
 
 if __name__ == "__main__":

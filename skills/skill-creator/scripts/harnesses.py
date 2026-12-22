@@ -22,6 +22,8 @@ import signal
 import subprocess
 import tempfile
 import time
+from urllib.parse import unquote_to_bytes, urlsplit
+from urllib.request import url2pathname
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -550,8 +552,38 @@ def _path_matches(value: object, candidate: Path | None, project_root: Path) -> 
         path = project_root / path
     try:
         return path.resolve() == candidate.resolve()
-    except OSError:
+    except (OSError, ValueError, RuntimeError):
         return False
+
+
+def _pi_path_matches(value: object, candidate: Path | None, project_root: Path) -> bool:
+    """Match Pi read paths, including its file-URL and home aliases."""
+    if not isinstance(value, str) or not value:
+        return False
+    # Pi normalizes these spaces and strips one leading @ before resolution.
+    value = re.sub(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]", " ", value)
+    if value.startswith("@"):
+        value = value[1:]
+    if value == "~" or value.startswith("~/") or (os.name == "nt" and value.startswith("~\\")):
+        value = os.path.expanduser(value)
+    if value.startswith("file://"):
+        try:
+            parsed = urlsplit(value)
+            remote_host = parsed.netloc.lower() not in {"", "localhost"}
+            if remote_host and (os.name != "nt" or not re.fullmatch(r"[a-zA-Z0-9._-]+", parsed.netloc)):
+                return False
+            if re.search(r"%(?![0-9a-fA-F]{2})|%2f", parsed.path, re.IGNORECASE):
+                return False
+            if os.name == "nt" and re.search(r"%5c", parsed.path, re.IGNORECASE):
+                return False
+            # Node's fileURLToPath rejects invalid UTF-8 rather than replacing it.
+            unquote_to_bytes(parsed.path).decode("utf-8", errors="strict")
+            value = url2pathname(f"//{parsed.netloc}{parsed.path}" if remote_host else parsed.path)
+        except (ValueError, UnicodeError):
+            return False
+    if "\0" in value:
+        return False
+    return _path_matches(value, candidate, project_root)
 
 
 def _command_reads_candidate(command: object, candidate: Path | None, project_root: Path) -> bool:
@@ -589,6 +621,7 @@ def _candidate_tool_matches(
     candidate: Path | None,
     project_root: Path,
     tool: dict | None = None,
+    pi_paths: bool = False,
 ) -> bool:
     """Match a completed tool call to this exact staged skill."""
     if tool_name not in {"skill", "read", "view"} or not isinstance(arguments, dict):
@@ -601,7 +634,8 @@ def _candidate_tool_matches(
         path = arguments.get("path", arguments.get("file_path", arguments.get("filePath")))
     else:
         path = arguments.get("path", arguments.get("file_path", arguments.get("filePath")))
-    return _path_matches(path, candidate, project_root)
+    return (_pi_path_matches(path, candidate, project_root) if pi_paths
+            else _path_matches(path, candidate, project_root))
 
 
 def triggered_from_output(harness: str, stdout: str, skill_name: str, skill_path: Path | None = None) -> bool:
@@ -673,7 +707,7 @@ def triggered_from_output(harness: str, stdout: str, skill_name: str, skill_path
                 tool_name = event.get("toolName") or pending_name
                 arguments = pending_arguments or event.get("args", {})
                 if _candidate_tool_matches(
-                    tool_name, arguments, skill_name, candidate, project_root, event,
+                    tool_name, arguments, skill_name, candidate, project_root, event, pi_paths=True,
                 ):
                     return True
         return False
@@ -703,8 +737,16 @@ def triggered_from_output(harness: str, stdout: str, skill_name: str, skill_path
             if item_type in {"command_execution", "commandExecution"}:
                 exit_code = item.get("exitCode", item.get("exit_code"))
                 status = item.get("status")
+                cwd = item.get("cwd")
+                if "cwd" not in item:
+                    command_root = project_root
+                elif isinstance(cwd, str) and cwd:
+                    path = Path(cwd)
+                    command_root = path if path.is_absolute() else project_root / path
+                else:
+                    continue
                 if (exit_code == 0 and status in {None, "completed"}
-                        and _command_reads_candidate(item.get("command"), candidate, project_root)):
+                        and _command_reads_candidate(item.get("command"), candidate, command_root)):
                     return True
             elif item_type in {"tool_call", "toolCall"} and item.get("status") == "completed":
                 if item.get("name") == "skill":

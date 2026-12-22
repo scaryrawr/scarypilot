@@ -242,8 +242,12 @@ visible Markdown `SKILL.md` fixture; the CSV near-miss receives the explicitly
 reviewed `sample.csv` fixture. The CSV exception applies only to this pilot,
 not the pinned Copilot trigger runner's Markdown-only policy.
 
-Each case uses a fresh project, isolated Pi home, no context files, extensions,
-MCP, prompt templates, or themes, and only the read and list tools. The find
+Each case uses a fresh project, isolated Pi home, no context files, discovered
+extensions, MCP, prompt templates, or themes, and only the read and list tools.
+One explicit pilot guard extension checks tool paths before execution, rejects
+Pi path aliases, and requires existing canonical paths within the project. Its
+initialization is verified before the prompt. The Python trace validator applies
+the same conservative policy to both live and recorded events. The find
 tool is disabled because Pi may try to download its `fd` dependency when absent.
 Pi's `--approve` is scoped to the disposable project. A macOS sandbox blocks
 project writes, private-home and unrelated temporary reads, and networking

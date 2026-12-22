@@ -1,7 +1,7 @@
 {
   "name": "skill-creator",
   "description": "Create, revise, validate, package, and evaluate reusable agent skills.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "Mike Wallio",
     "url": "https://github.com/scaryrawr"

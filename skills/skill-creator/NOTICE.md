@@ -78,6 +78,8 @@ Local helper corrections:
   validate Pi completion, require completed OpenCode evidence, preserve JSONL
   Unicode framing, bound generated names, and copy Codex artifacts without
   following symlinks.
+- `scripts/harnesses.py`: recognize Pi file-URL reads and resolve Codex command
+  paths against the working directory reported by the completed event.
 - `tests/test_helpers.py` and `tests/test_harnesses.py`: retain the Copilot
   regressions and add model-free fake-CLI coverage for `.agents/skills`,
   Codex/OpenCode staging and evidence, isolation, and automatic selection.
