@@ -14,6 +14,7 @@ Windows task tree.
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 import re
 import shlex
@@ -22,8 +23,8 @@ import signal
 import subprocess
 import tempfile
 import time
+import unicodedata
 from urllib.parse import unquote_to_bytes, urlsplit
-from urllib.request import url2pathname
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -556,34 +557,99 @@ def _path_matches(value: object, candidate: Path | None, project_root: Path) -> 
         return False
 
 
+_PI_UNICODE_SPACES = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
+
+
+def _pi_file_url(value: str, *, windows: bool) -> str:
+    """Decode the supported local file-URL forms with Node URL normalization."""
+    # WHATWG URL parsing removes leading/trailing C0 controls and spaces and
+    # removes ASCII tab/newline characters anywhere in the URL.
+    value = value.strip("".join(chr(char) for char in range(33)))
+    value = re.sub(r"[\t\r\n]", "", value).replace("\\", "/")
+    value = re.sub(r"^file://([a-zA-Z])[:|](?=/|$)", r"file:///\1:", value)
+    parsed = urlsplit(value)
+    remote = parsed.netloc.lower() not in {"", "localhost"}
+    if remote and (not windows or not re.fullmatch(r"[a-zA-Z0-9._-]+", parsed.netloc)):
+        raise ValueError("Unsupported file URL authority")
+    if re.search(r"%(?![0-9a-fA-F]{2})|%2f", parsed.path, re.IGNORECASE):
+        raise ValueError("Invalid file URL path")
+    if windows and re.search(r"%5c", parsed.path, re.IGNORECASE):
+        raise ValueError("Invalid Windows file URL path")
+    decoded = unquote_to_bytes(parsed.path).decode("utf-8", errors="strict")
+    if "\0" in decoded:
+        raise ValueError("Invalid file URL path")
+    if not windows:
+        return decoded
+    if remote:
+        return ntpath.normpath(f"//{parsed.netloc}{decoded}")
+    if not re.match(r"^/[a-zA-Z]:", decoded):
+        raise ValueError("Windows file URL requires an absolute drive")
+    return ntpath.normpath(decoded[1:])
+
+
+def _pi_path_variants(value: str) -> list[str]:
+    decomposed = unicodedata.normalize("NFD", value)
+    am_pm = re.sub(r" (AM|PM)\.", lambda match: "\u202f" + match.group(1) + ".", value, flags=re.IGNORECASE)
+    return [value, am_pm, decomposed, value.replace("'", "\u2019"), decomposed.replace("'", "\u2019")]
+
+
+def _pi_read_path(value: str, project_root: Path, *, legacy: bool) -> Path:
+    """Model the ordered read lookups in Pi 1.10 and its newer literal-first resolver."""
+    if legacy:
+        value = _PI_UNICODE_SPACES.sub(" ", value)
+        if value.startswith("@"):
+            value = value[1:]
+    is_url = value.startswith("file://")
+    if is_url:
+        value = _pi_file_url(value, windows=os.name == "nt")
+
+    def place(spelling: str) -> Path:
+        if not is_url and (spelling == "~" or spelling.startswith("~/")
+                           or (os.name == "nt" and spelling.startswith("~\\"))):
+            spelling = os.path.expanduser(spelling)
+        target = Path(spelling)
+        return target if target.is_absolute() else project_root / target
+
+    path = place(value)
+    # Legacy Pi varies the resolved spelling; newer Pi varies the given path,
+    # leaving its cwd and home directory untouched.
+    variants = _pi_path_variants(str(path) if legacy else value)
+    if not legacy:
+        variants += _pi_path_variants(_PI_UNICODE_SPACES.sub(" ", value))
+    for variant in variants:
+        target = Path(variant) if legacy else place(variant)
+        if legacy:
+            if target.exists():
+                return target
+        else:
+            try:
+                target.lstat()
+            except FileNotFoundError:
+                continue
+            return target
+    return path
+
+
 def _pi_path_matches(value: object, candidate: Path | None, project_root: Path) -> bool:
-    """Match Pi read paths, including its file-URL and home aliases."""
-    if not isinstance(value, str) or not value:
+    """Require unambiguous exact evidence across supported Pi path semantics."""
+    if candidate is None or not isinstance(value, str) or not value or "\0" in value:
         return False
-    # Pi normalizes these spaces and strips one leading @ before resolution.
-    value = re.sub(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]", " ", value)
-    if value.startswith("@"):
-        value = value[1:]
-    if value == "~" or value.startswith("~/") or (os.name == "nt" and value.startswith("~\\")):
-        value = os.path.expanduser(value)
-    if value.startswith("file://"):
-        try:
-            parsed = urlsplit(value)
-            remote_host = parsed.netloc.lower() not in {"", "localhost"}
-            if remote_host and (os.name != "nt" or not re.fullmatch(r"[a-zA-Z0-9._-]+", parsed.netloc)):
-                return False
-            if re.search(r"%(?![0-9a-fA-F]{2})|%2f", parsed.path, re.IGNORECASE):
-                return False
-            if os.name == "nt" and re.search(r"%5c", parsed.path, re.IGNORECASE):
-                return False
-            # Node's fileURLToPath rejects invalid UTF-8 rather than replacing it.
-            unquote_to_bytes(parsed.path).decode("utf-8", errors="strict")
-            value = url2pathname(f"//{parsed.netloc}{parsed.path}" if remote_host else parsed.path)
-        except (ValueError, UnicodeError):
-            return False
-    if "\0" in value:
+    try:
+        legacy_path = _pi_read_path(value, project_root, legacy=True).resolve()
+        literal_path = _pi_read_path(value, project_root, legacy=False).resolve()
+        target = candidate.resolve()
+        legacy = legacy_path == target
+        literal_first = literal_path == target
+        # A successful read rules out a version whose selected file is absent.
+        if legacy != literal_first and not (literal_path if legacy else legacy_path).exists():
+            return True
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError("Cannot resolve Pi read path for trigger scoring") from error
+    except (ValueError, UnicodeError):
         return False
-    return _path_matches(value, candidate, project_root)
+    if legacy != literal_first:
+        raise RuntimeError("Pi read path is ambiguous across Pi versions; cannot score this trace")
+    return legacy
 
 
 def _command_reads_candidate(command: object, candidate: Path | None, project_root: Path) -> bool:

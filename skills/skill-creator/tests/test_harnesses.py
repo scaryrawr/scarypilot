@@ -669,16 +669,44 @@ else:
         candidate.parent.mkdir(parents=True)
         candidate.write_text("candidate")
         uri = candidate.as_uri()
-        for path in (uri, "@" + uri, uri.replace("file:///", "file://localhost/")):
+        for path in (uri, uri + " ", uri.replace("file:///", "file://localhost/")):
             start = json.dumps({"type": "tool_execution_start", "toolCallId": "read", "toolName": "read", "args": {"path": path}})
             end = json.dumps({"type": "tool_execution_end", "toolCallId": "read", "toolName": "read", "isError": False})
             with self.subTest(path=path):
                 self.assertTrue(harnesses.triggered_from_output("pi", start + "\n" + end, "candidate", candidate.parent))
+        self.assertTrue(harnesses._pi_path_matches("@" + uri, candidate, self.project))
         self.assertFalse(harnesses._pi_path_matches("file://foreign-host/private/SKILL.md", candidate, self.project))
         self.assertFalse(harnesses._pi_path_matches("file:///bad%2fpath", candidate, self.project))
         self.assertFalse(harnesses._pi_path_matches("file:///bad%00path", candidate, self.project))
         self.assertFalse(harnesses._pi_path_matches("file:///bad%zz", candidate, self.project))
         self.assertFalse(harnesses._path_matches(uri, candidate, self.project))
+
+    def test_pi_file_url_drive_authority_and_whatwg_space_normalization(self):
+        self.assertEqual(harnesses._pi_file_url("file://C:/project/SKILL.md ", windows=True),
+                         "C:\\project\\SKILL.md")
+        self.assertEqual(harnesses._pi_file_url("file://C:/project/SKILL.md%20", windows=True),
+                         "C:\\project\\SKILL.md ")
+        self.assertEqual(harnesses._pi_file_url("file://C:/project/SKILL.md ", windows=False),
+                         "/C:/project/SKILL.md")
+
+    def test_pi_unicode_space_reads_are_not_misattributed_across_versions(self):
+        literal = self.project / ".agents/skills/space\u00a0name/SKILL.md"
+        normalized = self.project / ".agents/skills/space name/SKILL.md"
+        for candidate in (literal, normalized):
+            candidate.parent.mkdir(parents=True)
+            candidate.write_text("candidate")
+        spelling = str(literal)
+        self.assertEqual(harnesses._pi_read_path(spelling, self.project, legacy=False), literal)
+        self.assertEqual(harnesses._pi_read_path(spelling, self.project, legacy=True), normalized)
+        for candidate in (literal, normalized):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(RuntimeError, "ambiguous"):
+                harnesses._pi_path_matches(spelling, candidate, self.project)
+        start = json.dumps({"type": "tool_execution_start", "toolCallId": "read", "toolName": "read", "args": {"path": spelling}})
+        end = json.dumps({"type": "tool_execution_end", "toolCallId": "read", "toolName": "read", "isError": False})
+        with self.assertRaisesRegex(RuntimeError, "ambiguous"):
+            harnesses.triggered_from_output("pi", start + "\n" + end, "candidate", literal.parent)
+        normalized.unlink()
+        self.assertTrue(harnesses.triggered_from_output("pi", start + "\n" + end, "candidate", literal.parent))
 
     def test_jsonl_parser_preserves_unicode_line_separators_in_events(self):
         candidate = self.project / ".agents/skills/candidate/SKILL.md"
