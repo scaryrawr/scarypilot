@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Copilot-first agent harness helpers for skill-creator.
+"""Harness-neutral agent helpers for skill-creator.
 
-Modified from Anthropic's skill-creator distribution to support GitHub
-Copilot CLI as the primary eval harness. Legacy helpers for pi, Claude Code,
-and Codex remain available for explicit historical comparisons. Original
-project copyright and Apache-2.0 license are retained in ../LICENSE.txt.
+Modified from Anthropic's skill-creator distribution. The adapters support
+GitHub Copilot CLI, Codex CLI, OpenCode, and Pi while retaining
+Copilot's project-skill layout. Original project copyright and Apache-2.0
+license are retained in ../LICENSE.txt.
 
 ScaryPilot modifications: give each eval invocation a fresh working copy and
 stop spawned tools on timeout or interruption using a POSIX process group or
@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -23,14 +25,21 @@ import time
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Iterator
 
 from scripts.utils import parse_skill_md
 
 
-SUPPORTED_HARNESSES = ("copilot", "pi", "claude", "codex")
-DEFAULT_HARNESS = "copilot"
+SUPPORTED_HARNESSES = ("copilot", "pi", "codex", "opencode")
+DEFAULT_HARNESS = "auto"
+SEED_SKILL_ROOTS = (
+    ".agents/skills", ".github/skills", ".opencode/skills", ".opencode/skill",
+    ".pi/skills", ".codex/skills", ".claude/skills", ".claude/commands",
+)
+OPENCODE_ANCESTOR_SKILL_ROOTS = (
+    ".agents/skills", ".claude/skills", ".opencode/skills", ".opencode/skill",
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +49,8 @@ class HarnessInfo:
     supports_native_skills: bool
     supports_trigger_eval: bool
     notes: str
+    # Directory used for directory-based skills.
+    skill_root: str = ".agents/skills"
 
 
 HARNESS_INFO: dict[str, HarnessInfo] = {
@@ -48,28 +59,29 @@ HARNESS_INFO: dict[str, HarnessInfo] = {
         executable="copilot",
         supports_native_skills=True,
         supports_trigger_eval=True,
-        notes="GitHub Copilot CLI loads project skills from .github/skills and personal skills from ~/.agents/skills.",
+        notes="GitHub Copilot CLI loads project skills from .github/skills or shared .agents/skills and personal skills from ~/.copilot/skills or ~/.agents/skills.",
+        skill_root=".github/skills",
     ),
     "pi": HarnessInfo(
         name="pi",
         executable="pi",
         supports_native_skills=True,
         supports_trigger_eval=True,
-        notes="pi supports explicit --skill paths and --no-skills for baseline runs.",
-    ),
-    "claude": HarnessInfo(
-        name="claude",
-        executable="claude",
-        supports_native_skills=True,
-        supports_trigger_eval=True,
-        notes="Claude Code trigger eval uses temporary .claude/commands entries, matching the original skill-creator approach.",
+        notes="Pi discovers .agents/skills and also supports explicit --skill paths and --no-skills for baselines.",
     ),
     "codex": HarnessInfo(
         name="codex",
         executable="codex",
-        supports_native_skills=False,
-        supports_trigger_eval=False,
-        notes="Codex CLI has no generally available SKILL.md trigger mechanism; task evals inject the skill by instructing Codex to read SKILL.md.",
+        supports_native_skills=True,
+        supports_trigger_eval=True,
+        notes="Codex CLI discovers .agents/skills. Newer CLI versions may omit descriptions from the initial skill list.",
+    ),
+    "opencode": HarnessInfo(
+        name="opencode",
+        executable="opencode",
+        supports_native_skills=True,
+        supports_trigger_eval=True,
+        notes="OpenCode discovers .agents/skills compatibility sources and native .opencode/skills; skill IDs come from paths.",
     ),
 }
 
@@ -81,9 +93,9 @@ def normalize_harness(name: str) -> str:
         "all": "all",
         "github-copilot": "copilot",
         "gh-copilot": "copilot",
-        "claude-code": "claude",
-        "cluade": "claude",  # common typo
         "openai-codex": "codex",
+        "open-code": "opencode",
+        "opencode-cli": "opencode",
     }
     normalized = aliases.get(name, name)
     if normalized not in (*SUPPORTED_HARNESSES, "auto", "all"):
@@ -109,10 +121,12 @@ def available_harnesses(trigger_only: bool = False) -> list[str]:
 def detect_current_harness() -> str | None:
     """Best-effort detection of the agent harness running this script."""
     env = os.environ
+    # Session-specific OpenCode markers are more reliable than a globally
+    # exported CODEX_HOME or provider credential.
+    if env.get("OPENCODE") or env.get("OPENCODE_SESSION_ID") or env.get("OPENCODE_TERMINAL"):
+        return "opencode"
     if env.get("PI_CODING_AGENT"):
         return "pi"
-    if env.get("CLAUDECODE") or env.get("CLAUDE_CODE"):
-        return "claude"
     if env.get("CODEX_SANDBOX") or env.get("CODEX_HOME"):
         return "codex"
     # Copilot does not consistently set a public env marker in subprocesses.
@@ -122,7 +136,7 @@ def detect_current_harness() -> str | None:
     return None
 
 
-def choose_harness(requested: str = "auto", trigger_only: bool = False) -> list[str]:
+def choose_harness(requested: str = DEFAULT_HARNESS, trigger_only: bool = False) -> list[str]:
     requested = normalize_harness(requested)
     if requested == "all":
         selected = available_harnesses(trigger_only=trigger_only)
@@ -130,15 +144,16 @@ def choose_harness(requested: str = "auto", trigger_only: bool = False) -> list[
             raise RuntimeError("No supported harness CLIs are available on PATH")
         return selected
     if requested == "auto":
-        default_info = HARNESS_INFO[DEFAULT_HARNESS]
-        if command_exists(default_info.executable):
-            if not trigger_only or default_info.supports_trigger_eval:
-                return [DEFAULT_HARNESS]
+        # Prefer the harness that launched this process. Only when that cannot
+        # be determined (or its CLI is unavailable) fall back to an installed
+        # supported harness; never silently force Copilot.
         current = detect_current_harness()
-        if current and command_exists(HARNESS_INFO[current].executable):
+        if current in HARNESS_INFO and command_exists(HARNESS_INFO[current].executable):
             if not trigger_only or HARNESS_INFO[current].supports_trigger_eval:
                 return [current]
-        selected = available_harnesses(trigger_only=trigger_only)
+        # With no current-harness marker, use a neutral deterministic fallback
+        # rather than giving Copilot priority through registry order.
+        selected = sorted(available_harnesses(trigger_only=trigger_only))
         if not selected:
             raise RuntimeError("No supported harness CLIs are available on PATH")
         return [selected[0]]
@@ -153,7 +168,7 @@ def choose_harness(requested: str = "auto", trigger_only: bool = False) -> list[
 def find_project_root(start: Path | None = None) -> Path:
     """Find a likely project root by walking up from start/cwd."""
     current = (start or Path.cwd()).resolve()
-    markers = (".git", ".github", ".claude")
+    markers = (".git", ".github", ".agents", ".opencode", ".claude", ".mcp.json")
     for parent in [current, *current.parents]:
         if any((parent / marker).exists() for marker in markers):
             return parent
@@ -164,7 +179,7 @@ def find_project_root(start: Path | None = None) -> Path:
 def sandbox_project_root(prefix: str = "skill-eval-sandbox-") -> Iterator[Path]:
     """Yield an isolated throwaway git repo to run eval harness CLIs in.
 
-    Eval harnesses launch real agent subprocesses with ``--allow-all`` that
+    Eval harnesses launch real agent subprocesses with broad permissions that
     *carry out* each prompt and can mutate whatever git repo is the working
     directory (creating stray branches, remotes, fetched refs, or commits).
     Running inside a disposable, git-initialized sandbox keeps those side
@@ -195,7 +210,10 @@ def _init_sandbox_dir(root: Path) -> Path:
         check=False,
         capture_output=True,
     )
+    # Both layouts are project markers. Individual adapters create their
+    # actual skill directory only when a candidate is staged.
     (root / ".github").mkdir(exist_ok=True)
+    (root / ".agents").mkdir(exist_ok=True)
     return root
 
 
@@ -213,15 +231,34 @@ def resolve_eval_root(explicit: str | Path | None) -> Iterator[Path]:
                 Path(explicit).resolve(), root,
                 ignore=shutil.ignore_patterns(".git"),
             )
+            # Seed skills and legacy commands are not task context. Leaving
+            # them in place would make a baseline discover another skill and
+            # could change OpenCode's path-derived ID precedence.
+            for relative in SEED_SKILL_ROOTS:
+                shutil.rmtree(root / relative, ignore_errors=True)
             yield _init_sandbox_dir(root)
     else:
         with sandbox_project_root() as root:
             yield root
 
 
+def ensure_harness_discovery_isolation(harness: str, project_root: Path) -> None:
+    """Reject OpenCode projects that inherit ancestor project skill sources."""
+    if harness != "opencode":
+        return
+    # OpenCode scans all ancestors, even beyond a Git root. A temporary copy
+    # nested under another project can therefore inherit or override skills.
+    for parent in project_root.resolve().parents:
+        for relative in OPENCODE_ANCESTOR_SKILL_ROOTS:
+            source = parent / relative
+            if source.exists() or source.is_symlink():
+                raise RuntimeError(f"OpenCode ancestor skill source would contaminate the eval: {source}")
+
+
 @contextmanager
 def temporary_skill_dir(skill_name: str, description: str, body: str | None = None) -> Iterator[Path]:
     """Create a temporary minimal skill directory for trigger evals."""
+    validate_skill_name(skill_name)
     with tempfile.TemporaryDirectory(prefix="skill-trigger-") as tmp:
         skill_dir = Path(tmp) / skill_name
         skill_dir.mkdir(parents=True, exist_ok=True)
@@ -234,25 +271,66 @@ def temporary_skill_dir(skill_name: str, description: str, body: str | None = No
         yield skill_dir
 
 
-@contextmanager
-def staged_copilot_skill(skill_path: Path, project_root: Path, unique_name: str | None = None, description: str | None = None) -> Iterator[tuple[str, Path]]:
-    """Stage a skill under .github/skills so Copilot CLI can discover it.
+def validate_skill_name(name: str) -> None:
+    """Require a single safe path component without restricting display names."""
+    if (not isinstance(name, str) or not name.strip() or name in {".", ".."}
+            or "/" in name or "\\" in name or PureWindowsPath(name).drive
+            or any(ord(char) < 32 or char in '<>:"|?*' for char in name)):
+        raise ValueError(f"Invalid skill name: {name!r}")
 
-    When unique_name/description are provided, only a minimal SKILL.md is staged
-    for trigger evals. Otherwise the full skill directory is copied.
+
+def unique_skill_name(name: str, label: str = "skill") -> str:
+    """Make a distinct portable name without exceeding the 64-character limit."""
+    validate_skill_name(name)
+    suffix = f"-{label}-{uuid.uuid4().hex[:8]}" if label else f"-{uuid.uuid4().hex[:8]}"
+    prefix = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "skill"
+    prefix = prefix[:64 - len(suffix)].rstrip("-") or "skill"
+    result = prefix + suffix
+    validate_skill_name(result)
+    return result
+
+
+@contextmanager
+def staged_skill(
+    harness: str,
+    skill_path: Path,
+    project_root: Path,
+    unique_name: str | None = None,
+    description: str | None = None,
+) -> Iterator[tuple[str, Path]]:
+    """Stage one candidate in the selected harness's project skill root.
+
+    Trigger evals pass ``unique_name``/``description`` and receive a minimal
+    skill. Task evals omit both and receive the complete skill directory. The
+    returned path is always inside the disposable project root, never the
+    original installed skill.
     """
+    info = HARNESS_INFO.get(harness)
+    if info is None or not info.supports_native_skills:
+        raise ValueError(f"Harness '{harness}' does not support directory-based skill staging")
     source_name, source_description, _ = parse_skill_md(skill_path)
+    validate_skill_name(source_name)
     staged_name = unique_name or source_name
+    validate_skill_name(staged_name)
     staged_description = description or source_description
-    skills_dir = project_root / ".github" / "skills"
-    dest = skills_dir / staged_name
-    if dest.exists():
-        dest = skills_dir / f"{staged_name}-{uuid.uuid4().hex[:8]}"
-        staged_name = dest.name
+    root = project_root.resolve(strict=True)
+    skills_dir = root / info.skill_root
+    resolved_skills_dir = skills_dir.resolve()
+    if not resolved_skills_dir.is_relative_to(root):
+        raise ValueError("Skill staging directory escapes the project root")
     skills_dir.mkdir(parents=True, exist_ok=True)
+    if skills_dir.resolve() != resolved_skills_dir:
+        raise ValueError("Skill staging directory changed during setup")
+    while True:
+        dest = resolved_skills_dir / staged_name
+        try:
+            dest.mkdir()
+            break
+        except FileExistsError:
+            staged_name = unique_skill_name(source_name, label="")
+    created = dest.stat()
     try:
         if unique_name or description:
-            dest.mkdir(parents=True, exist_ok=True)
             dest.joinpath("SKILL.md").write_text(
                 f"---\nname: {staged_name}\ndescription: |\n"
                 + "\n".join(f"  {line}" for line in staged_description.splitlines())
@@ -260,32 +338,35 @@ def staged_copilot_skill(skill_path: Path, project_root: Path, unique_name: str 
                 + f"# {staged_name}\n\nThis temporary trigger-eval skill handles: {staged_description}\n"
             )
         else:
-            shutil.copytree(skill_path, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
+            shutil.copytree(skill_path, dest, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
+            if staged_name != source_name:
+                # OpenCode derives IDs from paths. Keep the frontmatter name
+                # aligned when a collision forced a unique destination.
+                skill_file = dest / "SKILL.md"
+                lines = skill_file.read_text().splitlines(keepends=True)
+                for index, line in enumerate(lines):
+                    if line.startswith("name:"):
+                        ending = "\n" if line.endswith("\n") else ""
+                        lines[index] = f"name: {staged_name}{ending}"
+                        break
+                skill_file.write_text("".join(lines))
         yield staged_name, dest
     finally:
-        if dest.exists():
-            shutil.rmtree(dest, ignore_errors=True)
+        try:
+            current = dest.lstat()
+            if (not dest.is_symlink() and dest.parent.resolve() == resolved_skills_dir
+                    and (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino)):
+                shutil.rmtree(dest)
+        except FileNotFoundError:
+            pass
 
 
 @contextmanager
-def staged_claude_command(skill_name: str, description: str, project_root: Path) -> Iterator[str]:
-    """Create a temporary Claude Code command used for trigger detection."""
-    unique_name = f"{skill_name}-skill-{uuid.uuid4().hex[:8]}"
-    commands_dir = project_root / ".claude" / "commands"
-    command_file = commands_dir / f"{unique_name}.md"
-    commands_dir.mkdir(parents=True, exist_ok=True)
-    indented_desc = "\n  ".join(description.split("\n"))
-    command_file.write_text(
-        f"---\ndescription: |\n  {indented_desc}\n---\n\n"
-        f"# {skill_name}\n\nThis skill handles: {description}\n"
-    )
-    try:
-        yield unique_name
-    finally:
-        try:
-            command_file.unlink()
-        except FileNotFoundError:
-            pass
+def staged_copilot_skill(skill_path: Path, project_root: Path, unique_name: str | None = None, description: str | None = None) -> Iterator[tuple[str, Path]]:
+    """Compatibility wrapper for Copilot's historical staging helper."""
+    with staged_skill("copilot", skill_path, project_root, unique_name, description) as staged:
+        yield staged
 
 
 def _terminate_process_tree(process: subprocess.Popen[str]) -> None:
@@ -348,7 +429,13 @@ def copilot_command(prompt: str, model: str | None = None) -> list[str]:
     return args
 
 
-def pi_command(prompt: str, skill_path: Path | None = None, model: str | None = None, no_skills: bool = False) -> list[str]:
+def pi_command(
+    prompt: str,
+    skill_path: Path | None = None,
+    model: str | None = None,
+    no_skills: bool = False,
+    approve_project: bool = False,
+) -> list[str]:
     args = ["pi", "--no-session", "--no-context-files", "--mode", "json"]
     if no_skills:
         args.append("--no-skills")
@@ -356,27 +443,22 @@ def pi_command(prompt: str, skill_path: Path | None = None, model: str | None = 
         args.extend(["--skill", str(skill_path)])
     if model:
         args.extend(["--model", model])
+    # Non-interactive Pi modes cannot prompt for project trust. Eval callers
+    # opt in only for their disposable working copy; optimizer calls must not
+    # silently trust a real checkout.
+    if approve_project:
+        args.append("--approve")
     args.extend(["-p", prompt])
     return args
 
 
-def claude_command(prompt: str, model: str | None = None) -> tuple[list[str], dict[str, str]]:
-    args = [
-        "claude",
-        "-p", prompt,
-        "--output-format", "stream-json",
-        "--verbose",
-        "--include-partial-messages",
-    ]
-    if model:
-        args.extend(["--model", model])
-    # Allow nested programmatic claude -p inside Claude Code.
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-    return args, env
-
-
 def codex_command(prompt: str, model: str | None = None, cwd: Path | None = None) -> list[str]:
-    args = ["codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write"]
+    # Codex 0.176+ omits descriptions by default. Keep description-driven
+    # trigger evals meaningful instead of inheriting a user's feature default.
+    args = [
+        "codex", "exec", "--json", "--config", "features.omit_skill_descriptions=false",
+        "--skip-git-repo-check", "--sandbox", "workspace-write",
+    ]
     if cwd:
         args.extend(["-C", str(cwd)])
     if model:
@@ -385,85 +467,286 @@ def codex_command(prompt: str, model: str | None = None, cwd: Path | None = None
     return args
 
 
+def opencode_command(prompt: str, model: str | None = None) -> list[str]:
+    args = ["opencode", "run", "--standalone", "--format", "json", "--auto"]
+    if model:
+        args.extend(["--model", model])
+    args.append(prompt)
+    return args
+
+
+def _json_events(stdout: str) -> Iterator[dict]:
+    # JSONL is LF-framed; splitlines() also splits valid JSON string contents
+    # at U+0085, U+2028, and U+2029.
+    for line in stdout.split("\n"):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def validate_pi_trace(stdout: str) -> None:
+    """Reject Pi JSON runs that exited zero but did not complete successfully."""
+    last_assistant = None
+    settled = False
+    for line in stdout.split("\n"):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise RuntimeError("Pi emitted malformed JSONL") from error
+        if not isinstance(event, dict):
+            raise RuntimeError("Pi emitted a malformed event")
+        if event.get("type") == "message_end":
+            message = event.get("message")
+            if isinstance(message, dict) and message.get("role") == "assistant":
+                last_assistant = message
+                if message.get("errorMessage") or message.get("stopReason") in {"error", "aborted", "length"}:
+                    raise RuntimeError("Pi reported a failed, aborted, or truncated response")
+        elif event.get("type") == "agent_settled":
+            settled = event.get("aborted") is False
+    if not settled or not last_assistant or last_assistant.get("stopReason") != "stop":
+        raise RuntimeError("Pi did not emit a complete successful response")
+
+
+def validate_opencode_trace(stdout: str) -> None:
+    """Reject incomplete skill/read events rather than scoring them negative."""
+    for event in _json_events(stdout):
+        if event.get("type") != "tool_use":
+            continue
+        part = event.get("part")
+        if not isinstance(part, dict) or part.get("tool") not in {"skill", "read"}:
+            continue
+        state = part.get("state")
+        if not isinstance(state, dict) or state.get("status") != "completed":
+            raise RuntimeError("OpenCode emitted an incomplete or failed skill/read event")
+        metadata = state.get("metadata", {})
+        if isinstance(metadata, dict) and metadata.get("exit") not in (None, 0):
+            raise RuntimeError("OpenCode reported a failed skill/read event")
+
+
+def _candidate_skill_file(skill_path: Path | None) -> Path | None:
+    if skill_path is None:
+        return None
+    path = skill_path.resolve()
+    return path if path.name == "SKILL.md" else path / "SKILL.md"
+
+
+def _skill_project_root(candidate: Path) -> Path:
+    for parent in candidate.parents:
+        if parent.name in {".agents", ".github", ".opencode", ".claude"}:
+            return parent.parent
+    return candidate.parent
+
+
+def _path_matches(value: object, candidate: Path | None, project_root: Path) -> bool:
+    if candidate is None or not isinstance(value, str) or not value:
+        return False
+    path = Path(value)
+    if not path.is_absolute():
+        path = project_root / path
+    try:
+        return path.resolve() == candidate.resolve()
+    except OSError:
+        return False
+
+
+def _command_reads_candidate(command: object, candidate: Path | None, project_root: Path) -> bool:
+    """Recognize only a simple, successful read of the exact candidate file."""
+    if not isinstance(command, str):
+        return False
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    if (len(words) == 3 and words[0] in {"sh", "/bin/sh", "bash", "/bin/bash", "zsh", "/bin/zsh"}
+            and words[1] in {"-c", "-lc"}):
+        try:
+            words = shlex.split(words[2])
+        except ValueError:
+            return False
+    return (len(words) == 2 and words[0] in {"cat", "/bin/cat", "/usr/bin/cat"}
+            and _path_matches(words[1], candidate, project_root))
+
+
+def _codex_item(event: dict) -> dict:
+    if event.get("type") not in {"item.completed", "item/completed"}:
+        return {}
+    if isinstance(event.get("params"), dict):
+        item = event["params"].get("item", {})
+    else:
+        item = event.get("item", {})
+    return item if isinstance(item, dict) else {}
+
+
+def _candidate_tool_matches(
+    tool_name: object,
+    arguments: object,
+    skill_name: str,
+    candidate: Path | None,
+    project_root: Path,
+    tool: dict | None = None,
+) -> bool:
+    """Match a completed tool call to this exact staged skill."""
+    if tool_name not in {"skill", "read", "view"} or not isinstance(arguments, dict):
+        return False
+    tool = tool if isinstance(tool, dict) else {}
+    if tool_name == "skill":
+        skill_id = arguments.get("skill", arguments.get("name", arguments.get("id", tool.get("skill"))))
+        if skill_id == skill_name:
+            return True
+        path = arguments.get("path", arguments.get("file_path", arguments.get("filePath")))
+    else:
+        path = arguments.get("path", arguments.get("file_path", arguments.get("filePath")))
+    return _path_matches(path, candidate, project_root)
+
+
 def triggered_from_output(harness: str, stdout: str, skill_name: str, skill_path: Path | None = None) -> bool:
-    """Detect whether the harness actually loaded/used the skill."""
+    """Detect candidate use from harness-specific trace evidence."""
     if harness == "copilot":
-        for line in stdout.splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        candidate = _candidate_skill_file(skill_path)
+        project_root = _skill_project_root(candidate) if candidate else Path.cwd()
+        pending = {}
+        for event in _json_events(stdout):
             typ = event.get("type")
             data = event.get("data", {})
+            if not isinstance(data, dict):
+                continue
             if typ == "assistant.message":
-                for tool in data.get("toolRequests", []) or []:
-                    if tool.get("name") == "skill" and tool.get("arguments", {}).get("skill") == skill_name:
-                        return True
-            if typ == "tool.execution_start" and data.get("toolName") == "skill":
-                if data.get("arguments", {}).get("skill") == skill_name:
+                requests = data.get("toolRequests", []) or []
+                if not isinstance(requests, list):
+                    continue
+                for request in requests:
+                    if not isinstance(request, dict):
+                        continue
+                    call_id = request.get("toolCallId") or request.get("id")
+                    if isinstance(call_id, str):
+                        pending[call_id] = (request.get("name"), request.get("arguments", {}))
+            elif typ == "tool.execution_start":
+                call_id = data.get("toolCallId")
+                if isinstance(call_id, str):
+                    pending[call_id] = (data.get("toolName"), data.get("arguments", {}))
+            elif typ == "tool.execution_complete":
+                call_id = data.get("toolCallId")
+                if not isinstance(call_id, str):
+                    continue
+                pending_call = pending.pop(call_id, None)
+                # A completion without its request/start is an incomplete
+                # trace, not proof that the candidate was loaded.
+                if pending_call is None or data.get("success") is not True:
+                    continue
+                pending_name, pending_arguments = pending_call
+                if data.get("toolName") not in (None, pending_name):
+                    continue
+                tool_name = data.get("toolName") or pending_name
+                arguments = pending_arguments or data.get("arguments", {})
+                if _candidate_tool_matches(
+                    tool_name, arguments, skill_name, candidate, project_root, data,
+                ):
                     return True
-            if typ == "user.message" and data.get("source") == f"skill-{skill_name}":
-                return True
         return False
 
     if harness == "pi":
-        skill_path_text = str(skill_path.resolve()) if skill_path else skill_name
-        for line in stdout.splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
+        candidate = _candidate_skill_file(skill_path)
+        project_root = _skill_project_root(candidate) if candidate else Path.cwd()
+        pending = {}
+        for event in _json_events(stdout):
+            typ = event.get("type")
+            if typ == "tool_execution_start":
+                call_id = event.get("toolCallId")
+                if isinstance(call_id, str):
+                    pending[call_id] = (event.get("toolName"), event.get("args", {}))
                 continue
-            blob = json.dumps(event)
-            if '"name": "skill"' in blob and skill_name in blob:
-                return True
-            if '"name":"skill"' in blob and skill_name in blob:
-                return True
-            if '"name": "read"' in blob or '"name":"read"' in blob:
-                if "SKILL.md" in blob and (skill_path_text in blob or skill_name in blob):
+            if typ == "tool_execution_end":
+                call_id = event.get("toolCallId")
+                if not isinstance(call_id, str):
+                    continue
+                pending_call = pending.pop(call_id, None)
+                if pending_call is None or event.get("isError") is not False:
+                    continue
+                pending_name, pending_arguments = pending_call
+                if event.get("toolName") not in (None, pending_name):
+                    continue
+                tool_name = event.get("toolName") or pending_name
+                arguments = pending_arguments or event.get("args", {})
+                if _candidate_tool_matches(
+                    tool_name, arguments, skill_name, candidate, project_root, event,
+                ):
                     return True
         return False
 
-    if harness == "claude":
-        pending_tool_name = None
-        accumulated_json = ""
-        for line in stdout.splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
+    if harness == "codex":
+        candidate = _candidate_skill_file(skill_path)
+        project_root = _skill_project_root(candidate) if candidate else Path.cwd()
+        for event in _json_events(stdout):
+            typ = event.get("type")
+            data = event.get("data", {})
+            if isinstance(data, dict) and typ in {"tool.execution_start", "tool.execution_complete"}:
+                tool_name = data.get("toolName")
+                arguments = data.get("arguments", {})
+                if not isinstance(arguments, dict):
+                    continue
+                if tool_name == "skill" and typ == "tool.execution_complete" and data.get("success") is True:
+                    if arguments.get("skill") == skill_name or arguments.get("name") == skill_name:
+                        return True
+                if tool_name in {"read", "view"} and typ == "tool.execution_complete" and data.get("success") is True:
+                    path = arguments.get("file_path", arguments.get("path"))
+                    if _path_matches(path, candidate, project_root):
+                        return True
+            item = _codex_item(event)
+            if not item:
                 continue
-            if event.get("type") == "stream_event":
-                se = event.get("event", {})
-                se_type = se.get("type", "")
-                if se_type == "content_block_start":
-                    cb = se.get("content_block", {})
-                    if cb.get("type") == "tool_use":
-                        tool_name = cb.get("name", "")
-                        if tool_name in ("Skill", "Read"):
-                            pending_tool_name = tool_name
-                            accumulated_json = ""
-                        else:
-                            pending_tool_name = None
-                elif se_type == "content_block_delta" and pending_tool_name:
-                    delta = se.get("delta", {})
-                    if delta.get("type") == "input_json_delta":
-                        accumulated_json += delta.get("partial_json", "")
-                        if skill_name in accumulated_json:
-                            return True
-                elif se_type in ("content_block_stop", "message_stop"):
-                    if pending_tool_name and skill_name in accumulated_json:
+            item_type = item.get("type")
+            if item_type in {"command_execution", "commandExecution"}:
+                exit_code = item.get("exitCode", item.get("exit_code"))
+                status = item.get("status")
+                if (exit_code == 0 and status in {None, "completed"}
+                        and _command_reads_candidate(item.get("command"), candidate, project_root)):
+                    return True
+            elif item_type in {"tool_call", "toolCall"} and item.get("status") == "completed":
+                if item.get("name") == "skill":
+                    arguments = item.get("input", item.get("arguments", {}))
+                    if isinstance(arguments, dict) and (
+                        arguments.get("skill") == skill_name or arguments.get("name") == skill_name
+                    ):
                         return True
-                    pending_tool_name = None
-            elif event.get("type") == "assistant":
-                message = event.get("message", {})
-                for content_item in message.get("content", []):
-                    if content_item.get("type") != "tool_use":
-                        continue
-                    tool_name = content_item.get("name", "")
-                    tool_input = content_item.get("input", {})
-                    if tool_name == "Skill" and skill_name in tool_input.get("skill", ""):
-                        return True
-                    if tool_name == "Read" and skill_name in tool_input.get("file_path", ""):
-                        return True
+        return False
+
+    if harness == "opencode":
+        candidate = _candidate_skill_file(skill_path)
+        project_root = _skill_project_root(candidate) if candidate else Path.cwd()
+        for event in _json_events(stdout):
+            if event.get("type") != "tool_use":
+                continue
+            part = event.get("part", {})
+            if not isinstance(part, dict):
+                continue
+            tool_name = part.get("tool")
+            if tool_name not in {"skill", "read"}:
+                continue
+            state = part.get("state", {})
+            if not isinstance(state, dict):
+                continue
+            status = state.get("status")
+            metadata = state.get("metadata", {})
+            exit_code = metadata.get("exit") if isinstance(metadata, dict) else None
+            if status != "completed" or (exit_code is not None and exit_code != 0):
+                continue
+            arguments = state.get("input", {})
+            if not isinstance(arguments, dict):
+                continue
+            if tool_name == "skill":
+                # OpenCode skill IDs are path-derived, not necessarily the
+                # frontmatter display name.
+                if arguments.get("id") == skill_name or arguments.get("skill") == skill_name:
+                    return True
+            else:
+                path = arguments.get("filePath", arguments.get("file_path", arguments.get("path")))
+                if _path_matches(path, candidate, project_root):
+                    return True
         return False
 
     return False
@@ -473,11 +756,7 @@ def extract_final_text(harness: str, stdout: str) -> str:
     """Best-effort final assistant text extraction for task eval transcripts."""
     if harness == "copilot":
         final = []
-        for line in stdout.splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        for event in _json_events(stdout):
             if event.get("type") == "assistant.message":
                 data = event.get("data", {})
                 if data.get("phase") == "final_answer" or data.get("content"):
@@ -488,11 +767,7 @@ def extract_final_text(harness: str, stdout: str) -> str:
 
     if harness == "pi":
         final = []
-        for line in stdout.splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        for event in _json_events(stdout):
             if event.get("type") in {"message_end", "turn_end"}:
                 message = event.get("message", {})
                 if message.get("role") == "assistant":
@@ -502,10 +777,39 @@ def extract_final_text(harness: str, stdout: str) -> str:
                             chunks.append(item.get("text", ""))
                     if chunks:
                         final = ["".join(chunks)]
+            elif event.get("type") == "agent_end":
+                for message in reversed(event.get("messages", []) or []):
+                    if message.get("role") != "assistant":
+                        continue
+                    chunks = [item.get("text", "") for item in message.get("content", []) or []
+                              if item.get("type") == "text"]
+                    if chunks:
+                        final = ["".join(chunks)]
+                    break
         return "\n".join(final).strip() or stdout.strip()
 
-    # Claude and Codex text extraction is more version-dependent; keep the raw
-    # transcript available and use stdout as fallback final text.
+    if harness == "codex":
+        final = []
+        for event in _json_events(stdout):
+            item = _codex_item(event)
+            if not item or item.get("type") not in {"agent_message", "agentMessage", "message"}:
+                continue
+            text = item.get("text")
+            if isinstance(text, str) and text:
+                final.append(text)
+        return "\n".join(final).strip() or stdout.strip()
+
+    if harness == "opencode":
+        final = []
+        for event in _json_events(stdout):
+            if event.get("type") != "text":
+                continue
+            part = event.get("part", {})
+            if isinstance(part, dict) and isinstance(part.get("text"), str) and part["text"]:
+                final.append(part["text"])
+        return "\n".join(final).strip() or stdout.strip()
+
+    # Keep the raw transcript available as a fallback for unknown formats.
     return stdout.strip()
 
 
@@ -515,8 +819,12 @@ def build_task_prompt(prompt: str, outputs_dir: Path, input_files: list[str] | N
         "Execute this evaluation task as an independent run.",
     ]
     if skill_path:
+        # Callers stage the candidate first and pass a project-relative path.
+        # Preserve absolute paths for direct callers, but never resolve a
+        # relative staged path against the helper's own checkout.
+        skill_reference = skill_path.resolve() if skill_path.is_absolute() else skill_path
         lines.extend([
-            f"Use the skill at: {skill_path.resolve()}",
+            f"Use the skill at: {skill_reference}",
             "Read its SKILL.md first if your harness does not load skills natively, then follow it.",
         ])
     else:

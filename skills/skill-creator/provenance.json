@@ -5,21 +5,27 @@
   "upstream": "https://github.com/anthropics/skills/tree/main/skills/skill-creator",
   "license": "Apache-2.0",
   "modified": [
+    "README.md",
     "SKILL.md",
     "NOTICE.md",
+    "plugin.json",
     "references/workflows.md",
     "evals/evals.json",
+    "evals/trigger-evals.json",
     "eval-viewer/generate_review.py",
     "eval-viewer/viewer.html",
     "scripts/aggregate_benchmark.py",
     "scripts/generate_report.py",
     "scripts/harnesses.py",
+    "scripts/improve_description.py",
     "scripts/package_skill.py",
     "scripts/quick_validate.py",
     "scripts/run_eval.py",
     "scripts/run_harness_eval.py",
     "scripts/run_loop.py",
-    "scripts/utils.py"
+    "scripts/utils.py",
+    "tests/test_helpers.py",
+    "tests/test_harnesses.py"
   ],
   "changes": [
     "Added Copilot marketplace packaging and provenance.",
@@ -32,6 +38,11 @@
     "Added model-free unittest regression coverage using fake agent processes.",
     "Escaped grading-evidence attribute quotes, handled failed feedback HTTP writes, preserved available token counts, rejected stale task outputs and empty training splits, and corrected the optimizer retry budget.",
     "Escaped benchmark configuration labels, restored current feedback with prior-iteration context, found eval-directory metadata, terminated managed subprocess trees on timeout, cancelled pending queries on failure, preserved same-name fixtures, accepted snake-case usage events, and rejected non-string required scalars and incomplete frontmatter delimiters.",
-    "Reused managed process-tree cleanup for interruption and abnormal completion, preserving the original exception and verifying Ctrl+C with real helper/agent/tool processes."
+    "Reused managed process-tree cleanup for interruption and abnormal completion, preserving the original exception and verifying Ctrl+C with real helper/agent/tool processes.",
+    "Generalized authoring and eval helpers for Codex, OpenCode, Pi, and Copilot with current/available harness selection and .agents/skills staging while retaining Copilot's .github/skills compatibility.",
+    "Added exact candidate evidence parsing, staged task prompts, seeded discovery-directory isolation, and fake-CLI regression coverage for portable harnesses.",
+    "Required completed Copilot and Pi trigger evidence, enabled Pi project discovery and Codex descriptions for evals, staged Codex task I/O, and validated optimizer harness consistency.",
+    "Removed the legacy Claude Code eval and optimizer adapter while retaining cleanup of cross-host discovery directories.",
+    "Confined owned staging and Codex artifact copying, rejected ancestor OpenCode discovery contamination, and hardened JSONL framing, Pi completion, OpenCode evidence, and generated skill names."
   ]
 }

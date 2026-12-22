@@ -10,14 +10,26 @@ The Apache-2.0 license text is preserved in `LICENSE.txt`.
 
 ## Modification notice
 
-This copy has been modified for GitHub Copilot CLI compatibility. Notable changes include:
+This copy has been modified for GitHub Copilot CLI compatibility and later
+generalized for portable Agent Skills. Notable changes include:
 
-- Rewrote `SKILL.md` to describe Copilot-focused skill workflows.
-- Added `scripts/harnesses.py` for harness detection, command construction, Copilot project-skill staging, and trigger detection.
-- Reworked `scripts/run_eval.py` to run trigger evals against Copilot by default, with legacy non-Copilot harnesses available only when explicitly selected.
-- Reworked `scripts/improve_description.py` and `scripts/run_loop.py` to use Copilot by default instead of requiring `claude -p`.
-- Added `scripts/run_harness_eval.py` to run Copilot task-output evals and produce the workspace layout expected by the viewer/benchmark tools.
-- Modified `scripts/utils.py` and `scripts/quick_validate.py` to remove the PyYAML dependency for basic skill validation.
+- Rewrote `SKILL.md` to describe harness-neutral skill workflows, preferring
+  `.agents/skills` where supported and documenting Copilot's `.github/skills`
+  exception.
+- Added `scripts/harnesses.py` for current/available harness detection, command
+  construction, per-harness project-skill staging, and trigger detection.
+- Reworked `scripts/run_eval.py` to use `--harness auto` by default, stage
+  Codex/OpenCode/Pi candidates under `.agents/skills`, and retain Copilot's
+  historical staging behavior.
+- Reworked `scripts/improve_description.py` and `scripts/run_loop.py` to use the
+  selected harness instead of requiring Copilot; optimization requires one
+  consistent harness. The legacy Claude Code eval adapter was removed.
+- Added `scripts/run_harness_eval.py` to run task-output evals with the selected
+  harness and produce the workspace layout expected by the viewer/benchmark
+  tools. Task prompts use the staged candidate rather than the original absolute
+  skill path.
+- Modified `scripts/utils.py` and `scripts/quick_validate.py` to remove the
+  PyYAML dependency for basic skill validation.
 
 Files copied from the upstream project but not substantively modified remain under the upstream Apache-2.0 license.
 
@@ -55,6 +67,20 @@ Local helper corrections:
   trigger queries after failure, preserve same-name fixtures, and recognize
   both usage token key spellings.
 - `references/workflows.md`: include shortening retries in optimization budgets.
+- `scripts/harnesses.py`, `scripts/run_eval.py`, `scripts/run_harness_eval.py`,
+  `scripts/run_loop.py`, and `scripts/improve_description.py`: generalize harness
+  selection and staging, add OpenCode, recognize exact Codex/OpenCode/Pi load
+  evidence, exclude seeded discovery directories, trust disposable Pi eval
+  copies, expose Codex descriptions and writable task outputs, and reject
+  inconsistent optimizer inputs.
+- `scripts/harnesses.py`, `scripts/run_eval.py`, and `scripts/run_harness_eval.py`:
+  confine owned staging directories, reject ancestor OpenCode skill sources,
+  validate Pi completion, require completed OpenCode evidence, preserve JSONL
+  Unicode framing, bound generated names, and copy Codex artifacts without
+  following symlinks.
+- `tests/test_helpers.py` and `tests/test_harnesses.py`: retain the Copilot
+  regressions and add model-free fake-CLI coverage for `.agents/skills`,
+  Codex/OpenCode staging and evidence, isolation, and automatic selection.
 
 Model-free regression tests are added under the plugin's `tests/` directory.
 All other imported helpers and assets remain unchanged from that revision.

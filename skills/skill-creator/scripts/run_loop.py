@@ -2,8 +2,7 @@
 """Run the eval + improve loop until all pass or max iterations reached.
 
 Modified from Anthropic's skill-creator distribution to evaluate and improve
-skill descriptions with Copilot CLI by default. Legacy non-Copilot harnesses
-remain available when explicitly selected. Original project copyright and
+skill descriptions with the selected harness. Original project copyright and
 Apache-2.0 license are retained in ../LICENSE.txt.
 
 ScaryPilot modification: reject empty training sets before model execution.
@@ -25,7 +24,7 @@ if __package__ in {None, ""}:
 
 from scripts.generate_report import generate_html
 from scripts.improve_description import improve_description
-from scripts.harnesses import create_sandbox_project_root
+from scripts.harnesses import choose_harness, create_sandbox_project_root, normalize_harness
 from scripts.run_eval import run_eval
 from scripts.utils import parse_skill_md
 
@@ -70,8 +69,8 @@ def run_loop(
     trigger_threshold: float,
     holdout: float,
     model: str | None,
-    harness: str,
-    verbose: bool,
+    harness: str = "auto",
+    verbose: bool = False,
     live_report_path: Path | None = None,
     log_dir: Path | None = None,
 ) -> dict:
@@ -85,6 +84,13 @@ def run_loop(
         raise ValueError("At least one training query is required")
     if verbose and holdout > 0:
         print(f"Split: {len(train_set)} train, {len(test_set)} test (holdout={holdout})", file=sys.stderr)
+
+    # The optimizer writes one description, so evaluating several harnesses
+    # while improving against only the first would produce misleading results.
+    selected_harnesses = choose_harness(harness, trigger_only=True)
+    if len(selected_harnesses) != 1:
+        raise ValueError("Description optimization requires one harness; use auto or an explicit harness")
+    harness = selected_harnesses[0]
 
     project_root = create_sandbox_project_root()
     atexit.register(shutil.rmtree, str(project_root), ignore_errors=True)
@@ -125,13 +131,13 @@ def run_loop(
         train_passed = sum(1 for r in train_result_list if r["pass"])
         train_total = len(train_result_list)
         train_summary = {"passed": train_passed, "failed": train_total - train_passed, "total": train_total}
-        train_results = {"results": train_result_list, "summary": train_summary}
+        train_results = {"harness": harness, "results": train_result_list, "summary": train_summary}
 
         if test_set:
             test_passed = sum(1 for r in test_result_list if r["pass"])
             test_total = len(test_result_list)
             test_summary = {"passed": test_passed, "failed": test_total - test_passed, "total": test_total}
-            test_results = {"results": test_result_list, "summary": test_summary}
+            test_results = {"harness": harness, "results": test_result_list, "summary": test_summary}
         else:
             test_results = None
             test_summary = None
@@ -272,11 +278,14 @@ def main():
     parser.add_argument("--trigger-threshold", type=float, default=0.5, help="Trigger rate threshold")
     parser.add_argument("--holdout", type=float, default=0.4, help="Fraction of eval set to hold out for testing (0 to disable)")
     parser.add_argument("--model", default=None, help="Model for trigger eval/improvement (defaults to harness config)")
-    parser.add_argument("--harness", default="copilot", help="Harness: copilot (default), or legacy: auto, all, pi, claude")
+    parser.add_argument("--harness", default="auto", help="Single harness: auto (default), copilot, codex, opencode, or pi")
     parser.add_argument("--verbose", action="store_true", help="Print progress to stderr")
     parser.add_argument("--report", default="auto", help="Generate HTML report at this path (default: 'auto' for temp file, 'none' to disable)")
     parser.add_argument("--results-dir", default=None, help="Save all outputs (results.json, report.html, log.txt) to a timestamped subdirectory here")
     args = parser.parse_args()
+    # Reject removed or unknown harnesses before opening a live report or
+    # creating result directories.
+    normalize_harness(args.harness)
 
     eval_set = json.loads(Path(args.eval_set).read_text())
     skill_path = Path(args.skill_path)
