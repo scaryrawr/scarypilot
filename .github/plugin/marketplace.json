@@ -126,7 +126,7 @@
     },
     {
       "name": "skill-creator",
-      "description": "Create, revise, validate, package, and evaluate reusable Copilot skills.",
+      "description": "Create, revise, validate, package, and evaluate reusable agent skills.",
       "author": {
         "name": "Mike Wallio"
       },

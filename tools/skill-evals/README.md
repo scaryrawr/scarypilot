@@ -230,6 +230,61 @@ pilot. Do not count unrun native cases as Copilot coverage.
 Credential-free native adapter tests run through the existing Python test command
 below and make no inference calls.
 
+## Separate Pi skill-creator trigger pilot
+
+`run_pi_skill_creator.py` is a distinct, opt-in native Pi pilot; it does not
+change the pinned Copilot runner or the coverage selector's Copilot policy. It
+admits exactly trigger indexes 0, 1, 4, and 5 for `skills/skill-creator`, one
+repetition, no baseline, and Pi 1.10.0 with local oMLX model
+`Qwen4-35B-A3B-oQ6h-ngram-mtp`. The separate pilot policy pins the skill,
+trigger set, and both fixtures by SHA-256. The revision case receives the
+visible Markdown `SKILL.md` fixture; the CSV near-miss receives the explicitly
+reviewed `sample.csv` fixture. The CSV exception applies only to this pilot,
+not the pinned Copilot trigger runner's Markdown-only policy.
+
+Each case uses a fresh project, isolated Pi home, no context files, extensions,
+MCP, prompt templates, or themes, and only the read and list tools. The find
+tool is disabled because Pi may try to download its `fd` dependency when absent.
+Pi's `--approve` is scoped to the disposable project. A macOS sandbox blocks
+project writes, private-home and unrelated temporary reads, and networking
+except local oMLX port 8000. System and Homebrew runtime files remain readable;
+this is not a claim of zero IPC or a complete operating-system boundary. The
+local oMLX key is used only via a scrubbed environment and is not retained.
+The host-side idle check disables HTTP proxies and redirects. A durable
+per-case marker records a prompt submission before it is sent, so interrupted
+invocations remain counted in the summary.
+The sandbox grants Pi's executable bundle, not its neighboring documentation
+or examples; a control verifies that those files are blocked.
+Candidate discovery, description, and selected model must be acknowledged
+before each prompt. Model-free controls check private reads, symlink escapes,
+candidate and fixture writes, and local-network restrictions. Raw native
+traces and stderr remain in the private artifact directory.
+
+Run model-free preflight in a new private workspace first. After explicit
+approval of this policy, prompts, model, fixture files, and four invocations,
+run the same command with a *new* workspace and replace `--preflight-only` with
+`--approved --max-calls 4`. Each invocation has a 120-second deadline; retries,
+compaction, and baselines are disabled. An infrastructure or evidence error
+stops the batch. One invocation may make multiple provider requests.
+If the first case stopped with an error and the other three never started,
+fresh approval may authorize `--remaining-after <prior-summary.json>
+--approved --max-calls 3` in a new workspace. This only runs indexes 1, 4,
+and 5, never retries the first case, and records the combined invocation count.
+The runner records an exclusive claim beside the prior report so the same
+remaining cases cannot be resumed twice from that report.
+
+```sh
+python3 tools/skill-evals/run_pi_skill_creator.py \
+  --preflight-only --workspace <new-private-artifact-directory> \
+  --work-root <private-disposable-work-directory>
+```
+
+Only a completed successful read of the exact candidate counts as a trigger.
+Incomplete traces, unexpected tools, outside-project access attempts, and
+provider errors are errors, not passing negatives. One run is a smoke test;
+it does not establish trigger stability or prove task compliance. The pilot
+records Pi's configured model identity, not independent server-side attribution.
+
 ## Interpret the evidence
 
 Trigger cases use natural requests and test whether the candidate skill is

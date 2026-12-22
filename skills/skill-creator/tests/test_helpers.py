@@ -460,7 +460,8 @@ if prompt == 'original':
 else:
     candidate = skills[0] if skills else None
 if candidate and prompt != 'negative':
-    print(json.dumps({{'type': 'tool.execution_start', 'data': {{'toolName': 'skill', 'arguments': {{'skill': candidate}}}}}}))
+    print(json.dumps({{'type': 'tool.execution_start', 'data': {{'toolName': 'skill', 'toolCallId': 'skill-1', 'arguments': {{'skill': candidate}}}}}}))
+    print(json.dumps({{'type': 'tool.execution_complete', 'data': {{'toolCallId': 'skill-1', 'success': True}}}}))
 print(json.dumps({{'type': 'assistant.message', 'data': {{'content': 'Done'}}}}))
 print(json.dumps({{'usage': {{os.environ.get('SKILL_CREATOR_TOKEN_KEY', 'totalTokens'): 789}}}}))
 """)
@@ -476,6 +477,7 @@ print(json.dumps({{'usage': {{os.environ.get('SKILL_CREATOR_TOKEN_KEY', 'totalTo
         return run_eval.run_eval(
             [{"query": query, "should_trigger": expected} for query, expected in queries],
             "sample", self.skill, "A candidate description", workers, 5, self.project,
+            harness="copilot",
         )
 
     def calls(self):
@@ -549,7 +551,7 @@ print(json.dumps({{'usage': {{os.environ.get('SKILL_CREATOR_TOKEN_KEY', 'totalTo
         missing = self.root / "missing"
         with self.assertRaises(FileNotFoundError):
             run_eval.run_eval([{"query": "negative", "should_trigger": False}],
-                              "missing", missing, "A candidate", 1, 5, self.project)
+                              "missing", missing, "A candidate", 1, 5, self.project, harness="copilot")
 
     def test_parallel_and_serial_trigger_runs_have_fresh_discovery_roots(self):
         for workers in (1, 3):
@@ -603,7 +605,8 @@ print(json.dumps({{'usage': {{os.environ.get('SKILL_CREATOR_TOKEN_KEY', 'totalTo
         evals.write_text(json.dumps({"evals": [{"id": 1, "prompt": "Do the task"}]}))
         result = subprocess.run(
             [sys.executable, str(SKILL / "scripts/run_harness_eval.py"),
-             "--evals", str(evals), "--skill-path", str(self.skill), "--workspace", str(workspace)],
+             "--evals", str(evals), "--skill-path", str(self.skill), "--workspace", str(workspace),
+             "--harness", "copilot"],
             capture_output=True, text=True, timeout=15,
         )
         self.assertNotEqual(result.returncode, 0)

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Run task evals through Copilot CLI by default.
+"""Run task evals through the selected agent harness.
 
-This Copilot-focused companion to Anthropic's skill-creator runs eval prompts
-with a skill and baseline runs, then writes the workspace layout expected by
-the bundled viewer and aggregation scripts. Legacy non-Copilot harnesses remain
-available only when explicitly selected. Original project copyright and
-Apache-2.0 license are retained in ../LICENSE.txt.
+This companion to Anthropic's skill-creator runs eval prompts with a skill and
+baseline runs, then writes the workspace layout expected by the bundled viewer
+and aggregation scripts. Original project copyright and Apache-2.0 license are
+retained in ../LICENSE.txt.
 
 ScaryPilot modifications: isolate candidate staging and mutations per task run,
 and refuse existing iteration/run directories to prevent stale artifact reuse.
@@ -16,8 +15,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
+import stat
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
@@ -29,14 +31,17 @@ if __package__ in {None, ""}:
 from scripts.harnesses import (
     build_task_prompt,
     choose_harness,
-    claude_command,
+    HARNESS_INFO,
     codex_command,
     copilot_command,
+    ensure_harness_discovery_isolation,
     extract_final_text,
+    opencode_command,
     pi_command,
     resolve_eval_root,
     run_command,
-    staged_copilot_skill,
+    staged_skill,
+    validate_pi_trace,
 )
 from scripts.utils import parse_skill_md, safe_slug
 
@@ -68,6 +73,64 @@ def copy_input_files(files: list[str], skill_path: Path, run_dir: Path) -> list[
     return copied
 
 
+def ensure_secure_output_copy_supported() -> None:
+    if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
+            or os.open not in os.supports_dir_fd or os.scandir not in os.supports_fd):
+        raise RuntimeError("Secure Codex artifact copying requires no-follow directory descriptor support")
+
+
+def copy_workspace_outputs(root: Path, run_dir: Path, outputs_dir: Path) -> None:
+    """Copy regular artifacts without following links out of the workspace.
+
+    Walk from an already-open workspace descriptor so replacement of any
+    output path component with a symlink cannot redirect a subsequent read.
+    """
+    ensure_secure_output_copy_supported()
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+    def copy_directory(source_fd: int, destination: Path) -> None:
+        with os.scandir(source_fd) as entries:
+            for entry in entries:
+                mode = entry.stat(follow_symlinks=False).st_mode
+                target = destination / entry.name
+                if stat.S_ISDIR(mode):
+                    child = os.open(entry.name, directory_flags, dir_fd=source_fd)
+                    try:
+                        target.mkdir()
+                        copy_directory(child, target)
+                    finally:
+                        os.close(child)
+                elif stat.S_ISREG(mode):
+                    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+                    descriptor = os.open(entry.name, flags, dir_fd=source_fd)
+                    with os.fdopen(descriptor, "rb") as source:
+                        info = os.fstat(source.fileno())
+                        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                            raise ValueError(f"Unsupported Codex artifact: {entry.name}")
+                        with target.open("xb") as output:
+                            shutil.copyfileobj(source, output)
+                        target.chmod(stat.S_IMODE(info.st_mode))
+                else:
+                    raise ValueError(f"Unsupported Codex artifact (including symlinks): {entry.name}")
+
+    root_fd = os.open(root, directory_flags)
+    try:
+        run_fd = os.open(run_dir.name, directory_flags, dir_fd=root_fd)
+        try:
+            try:
+                output_fd = os.open("outputs", directory_flags, dir_fd=run_fd)
+            except FileNotFoundError:
+                return
+            try:
+                copy_directory(output_fd, outputs_dir)
+            finally:
+                os.close(output_fd)
+        finally:
+            os.close(run_fd)
+    finally:
+        os.close(root_fd)
+
+
 def run_one(
     harness: str,
     eval_item: dict,
@@ -78,43 +141,76 @@ def run_one(
     model: str | None,
     timeout: int,
 ) -> dict:
+    if harness not in HARNESS_INFO:
+        raise ValueError(f"Unsupported harness: {harness}")
+    if harness == "codex":
+        ensure_secure_output_copy_supported()
     run_dir.mkdir(parents=True, exist_ok=False)
     outputs_dir = run_dir / "outputs"
     outputs_dir.mkdir(parents=True, exist_ok=True)
-    input_files = copy_input_files(eval_item.get("files", []), skill_path, run_dir)
-
-    use_skill = config == "with_skill"
-    prompt = build_task_prompt(
-        eval_item["prompt"],
-        outputs_dir=outputs_dir,
-        input_files=input_files,
-        skill_path=skill_path if use_skill else None,
-        harness=harness,
+    # Codex's workspace-write sandbox cannot write to the external run
+    # directory. Stage both inputs and outputs inside its disposable workspace
+    # and copy them back before that workspace is removed.
+    codex_workspace = harness == "codex"
+    input_files = [] if codex_workspace else copy_input_files(
+        eval_item.get("files", []), skill_path, run_dir,
     )
 
+    use_skill = config == "with_skill"
     start_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    with resolve_eval_root(project_root) as project_root, ExitStack() as staging:
+    with resolve_eval_root(project_root) as root, ExitStack() as staging:
+        ensure_harness_discovery_isolation(harness, root)
+        agent_run_dir = None
+        agent_outputs_dir = outputs_dir
+        if codex_workspace:
+            agent_run_dir = Path(tempfile.mkdtemp(prefix="skill-eval-run-", dir=root))
+            agent_outputs_dir = agent_run_dir / "outputs"
+            agent_outputs_dir.mkdir()
+            input_files = copy_input_files(eval_item.get("files", []), skill_path, agent_run_dir)
+            agent_inputs_dir = agent_run_dir / "inputs"
+            if agent_inputs_dir.exists():
+                shutil.copytree(agent_inputs_dir, run_dir / "inputs")
+
+        staged_path = None
+        if use_skill:
+            # Stage before constructing the prompt. In particular, Codex and
+            # OpenCode must never receive the original installed skill path.
+            _, staged_path = staging.enter_context(staged_skill(harness, skill_path, root))
+        prompt_skill_path = staged_path.relative_to(root) if staged_path else None
+        prompt = build_task_prompt(
+            eval_item["prompt"],
+            outputs_dir=agent_outputs_dir,
+            input_files=input_files,
+            skill_path=prompt_skill_path,
+            harness=harness,
+        )
+
         if harness == "copilot":
-            if use_skill:
-                staging.enter_context(staged_copilot_skill(skill_path, project_root))
             args = copilot_command(prompt, model=model)
-            code, stdout, stderr, elapsed = run_command(args, cwd=project_root, timeout=timeout)
+            code, stdout, stderr, elapsed = run_command(args, cwd=root, timeout=timeout)
         elif harness == "pi":
-            args = pi_command(prompt, skill_path=skill_path if use_skill else None, model=model, no_skills=not use_skill)
-            code, stdout, stderr, elapsed = run_command(args, cwd=project_root, timeout=timeout)
-        elif harness == "claude":
-            if use_skill:
-                prompt = build_task_prompt(
-                    eval_item["prompt"], outputs_dir=outputs_dir, input_files=input_files,
-                    skill_path=skill_path, harness=harness,
-                )
-            args, env = claude_command(prompt, model=model)
-            code, stdout, stderr, elapsed = run_command(args, cwd=project_root, timeout=timeout, env=env)
+            args = pi_command(
+                prompt, skill_path=staged_path if use_skill else None,
+                model=model, no_skills=not use_skill, approve_project=True,
+            )
+            code, stdout, stderr, elapsed = run_command(args, cwd=root, timeout=timeout)
+            if code == 0:
+                try:
+                    validate_pi_trace(stdout)
+                except RuntimeError as error:
+                    code = 1
+                    stderr += f"\n{error}"
         elif harness == "codex":
-            args = codex_command(prompt, model=model, cwd=project_root)
-            code, stdout, stderr, elapsed = run_command(args, cwd=project_root, timeout=timeout)
+            args = codex_command(prompt, model=model, cwd=root)
+            code, stdout, stderr, elapsed = run_command(args, cwd=root, timeout=timeout)
+        elif harness == "opencode":
+            args = opencode_command(prompt, model=model)
+            code, stdout, stderr, elapsed = run_command(args, cwd=root, timeout=timeout)
         else:
             raise RuntimeError(f"Unsupported harness: {harness}")
+
+        if codex_workspace and agent_run_dir is not None:
+            copy_workspace_outputs(root, agent_run_dir, outputs_dir)
 
     final_text = extract_final_text(harness, stdout)
     if not any(outputs_dir.iterdir()) and final_text:
@@ -135,7 +231,7 @@ def run_one(
 
     total_tokens = 0
     # Best-effort token/usage extraction from JSONL events.
-    for line in stdout.splitlines():
+    for line in stdout.split("\n"):
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
@@ -184,12 +280,12 @@ def run_one(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run Copilot task evals with/baseline")
+    parser = argparse.ArgumentParser(description="Run task evals with a selected harness and baseline")
     parser.add_argument("--evals", required=True, help="Path to evals/evals.json")
     parser.add_argument("--skill-path", required=True, help="Path to skill directory under test")
     parser.add_argument("--workspace", default=None, help="Workspace root (default: <skill-name>-workspace)")
     parser.add_argument("--iteration", type=int, default=1, help="Iteration number")
-    parser.add_argument("--harness", default="copilot", help="Harness: copilot (default), or legacy: auto, all, pi, claude, codex")
+    parser.add_argument("--harness", default="auto", help="Harness: auto (default), all, copilot, codex, opencode, or pi")
     parser.add_argument("--model", default=None, help="Model to pass to harness")
     parser.add_argument("--timeout", type=int, default=900, help="Timeout per run in seconds")
     parser.add_argument("--num-workers", type=int, default=2, help="Parallel runs")

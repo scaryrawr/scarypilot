@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "model": "Qwen4-35B-A3B-oQ6h-ngram-mtp",
+  "piVersion": "1.10.0",
+  "triggerSetSha256": "9cb5790e885b37064c4b28e3b35b4748f969079cba244f7d09f0f6dddb84576e",
+  "skillSha256": "7c40973e51b9953e344f8e6588eed800249ab36f9b7bd98980134ff6717130bd",
+  "cases": [
+    { "index": 0, "files": [] },
+    {
+      "index": 1,
+      "files": [
+        {
+          "source": "evals/files/trigger-pilot/SKILL.md",
+          "sha256": "75e6bc3b517ec28ab5024ddca9b809b81f27823fa88528af19a974dbd9d5872d"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "files": [
+        {
+          "source": "evals/files/trigger-pilot/sample.csv",
+          "sha256": "4eada94c9e9e775bbdc304e238a1393082ca7d7d82abea3ec26531c8b34959b1"
+        }
+      ]
+    },
+    { "index": 5, "files": [] }
+  ]
+}

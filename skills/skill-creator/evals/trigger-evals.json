@@ -1,6 +1,6 @@
 [
   {
-    "query": "Create a reusable Copilot skill for normalizing CSV exports, with objective eval cases.",
+    "query": "Create a reusable agent skill for normalizing CSV exports, with objective eval cases.",
     "should_trigger": true
   },
   {
@@ -12,7 +12,7 @@
     "should_trigger": true
   },
   {
-    "query": "Prepare trigger-description evals and propose an optimization budget for my Copilot skill. Do not run inference.",
+    "query": "Prepare trigger-description evals and propose an optimization budget for my agent skill. Do not run inference.",
     "should_trigger": true
   },
   {

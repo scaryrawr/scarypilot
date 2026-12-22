@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Run Copilot trigger evaluation for a skill description.
+"""Run trigger evaluation for a skill description.
 
-Modified from Anthropic's skill-creator distribution to support GitHub
-Copilot CLI as the primary trigger-eval harness. Legacy non-Copilot harnesses
-remain available when explicitly selected. Original project copyright and
-Apache-2.0 license are retained in ../LICENSE.txt.
+Modified from Anthropic's skill-creator distribution. The selected harness
+stages the candidate in its native project skill location; Copilot retains its
+historical .github/skills layout. Original project copyright and Apache-2.0
+license are retained in ../LICENSE.txt.
 
 ScaryPilot modifications: isolate invocation roots, require the staged candidate,
 and abort on execution failures instead of scoring them as negative results.
@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -26,15 +25,18 @@ if __package__ in {None, ""}:
 from scripts.harnesses import (
     HARNESS_INFO,
     choose_harness,
-    claude_command,
+    codex_command,
     copilot_command,
+    ensure_harness_discovery_isolation,
+    opencode_command,
     pi_command,
     resolve_eval_root,
     run_command,
-    staged_claude_command,
-    staged_copilot_skill,
-    temporary_skill_dir,
+    staged_skill,
     triggered_from_output,
+    unique_skill_name,
+    validate_opencode_trace,
+    validate_pi_trace,
 )
 from scripts.utils import parse_skill_md
 
@@ -50,34 +52,33 @@ def run_single_query(
     model: str | None = None,
 ) -> bool:
     """Run one trigger query and return whether the skill triggered."""
+    if harness not in HARNESS_INFO:
+        raise ValueError(f"Unsupported harness: {harness}")
     with resolve_eval_root(project_root) as root:
-        if harness == "copilot":
-            unique_name = f"{skill_name}-skill-{uuid.uuid4().hex[:8]}"
-            with staged_copilot_skill(skill_path, root, unique_name=unique_name, description=skill_description) as (staged_name, _):
-                code, stdout, stderr, _ = run_command(
-                    copilot_command(query, model=model), cwd=root, timeout=timeout,
-                )
+        ensure_harness_discovery_isolation(harness, root)
+        if harness in {"copilot", "pi", "codex", "opencode"}:
+            unique_name = unique_skill_name(skill_name)
+            with staged_skill(
+                harness, skill_path, root, unique_name=unique_name, description=skill_description,
+            ) as (staged_name, staged_path):
+                if harness == "copilot":
+                    args = copilot_command(query, model=model)
+                elif harness == "pi":
+                    # Trigger evals use native discovery, not an explicit --skill
+                    # argument, so the description is what is being tested.
+                    args = pi_command(query, model=model, approve_project=True)
+                elif harness == "codex":
+                    args = codex_command(query, model=model, cwd=root)
+                else:
+                    args = opencode_command(query, model=model)
+                code, stdout, stderr, _ = run_command(args, cwd=root, timeout=timeout)
                 if code != 0:
-                    raise RuntimeError(f"copilot exited {code}: {stderr}")
-                return triggered_from_output("copilot", stdout, staged_name)
-
-        if harness == "pi":
-            unique_name = f"{skill_name}-skill-{uuid.uuid4().hex[:8]}"
-            with temporary_skill_dir(unique_name, skill_description) as staged_skill:
-                code, stdout, stderr, _ = run_command(
-                    pi_command(query, skill_path=staged_skill, model=model), cwd=root, timeout=timeout,
-                )
-                if code != 0:
-                    raise RuntimeError(f"pi exited {code}: {stderr}")
-                return triggered_from_output("pi", stdout, unique_name, staged_skill)
-
-        if harness == "claude":
-            with staged_claude_command(skill_name, skill_description, root) as unique_name:
-                args, env = claude_command(query, model=model)
-                code, stdout, stderr, _ = run_command(args, cwd=root, timeout=timeout, env=env)
-                if code != 0:
-                    raise RuntimeError(f"claude exited {code}: {stderr}")
-                return triggered_from_output("claude", stdout, unique_name)
+                    raise RuntimeError(f"{harness} exited {code}: {stderr}")
+                if harness == "pi":
+                    validate_pi_trace(stdout)
+                elif harness == "opencode":
+                    validate_opencode_trace(stdout)
+                return triggered_from_output(harness, stdout, staged_name, staged_path)
 
     raise RuntimeError(f"Harness '{harness}' does not support trigger evals: {HARNESS_INFO[harness].notes}")
 
@@ -93,7 +94,7 @@ def run_eval(
     runs_per_query: int = 1,
     trigger_threshold: float = 0.5,
     model: str | None = None,
-    harness: str = "copilot",
+    harness: str = "auto",
 ) -> dict:
     """Run the eval set and return results.
 
@@ -182,7 +183,7 @@ def main() -> None:
     parser.add_argument("--runs-per-query", type=int, default=3, help="Number of runs per query")
     parser.add_argument("--trigger-threshold", type=float, default=0.5, help="Trigger rate threshold")
     parser.add_argument("--model", default=None, help="Model to use for the selected harness")
-    parser.add_argument("--harness", default="copilot", help="Harness: copilot (default), or legacy: auto, all, pi, claude")
+    parser.add_argument("--harness", default="auto", help="Harness: auto (default), all, copilot, codex, opencode, or pi")
     parser.add_argument("--project-root", default=None,
                         help="Seed project context copied into fresh per-invocation working directories. "
                              "Not a security sandbox; broad-permission agents require external isolation.")

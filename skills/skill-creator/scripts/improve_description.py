@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Improve a skill description based on eval results.
 
-Modified from Anthropic's skill-creator distribution to call Copilot CLI by
-default instead of requiring `claude -p`. Legacy non-Copilot harnesses remain
-available when explicitly selected. Original project copyright and Apache-2.0
-license are retained in ../LICENSE.txt.
+Modified from Anthropic's skill-creator distribution to call the selected
+agent harness. Original project copyright and
+Apache-2.0 license are retained in ../LICENSE.txt.
 """
 
 from __future__ import annotations
@@ -18,73 +17,124 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.harnesses import choose_harness, codex_command, copilot_command, pi_command, run_command
+from scripts.harnesses import (
+    choose_harness,
+    codex_command,
+    copilot_command,
+    extract_final_text,
+    opencode_command,
+    pi_command,
+    normalize_harness,
+    run_command,
+    validate_pi_trace,
+)
 from scripts.utils import parse_skill_md
 
 
-def _call_agent(prompt: str, model: str | None, harness: str = "copilot", timeout: int = 300) -> str:
-    """Run the requested harness non-interactively and return text output."""
-    selected = choose_harness(harness, trigger_only=False)[0]
+def _report_harness(report: dict, label: str) -> str | None:
+    """Return the single concrete harness in a report, or reject mixed input."""
+    if not isinstance(report, dict):
+        raise ValueError(f"{label} results must be a JSON object")
+    names: set[str] = set()
+
+    def add_name(value: object) -> None:
+        if value is None:
+            return
+        if not isinstance(value, str) or not value or value in {"all", "auto"}:
+            raise ValueError(f"{label} results must identify one concrete harness")
+        names.add(value)
+
+    add_name(report.get("harness"))
+    groups = report.get("harness_results")
+    if groups is not None:
+        if not isinstance(groups, list):
+            raise ValueError(f"{label} harness_results must be a list")
+        for group in groups:
+            if not isinstance(group, dict):
+                raise ValueError(f"{label} harness groups must be objects")
+            group_name = _report_harness(group, f"{label} harness group")
+            add_name(group.get("harness"))
+            if group_name is not None:
+                names.add(group_name)
+    results = report.get("results", [])
+    if not isinstance(results, list):
+        raise ValueError(f"{label} results must contain a results list")
+    for result in results:
+        if not isinstance(result, dict):
+            raise ValueError(f"{label} result entries must be objects")
+        add_name(result.get("harness"))
+    if len(names) > 1:
+        raise ValueError(f"{label} results contain mixed harnesses: {', '.join(sorted(names))}")
+    return next(iter(names)) if names else None
+
+
+def _optimizer_input_harness(
+    eval_results: dict,
+    test_results: dict | None,
+    history: list[dict],
+) -> str | None:
+    """Validate all result inputs before an optimization model is called."""
+    eval_harness = _report_harness(eval_results, "training")
+    test_harness = _report_harness(test_results, "test") if test_results is not None else None
+    history_names: set[str] = set()
+    for index, item in enumerate(history or []):
+        if not isinstance(item, dict):
+            raise ValueError(f"history entry {index} must be an object")
+        item_harness = item.get("harness")
+        if item_harness is not None:
+            if not isinstance(item_harness, str) or not item_harness or item_harness in {"all", "auto"}:
+                raise ValueError("history must identify concrete harnesses")
+            history_names.add(item_harness)
+        for key in ("train_results", "test_results", "results"):
+            results = item.get(key)
+            if results is None:
+                continue
+            if not isinstance(results, list):
+                raise ValueError(f"history entry {index} {key} must be a list")
+            for result in results:
+                if not isinstance(result, dict):
+                    raise ValueError(f"history entry {index} results must be objects")
+                name = result.get("harness")
+                if name is not None:
+                    if not isinstance(name, str) or not name or name in {"all", "auto"}:
+                        raise ValueError("history must identify concrete harnesses")
+                    history_names.add(name)
+    if len(history_names) > 1:
+        raise ValueError("history contains mixed harnesses")
+    history_harness = next(iter(history_names)) if history_names else None
+    names = {name for name in (eval_harness, test_harness, history_harness) if name is not None}
+    if len(names) > 1:
+        raise ValueError("training, test, and history results must use one consistent harness")
+    return next(iter(names)) if names else None
+
+
+def _call_agent(prompt: str, model: str | None, harness: str = "auto", timeout: int = 300) -> str:
+    """Run one selected harness non-interactively and return text output."""
+    selected_harnesses = choose_harness(harness, trigger_only=False)
+    if len(selected_harnesses) != 1:
+        raise ValueError("Description improvement requires one harness")
+    selected = selected_harnesses[0]
     cwd = Path.cwd()
 
     if selected == "copilot":
         args = copilot_command(prompt, model=model)
         code, stdout, stderr, _ = run_command(args, cwd=cwd, timeout=timeout)
-        if code != 0:
-            raise RuntimeError(f"copilot exited {code}\nstderr: {stderr}")
-        # In text mode extraction is unnecessary because copilot_command emits JSON;
-        # pull the last assistant content if possible.
-        chunks: list[str] = []
-        for line in stdout.splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if event.get("type") == "assistant.message":
-                content = event.get("data", {}).get("content", "")
-                if content:
-                    chunks.append(content)
-        return "\n".join(chunks).strip() or stdout
-
-    if selected == "pi":
+    elif selected == "pi":
         args = pi_command(prompt, model=model, no_skills=True)
         code, stdout, stderr, _ = run_command(args, cwd=cwd, timeout=timeout)
-        if code != 0:
-            raise RuntimeError(f"pi exited {code}\nstderr: {stderr}")
-        chunks: list[str] = []
-        for line in stdout.splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if event.get("type") in {"message_end", "turn_end"}:
-                msg = event.get("message", {})
-                if msg.get("role") == "assistant":
-                    texts = [c.get("text", "") for c in msg.get("content", []) if c.get("type") == "text"]
-                    if texts:
-                        chunks = ["".join(texts)]
-        return "\n".join(chunks).strip() or stdout
-
-    if selected == "codex":
+    elif selected == "codex":
         args = codex_command(prompt, model=model, cwd=cwd)
         code, stdout, stderr, _ = run_command(args, cwd=cwd, timeout=timeout)
-        if code != 0:
-            raise RuntimeError(f"codex exited {code}\nstderr: {stderr}")
-        # Codex --json shape may change; raw stdout is acceptable because the
-        # parser below only needs the <new_description> tags.
-        return stdout
-
-    # Claude fallback: import here to avoid circular import at module import time.
-    from scripts.harnesses import claude_command
-
-    args, env = claude_command(prompt, model=model)
-    # For improvement we prefer text output; claude_command is stream-json for
-    # trigger detection, so use the simpler command directly.
-    args = ["claude", "-p", "--output-format", "text"] + (["--model", model] if model else [])
-    code, stdout, stderr, _ = run_command(args, cwd=cwd, timeout=timeout, stdin=prompt, env=env)
+    elif selected == "opencode":
+        args = opencode_command(prompt, model=model)
+        code, stdout, stderr, _ = run_command(args, cwd=cwd, timeout=timeout)
+    else:
+        raise ValueError(f"Unsupported harness: {selected}")
     if code != 0:
-        raise RuntimeError(f"claude -p exited {code}\nstderr: {stderr}")
-    return stdout
+        raise RuntimeError(f"{selected} exited {code}\nstderr: {stderr}")
+    if selected == "pi":
+        validate_pi_trace(stdout)
+    return extract_final_text(selected, stdout)
 
 
 def improve_description(
@@ -97,9 +147,15 @@ def improve_description(
     test_results: dict | None = None,
     log_dir: Path | None = None,
     iteration: int | None = None,
-    harness: str = "copilot",
+    harness: str = "auto",
 ) -> str:
     """Call an agent harness to improve the description based on eval results."""
+    requested_harness = normalize_harness(harness)
+    input_harness = _optimizer_input_harness(eval_results, test_results, history)
+    if requested_harness == "all":
+        raise ValueError("Description improvement requires one harness; use auto or an explicit harness")
+    if requested_harness == "auto" and input_harness is None:
+        raise ValueError("Eval results must identify one harness; use an explicit harness for legacy reports")
     failed_triggers = [r for r in eval_results["results"] if r["should_trigger"] and not r["pass"]]
     false_triggers = [r for r in eval_results["results"] if not r["should_trigger"] and not r["pass"]]
 
@@ -168,13 +224,22 @@ Description constraints:
 Respond with only the new description text in <new_description> tags, nothing else.
 """
 
-    text = _call_agent(prompt, model, harness=harness)
+    # If the report identifies its harness, auto mode must use that same
+    # harness rather than silently optimizing against a different host.
+    harness_choice = input_harness if requested_harness == "auto" and input_harness else requested_harness
+    selected_harnesses = choose_harness(harness_choice, trigger_only=False)
+    if len(selected_harnesses) != 1:
+        raise ValueError("Description improvement requires one harness")
+    selected_harness = selected_harnesses[0]
+    if input_harness and selected_harness != input_harness:
+        raise ValueError("Eval results and description improvement must use the same harness")
+    text = _call_agent(prompt, model, harness=selected_harness)
     match = re.search(r"<new_description>(.*?)</new_description>", text, re.DOTALL)
     description = match.group(1).strip().strip('"') if match else text.strip().strip('"')
 
     transcript: dict = {
         "iteration": iteration,
-        "harness": choose_harness(harness, trigger_only=False)[0],
+        "harness": selected_harness,
         "prompt": prompt,
         "response": text,
         "parsed_description": description,
@@ -189,7 +254,7 @@ Respond with only the new description text in <new_description> tags, nothing el
             f'"{description}"\n\nRewrite it under 1024 characters while keeping the most important trigger words. '
             f"Respond with only the new description in <new_description> tags."
         )
-        shorten_text = _call_agent(shorten_prompt, model, harness=harness)
+        shorten_text = _call_agent(shorten_prompt, model, harness=selected_harness)
         match = re.search(r"<new_description>(.*?)</new_description>", shorten_text, re.DOTALL)
         shortened = match.group(1).strip().strip('"') if match else shorten_text.strip().strip('"')
         transcript["rewrite_prompt"] = shorten_prompt
@@ -214,7 +279,7 @@ def main() -> None:
     parser.add_argument("--skill-path", required=True, help="Path to skill directory")
     parser.add_argument("--history", default=None, help="Path to history JSON (previous attempts)")
     parser.add_argument("--model", default=None, help="Model for improvement")
-    parser.add_argument("--harness", default="copilot", help="Harness for improvement: copilot (default), or legacy: auto, pi, claude, codex")
+    parser.add_argument("--harness", default="auto", help="Single harness for improvement: auto (default), copilot, codex, opencode, or pi")
     parser.add_argument("--verbose", action="store_true", help="Print progress to stderr")
     args = parser.parse_args()
 

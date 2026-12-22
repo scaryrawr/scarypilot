@@ -118,7 +118,7 @@ hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 | **quality-gate**    | Code Quality       | Stop-hook gates that run the repository's formatting, lint, typecheck, and test checks and block a finish until they pass.                                                        | [📖 Docs](./plugins/quality-gate/README.md)             |
 | **safari-mcp**      | Browser Automation | Apple's local Safari MCP server for page inspection, browser interactions, screenshots, console logs, and network debugging. Available for Copilot and Codex; no extra skill required. | [📖 Docs](./plugins/safari-mcp/README.md) |
 | **screen-record**   | Media              | Record agent-driven demos and edit them with trimming, side-by-side layouts, captions, and local narration.                                                              | [📖 Docs](./plugins/screen-record/README.md)            |
-| **skill-creator** | Workflow | Create, revise, validate, package, and evaluate reusable Copilot skills. | [📖 Docs](./skills/skill-creator/README.md) |
+| **skill-creator** | Workflow | Create, revise, validate, package, and evaluate reusable agent skills. | [📖 Docs](./skills/skill-creator/README.md) |
 | **smahties**        | Code Search        | Local semantic code-search MCP server from smahtutils with indexing, embeddings, and keyword/hybrid query support. Requires the `smahties` CLI first.                  | [📖 Docs](./plugins/smahties/README.md)                 |
 | **uv**              | Python             | Guide Copilot to run Python and manage Python dependencies with uv.                                                                                                   | [📖 Docs](./plugins/uv/README.md)                       |
 
@@ -187,7 +187,7 @@ that an external service, browser bridge, or capture device is available.
 | `anti-slop`, `better-init`, `digivolution` | Target all three platforms with their documented tools. |
 | `quality-gate` | Targets all three platforms with Git and the repository's own tooling on `PATH`. File-scoped commands use POSIX quoting; prefer repository-wide checks on Windows. |
 | `uv` | Requires Node.js and uv on the Copilot CLI host. |
-| `skill-creator` | Requires uv and Python 3.10+. Optional model-backed evals require Copilot CLI, Git, explicit approval, and an externally isolated disposable environment. |
+| `skill-creator` | Requires uv and Python 3.10+. Optional model-backed evals require a supported harness CLI, Git, explicit approval, and an externally isolated disposable environment. |
 | `kokoro` | Requires uv, compatible Python/native speech dependencies, and local model/voice assets. Windows ARM64 CPU synthesis has succeeded locally; GPU/NPU acceleration is unverified. |
 | `copilot-autoresearch` | Targets all three platforms with Bash installed. Experiment commands and repository-specific tools must match the execution host. |
 | `chrome-devtools` | Requires Node.js/npm plus network access for `npx chrome-devtools-mcp@latest`, and Google Chrome (current stable or newer) installed on the host. The server launches its own Chrome session from that installation; it does not download or bundle a browser. Sessions run with `--isolated` temporary profiles, so site state does not persist and concurrent sessions do not contend for one profile. |
