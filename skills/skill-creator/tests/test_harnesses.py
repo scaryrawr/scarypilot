@@ -688,6 +688,27 @@ else:
                          "C:\\project\\SKILL.md ")
         self.assertEqual(harnesses._pi_file_url("file://C:/project/SKILL.md ", windows=False),
                          "/C:/project/SKILL.md")
+        for uri in ("file:///C|/project/SKILL.md", "file://localhost/C|/project/SKILL.md"):
+            with self.subTest(uri=uri):
+                self.assertEqual(harnesses._pi_file_url(uri, windows=True), "C:\\project\\SKILL.md")
+                self.assertEqual(harnesses._pi_file_url(uri, windows=False), "/C:/project/SKILL.md")
+        self.assertEqual(harnesses._pi_file_url("file:///C%7C/project/SKILL.md", windows=False),
+                         "/C|/project/SKILL.md")
+        with self.assertRaises(ValueError):
+            harnesses._pi_file_url("file:///C%7C/project/SKILL.md", windows=True)
+
+    def test_pi_read_paths_collapse_dot_components_before_probing(self):
+        candidate = self.project / ".agents/skills/candidate/SKILL.md"
+        candidate.parent.mkdir(parents=True)
+        candidate.write_text("candidate")
+        for prefix in ("seed.txt", "linked-dir"):
+            if prefix == "linked-dir":
+                (self.project / prefix).symlink_to(self.skill, target_is_directory=True)
+            spelling = f"{prefix}/../.agents/skills/candidate/SKILL.md"
+            with self.subTest(spelling=spelling):
+                self.assertEqual(harnesses._pi_read_path(spelling, self.project, legacy=True), candidate)
+                self.assertEqual(harnesses._pi_read_path(spelling, self.project, legacy=False), candidate)
+                self.assertTrue(harnesses._pi_path_matches(spelling, candidate, self.project))
 
     def test_pi_unicode_space_reads_are_not_misattributed_across_versions(self):
         literal = self.project / ".agents/skills/space\u00a0name/SKILL.md"

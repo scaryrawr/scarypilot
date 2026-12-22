@@ -575,7 +575,10 @@ def _pi_file_url(value: str, *, windows: bool) -> str:
         raise ValueError("Invalid file URL path")
     if windows and re.search(r"%5c", parsed.path, re.IGNORECASE):
         raise ValueError("Invalid Windows file URL path")
-    decoded = unquote_to_bytes(parsed.path).decode("utf-8", errors="strict")
+    # WHATWG normalizes a literal drive separator before percent decoding;
+    # an encoded %7C must remain a literal filename character instead.
+    url_path = re.sub(r"^/([a-zA-Z])\|(?=/|$)", r"/\1:", parsed.path)
+    decoded = unquote_to_bytes(url_path).decode("utf-8", errors="strict")
     if "\0" in decoded:
         raise ValueError("Invalid file URL path")
     if not windows:
@@ -608,7 +611,9 @@ def _pi_read_path(value: str, project_root: Path, *, legacy: bool) -> Path:
                            or (os.name == "nt" and spelling.startswith("~\\"))):
             spelling = os.path.expanduser(spelling)
         target = Path(spelling)
-        return target if target.is_absolute() else project_root / target
+        placed = target if target.is_absolute() else project_root / target
+        # Node's path.resolve collapses dot components without following links.
+        return Path(os.path.normpath(placed))
 
     path = place(value)
     # Legacy Pi varies the resolved spelling; newer Pi varies the given path,
