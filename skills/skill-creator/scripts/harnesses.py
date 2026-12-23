@@ -14,7 +14,6 @@ Windows task tree.
 from __future__ import annotations
 
 import json
-import ntpath
 import os
 import re
 import shlex
@@ -560,6 +559,30 @@ def _path_matches(value: object, candidate: Path | None, project_root: Path) -> 
 _PI_UNICODE_SPACES = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
 
 
+def _file_url_segments(path: str) -> str:
+    """Apply WHATWG dot-segment rules before percent-decoding file URL paths."""
+    if not path:
+        return "/"
+    segments = path.split("/")
+    normalized = [segments[0]]
+    for index, segment in enumerate(segments[1:], 1):
+        dots = re.sub(r"%2e", ".", segment, flags=re.IGNORECASE)
+        if dots in {".", ".."}:
+            if dots == ".." and len(normalized) > 1:
+                # The first literal drive component is the URL's root, even
+                # on POSIX. Encoded drive letters/colons are not drive roots.
+                drive_root = len(normalized) == 2 and re.fullmatch(r"[a-zA-Z]:", normalized[1])
+                if not drive_root:
+                    normalized.pop()
+            if index == len(segments) - 1:
+                normalized.append("")
+        else:
+            if len(normalized) == 1 and re.fullmatch(r"[a-zA-Z]\|", segment):
+                segment = segment[0] + ":"
+            normalized.append(segment)
+    return "/".join(normalized)
+
+
 def _pi_file_url(value: str, *, windows: bool) -> str:
     """Decode the supported local file-URL forms with Node URL normalization."""
     # WHATWG URL parsing removes leading/trailing C0 controls and spaces and
@@ -577,17 +600,17 @@ def _pi_file_url(value: str, *, windows: bool) -> str:
         raise ValueError("Invalid Windows file URL path")
     # WHATWG normalizes a literal drive separator before percent decoding;
     # an encoded %7C must remain a literal filename character instead.
-    url_path = re.sub(r"^/([a-zA-Z])\|(?=/|$)", r"/\1:", parsed.path)
+    url_path = _file_url_segments(parsed.path)
     decoded = unquote_to_bytes(url_path).decode("utf-8", errors="strict")
     if "\0" in decoded:
         raise ValueError("Invalid file URL path")
     if not windows:
         return decoded
     if remote:
-        return ntpath.normpath(f"//{parsed.netloc}{decoded}")
+        return f"\\\\{parsed.netloc}" + decoded.replace("/", "\\")
     if not re.match(r"^/[a-zA-Z]:", decoded):
         raise ValueError("Windows file URL requires an absolute drive")
-    return ntpath.normpath(decoded[1:])
+    return decoded[1:].replace("/", "\\")
 
 
 def _pi_path_variants(value: str) -> list[str]:

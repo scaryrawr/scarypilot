@@ -1,10 +1,13 @@
 """Model-free regression tests for portable harness adapters."""
 
 import json
+import itertools
 import os
 from contextlib import nullcontext
 from pathlib import Path
 import sys
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -696,6 +699,63 @@ else:
                          "/C|/project/SKILL.md")
         with self.assertRaises(ValueError):
             harnesses._pi_file_url("file:///C%7C/project/SKILL.md", windows=True)
+
+    def test_pi_file_urls_normalize_dot_segments_before_decoding(self):
+        examples = {
+            "file://C:/../tmp/x": "/C:/tmp/x",
+            "file:///C:/../../tmp/x": "/C:/tmp/x",
+            "file://localhost/C|/a/../../tmp/x": "/C:/tmp/x",
+            "file:///C:/%2e%2e/tmp/x": "/C:/tmp/x",
+            "file:///C:/a/%2e./tmp/x": "/C:/tmp/x",
+            "file:///%43%3A/../tmp/x": "/tmp/x",
+            "file:///C%3a/../tmp/x": "/tmp/x",
+            "file:///C:/a//../tmp/x": "/C:/a/tmp/x",
+            "file:///folder/../C|/x": "/C:/x",
+            "file:///other/../tmp/x": "/tmp/x",
+        }
+        for uri, expected in examples.items():
+            with self.subTest(uri=uri):
+                self.assertEqual(harnesses._pi_file_url(uri, windows=False), expected)
+        if os.name != "nt":
+            candidate = self.project / ".agents/skills/candidate/SKILL.md"
+            candidate.parent.mkdir(parents=True)
+            candidate.write_text("candidate")
+            uri = "file://C:/.." + candidate.as_posix()
+            self.assertFalse(harnesses._pi_path_matches(uri, candidate, self.project))
+
+    def test_pi_file_url_paths_match_node_for_drive_and_dot_segments(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node is unavailable")
+        version = subprocess.run([node, "-p", "process.versions.node"], capture_output=True, text=True, check=True)
+        if int(version.stdout.split(".")[0]) < 22:
+            self.skipTest("Requires Node 22 for explicit Windows and POSIX URL semantics")
+        segments = ("C:", "C|", "%43%3A", "folder", ".", "..", "%2e.", "")
+        urls = [f"file://{host}/" + "/".join(path) + "/x"
+                for host in ("", "localhost", "C:", "server")
+                for path in itertools.product(segments, repeat=3)]
+        script = '''
+import { fileURLToPath } from "node:url";
+let input = "";
+for await (const chunk of process.stdin) input += chunk;
+const results = [];
+for (const url of JSON.parse(input)) {
+  for (const windows of [false, true]) {
+    try { results.push({ url, windows, value: fileURLToPath(url, { windows }) }); }
+    catch { results.push({ url, windows, error: true }); }
+  }
+}
+console.log(JSON.stringify(results));
+'''
+        oracle = subprocess.run([node, "--input-type=module", "-e", script], input=json.dumps(urls),
+                                capture_output=True, text=True, check=True)
+        for item in json.loads(oracle.stdout):
+            with self.subTest(url=item["url"], windows=item["windows"]):
+                if item.get("error"):
+                    with self.assertRaises((ValueError, UnicodeError)):
+                        harnesses._pi_file_url(item["url"], windows=item["windows"])
+                else:
+                    self.assertEqual(harnesses._pi_file_url(item["url"], windows=item["windows"]), item["value"])
 
     def test_pi_read_paths_collapse_dot_components_before_probing(self):
         candidate = self.project / ".agents/skills/candidate/SKILL.md"
