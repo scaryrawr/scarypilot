@@ -80,6 +80,8 @@ Local helper corrections:
   following symlinks.
 - `scripts/harnesses.py`: recognize Pi file-URL reads and resolve Codex command
   paths against the working directory reported by the completed event.
+- `scripts/harnesses.py`: normalize supported Pi file URLs and reject ambiguous
+  read evidence when Pi versions would resolve a path to different files.
 - `tests/test_helpers.py` and `tests/test_harnesses.py`: retain the Copilot
   regressions and add model-free fake-CLI coverage for `.agents/skills`,
   Codex/OpenCode staging and evidence, isolation, and automatic selection.

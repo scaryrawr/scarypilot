@@ -100,6 +100,9 @@ active queries finish before the error is returned. Timeout and interruption
 cleanup target the agent's POSIX process group or Windows task tree, not processes
 that escape that managed tree. Interruption is re-raised after cleanup. Only the
 uniquely staged candidate counts as trigger evidence.
+Pi versions differ in how they resolve Unicode spaces and `@` path prefixes.
+If the recorded read could name different candidates under those semantics,
+trigger scoring aborts rather than guessing which file was read.
 Pi evals explicitly trust the disposable project copy, including its project
 settings and extensions. Review seed context and use external isolation.
 
