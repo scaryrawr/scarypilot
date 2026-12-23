@@ -15,7 +15,9 @@ async function workspace(): Promise<string> {
 }
 
 afterEach(async () => {
-  await Promise.all(workspaces.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  await Promise.all(
+    workspaces.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+  );
 });
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -43,7 +45,10 @@ describe("OMLX audio tools", () => {
       assert.equal(init?.method, "POST");
       assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer secret");
       assert.deepEqual(JSON.parse(String(init?.body)), {
-        model: "kokoro", input: "Hello", voice: "af_heart", response_format: "wav",
+        model: "kokoro",
+        input: "Hello",
+        voice: "af_heart",
+        response_format: "wav",
       });
 
       return new Response(audio, { headers: { "content-type": "audio/wav" } });
@@ -51,7 +56,10 @@ describe("OMLX audio tools", () => {
 
     const result = await executeSpeech(
       { input: " Hello ", voice: "af_heart", output },
-      { environment: { OMLX_BASE_URL: "http://omlx.test/", OMLX_API_KEY: "secret" }, fetchImplementation },
+      {
+        environment: { OMLX_BASE_URL: "http://omlx.test/", OMLX_API_KEY: "secret" },
+        fetchImplementation,
+      },
     );
 
     assert.deepEqual(result, { model: "kokoro", file: output });
@@ -104,10 +112,25 @@ describe("OMLX audio tools", () => {
           : new Response("audio", { headers: { "content-type": "audio/wav" } }),
     };
 
-    await rejectsWithCode(executeSpeech({ input: "hello", output: path.join(root, "a.wav"), model: "nemotron" }, dependencies), "MODEL_CAPABILITY_MISMATCH");
-    await rejectsWithCode(executeSpeech({ input: "hello", output: path.join(root, "a.wav"), model: "missing" }, dependencies), "MODEL_NOT_FOUND");
+    await rejectsWithCode(
+      executeSpeech(
+        { input: "hello", output: path.join(root, "a.wav"), model: "nemotron" },
+        dependencies,
+      ),
+      "MODEL_CAPABILITY_MISMATCH",
+    );
+    await rejectsWithCode(
+      executeSpeech(
+        { input: "hello", output: path.join(root, "a.wav"), model: "missing" },
+        dependencies,
+      ),
+      "MODEL_NOT_FOUND",
+    );
 
-    const speech = await executeSpeech({ input: "hello", output: path.join(root, "a.wav"), model: "breeze" }, dependencies);
+    const speech = await executeSpeech(
+      { input: "hello", output: path.join(root, "a.wav"), model: "breeze" },
+      dependencies,
+    );
 
     assert.equal(speech.model, "breeze");
   });
@@ -124,7 +147,10 @@ describe("OMLX audio tools", () => {
           : Response.json({ text: "Recognized." }),
     };
 
-    const result = await executeTranscription({ input, output: path.join(root, "transcript.txt") }, dependencies);
+    const result = await executeTranscription(
+      { input, output: path.join(root, "transcript.txt") },
+      dependencies,
+    );
 
     assert.equal(result.model, "parakeet");
   });
@@ -137,9 +163,16 @@ describe("OMLX audio tools", () => {
       {
         fetchImplementation: async (url: string | URL | Request, init?: RequestInit) => {
           if (String(url).endsWith("/status")) {
-            return Response.json({ models: [
-              { id: "generic", model_type: "audio", config_model_type: "Kokoro_TTS", loaded: false },
-            ] });
+            return Response.json({
+              models: [
+                {
+                  id: "generic",
+                  model_type: "audio",
+                  config_model_type: "Kokoro_TTS",
+                  loaded: false,
+                },
+              ],
+            });
           }
 
           assert.equal(JSON.parse(String(init?.body)).model, "generic");
@@ -208,7 +241,11 @@ describe("OMLX audio tools", () => {
     await rejectsWithCode(
       executeSpeech(
         { input: "Hello", output: path.join(root, "other.wav"), model: " " },
-        { fetchImplementation: async () => { throw new Error("Discovery must not run"); } },
+        {
+          fetchImplementation: async () => {
+            throw new Error("Discovery must not run");
+          },
+        },
       ),
       "INVALID_MODEL",
     );
@@ -229,11 +266,32 @@ describe("OMLX audio tools", () => {
       },
     };
 
-    await rejectsWithCode(executeSpeech({ input: "hello", output: "relative.wav" }, dependencies), "ABSOLUTE_PATH_REQUIRED");
-    await rejectsWithCode(executeSpeech({ input: "hello", output: existing }, dependencies), "OUTPUT_CONFLICT");
-    await rejectsWithCode(executeSpeech({ input: "hello", output: path.join(root, "voice.mp3") }, dependencies), "INVALID_OUTPUT");
-    await rejectsWithCode(executeSpeech({ input: "hello", output: path.join(root, "voice.wav"), speed: 0 }, dependencies), "INVALID_SPEED");
-    await rejectsWithCode(executeTranscription({ input: path.join(root, "missing.wav"), output: path.join(root, "transcript.txt") }, dependencies), "INPUT_NOT_FOUND");
+    await rejectsWithCode(
+      executeSpeech({ input: "hello", output: "relative.wav" }, dependencies),
+      "ABSOLUTE_PATH_REQUIRED",
+    );
+    await rejectsWithCode(
+      executeSpeech({ input: "hello", output: existing }, dependencies),
+      "OUTPUT_CONFLICT",
+    );
+    await rejectsWithCode(
+      executeSpeech({ input: "hello", output: path.join(root, "voice.mp3") }, dependencies),
+      "INVALID_OUTPUT",
+    );
+    await rejectsWithCode(
+      executeSpeech(
+        { input: "hello", output: path.join(root, "voice.wav"), speed: 0 },
+        dependencies,
+      ),
+      "INVALID_SPEED",
+    );
+    await rejectsWithCode(
+      executeTranscription(
+        { input: path.join(root, "missing.wav"), output: path.join(root, "transcript.txt") },
+        dependencies,
+      ),
+      "INPUT_NOT_FOUND",
+    );
     assert.equal(calls, 0);
     assert.equal(await readFile(existing, "utf8"), "original");
   });
@@ -244,10 +302,15 @@ describe("OMLX audio tools", () => {
     await writeFile(input, "audio");
 
     const unauthorized = async (url: string | URL | Request) =>
-      String(url).endsWith("/status") ? Response.json(models) : Response.json({ detail: "Bad key" }, { status: 401 });
+      String(url).endsWith("/status")
+        ? Response.json(models)
+        : Response.json({ detail: "Bad key" }, { status: 401 });
 
     await rejectsWithCode(
-      executeSpeech({ input: "hello", output: path.join(root, "unauthorized.wav") }, { fetchImplementation: unauthorized }),
+      executeSpeech(
+        { input: "hello", output: path.join(root, "unauthorized.wav") },
+        { fetchImplementation: unauthorized },
+      ),
       "AUTHENTICATION_FAILED",
     );
 
@@ -255,12 +318,18 @@ describe("OMLX audio tools", () => {
       String(url).endsWith("/status") ? Response.json(models) : Response.json({ language: "en" });
 
     const output = path.join(root, "transcript.txt");
-    await rejectsWithCode(executeTranscription({ input, output }, { fetchImplementation: malformed }), "INVALID_RESPONSE");
+    await rejectsWithCode(
+      executeTranscription({ input, output }, { fetchImplementation: malformed }),
+      "INVALID_RESPONSE",
+    );
 
     const empty = async (url: string | URL | Request) =>
       String(url).endsWith("/status") ? Response.json(models) : Response.json({ text: "" });
 
-    await rejectsWithCode(executeTranscription({ input, output }, { fetchImplementation: empty }), "INVALID_RESPONSE");
+    await rejectsWithCode(
+      executeTranscription({ input, output }, { fetchImplementation: empty }),
+      "INVALID_RESPONSE",
+    );
     await assert.rejects(readFile(output), { code: "ENOENT" });
   });
 });

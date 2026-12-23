@@ -6,7 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, test } from "node:test";
 
-const skill = fileURLToPath(new URL("../../plugins/omlx-media/skills/highlight-reel/", import.meta.url));
+const skill = fileURLToPath(
+  new URL("../../plugins/omlx-media/skills/highlight-reel/", import.meta.url),
+);
 const roots = [];
 const uv = spawnSync("uv", ["--version"], { encoding: "utf8" });
 
@@ -22,25 +24,39 @@ async function fixture() {
   const transcript = path.join(root, "transcript.md");
   const highlights = path.join(root, "highlights.json");
   const takeaways = path.join(root, "takeaways.md");
-  await writeFile(transcript, "# Transcript\n\n## 0.000s - 2.000s\n\nWe keep the source recording intact.\n");
-  await writeFile(highlights, JSON.stringify([{ title: "Keep originals", start_sec: 0, end_sec: 1 }]));
+  await writeFile(
+    transcript,
+    "# Transcript\n\n## 0.000s - 2.000s\n\nWe keep the source recording intact.\n",
+  );
+  await writeFile(
+    highlights,
+    JSON.stringify([{ title: "Keep originals", start_sec: 0, end_sec: 1 }]),
+  );
   await writeFile(takeaways, '"We keep the source recording intact."\n');
 
   return { root, transcript, highlights, takeaways };
 }
 
 function invoke(script, args, environment = {}) {
-  return spawnSync("uv", ["run", "--no-project", "python", path.join(skill, "scripts", script), ...args], {
-    encoding: "utf8", timeout: 30_000,
-    env: { ...process.env, UV_OFFLINE: "1", UV_PYTHON_DOWNLOADS: "never", ...environment },
-  });
+  return spawnSync(
+    "uv",
+    ["run", "--no-project", "python", path.join(skill, "scripts", script), ...args],
+    {
+      encoding: "utf8",
+      timeout: 30_000,
+      env: { ...process.env, UV_OFFLINE: "1", UV_PYTHON_DOWNLOADS: "never", ...environment },
+    },
+  );
 }
 
 test("highlight verification accepts shared native transcripts and rejects altered quotes or invalid intervals", async () => {
   const { root, transcript, highlights, takeaways } = await fixture();
-  await writeFile(path.join(root, "chunks.json"), JSON.stringify({
-    chunks: [{ start_seconds: 0, end_seconds: 2 }],
-  }));
+  await writeFile(
+    path.join(root, "chunks.json"),
+    JSON.stringify({
+      chunks: [{ start_seconds: 0, end_seconds: 2 }],
+    }),
+  );
   const args = ["--transcript", transcript, "--highlights", highlights, "--takeaways", takeaways];
   const fixed = invoke("verify_reel.py", [...args, "--fix"]);
   assert.equal(fixed.status, 0, fixed.stderr);
@@ -51,7 +67,13 @@ test("highlight verification accepts shared native transcripts and rejects alter
   assert.equal(altered.status, 1, altered.stderr);
   assert.match(altered.stdout, /QUOTE not verbatim/);
   await writeFile(highlights, JSON.stringify([{ start_sec: 1, end_sec: 0 }]));
-  const reversed = invoke("verify_reel.py", ["--transcript", transcript, "--highlights", highlights, "--fix"]);
+  const reversed = invoke("verify_reel.py", [
+    "--transcript",
+    transcript,
+    "--highlights",
+    highlights,
+    "--fix",
+  ]);
   assert.equal(reversed.status, 1);
   assert.equal(JSON.parse(await readFile(highlights, "utf8"))[0].verified, false);
 });
@@ -60,16 +82,27 @@ test("legacy timestamp verification still snaps metadata without repairing quote
   const { transcript, highlights } = await fixture();
   await writeFile(transcript, "## [00:30-01:00]\n\nKeep this exact phrase intact.\n");
   await writeFile(highlights, JSON.stringify([{ start_sec: 100, end_sec: 120 }]));
-  const result = invoke("verify_reel.py", ["--transcript", transcript, "--highlights", highlights, "--fix"]);
+  const result = invoke("verify_reel.py", [
+    "--transcript",
+    transcript,
+    "--highlights",
+    highlights,
+    "--fix",
+  ]);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(await readFile(highlights, "utf8")), [{ start_sec: 30, end_sec: 60, verified: true }]);
+  assert.deepEqual(JSON.parse(await readFile(highlights, "utf8")), [
+    { start_sec: 30, end_sec: 60, verified: true },
+  ]);
 });
 
 test("scene comparison reports unchanged PNG footage without a model", async () => {
   const { root } = await fixture();
   const frames = path.join(root, "frames");
   await mkdir(frames);
-  const source = new URL("../../plugins/omlx-media/skills/image-gen/evals/files/edit-base.png", import.meta.url);
+  const source = new URL(
+    "../../plugins/omlx-media/skills/image-gen/evals/files/edit-base.png",
+    import.meta.url,
+  );
   await copyFile(source, path.join(frames, "t_000m00s_f0000.png"));
   await copyFile(source, path.join(frames, "t_000m01s_f0001.png"));
   const result = invoke("scene_diff.py", ["--frames-dir", frames]);
@@ -82,13 +115,30 @@ test("scene comparison reports unchanged PNG footage without a model", async () 
 
 test("clip export cuts synthetic video, verifies duration and refuses to replace an earlier run", async () => {
   const { root, highlights } = await fixture();
-  await writeFile(highlights, JSON.stringify([{ title: "Keep originals", start_sec: 0, end_sec: 1, verified: true }]));
+  await writeFile(
+    highlights,
+    JSON.stringify([{ title: "Keep originals", start_sec: 0, end_sec: 1, verified: true }]),
+  );
   const input = path.join(root, "source.mp4");
 
-  const generated = spawnSync("ffmpeg", [
-    "-nostdin", "-v", "error", "-n", "-f", "lavfi", "-i", "color=c=navy:s=64x64:r=10:d=2",
-    "-an", "-c:v", "libx264", input,
-  ], { encoding: "utf8", timeout: 15_000 });
+  const generated = spawnSync(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-n",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=navy:s=64x64:r=10:d=2",
+      "-an",
+      "-c:v",
+      "libx264",
+      input,
+    ],
+    { encoding: "utf8", timeout: 15_000 },
+  );
 
   assert.equal(generated.status, 0, generated.stderr);
   const source = await readFile(input);

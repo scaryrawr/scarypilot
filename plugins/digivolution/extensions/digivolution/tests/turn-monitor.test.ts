@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  REFLECTION_PROMPT,
-  TurnMonitor,
-  isRepositoryCorrection,
-} from "../src/turn-monitor.ts";
+import { REFLECTION_PROMPT, TurnMonitor, isRepositoryCorrection } from "../src/turn-monitor.ts";
 
 const cwd = "/workspace/repo";
 
@@ -130,30 +126,28 @@ describe("TurnMonitor", () => {
     expect(monitor.claimReflection()).toBe(true);
   });
 
-  it.each([
-    { path: "." },
-    { path: "./" },
-    { cwd },
-    { workingDirectory: cwd },
-  ])("accepts an explicit repository-root target: %j", (targetArgs) => {
-    const monitor = new TurnMonitor();
-    monitor.start("Run the repository validation.");
-    monitor.recordFailure(
-      {
+  it.each([{ path: "." }, { path: "./" }, { cwd }, { workingDirectory: cwd }])(
+    "accepts an explicit repository-root target: %j",
+    (targetArgs) => {
+      const monitor = new TurnMonitor();
+      monitor.start("Run the repository validation.");
+      monitor.recordFailure(
+        {
+          toolName: "bash",
+          toolArgs: { command: "npm test", ...targetArgs },
+          workingDirectory: cwd,
+        },
+        "npm: unknown command test",
+      );
+      monitor.recordSuccess({
         toolName: "bash",
-        toolArgs: { command: "npm test", ...targetArgs },
+        toolArgs: { command: "pnpm test", ...targetArgs },
         workingDirectory: cwd,
-      },
-      "npm: unknown command test",
-    );
-    monitor.recordSuccess({
-      toolName: "bash",
-      toolArgs: { command: "pnpm test", ...targetArgs },
-      workingDirectory: cwd,
-    });
+      });
 
-    expect(monitor.claimReflection()).toBe(true);
-  });
+      expect(monitor.claimReflection()).toBe(true);
+    },
+  );
 
   it("does not trigger on a single generic failure and recovery", () => {
     const monitor = new TurnMonitor();

@@ -40,7 +40,11 @@ export function runShell(
 
   return new Promise((resolve, reject) => {
     const input = opts.stdinJson !== undefined ? JSON.stringify(opts.stdinJson) : undefined;
-    const child = startBash(args, { ...opts, startedAt: t0 }, opts.stdinJson !== undefined ? "pipe" : "ignore");
+    const child = startBash(
+      args,
+      { ...opts, startedAt: t0 },
+      opts.stdinJson !== undefined ? "pipe" : "ignore",
+    );
 
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
@@ -59,8 +63,18 @@ export function runShell(
       child.stderr?.removeListener("data", captureStderr);
       stdoutChunks.length = 0;
       stderrChunks.length = 0;
-      void Promise.resolve(cleanup).then(() => reject(error), (cause: Error) =>
-        reject(cause === error ? error : new AggregateError([error, cause], `${error.message} Execution cleanup was not confirmed: ${cause.message}`)));
+      void Promise.resolve(cleanup).then(
+        () => reject(error),
+        (cause: Error) =>
+          reject(
+            cause === error
+              ? error
+              : new AggregateError(
+                  [error, cause],
+                  `${error.message} Execution cleanup was not confirmed: ${cause.message}`,
+                ),
+          ),
+      );
     };
 
     child.stdout.on("error", fail);
@@ -116,7 +130,11 @@ export function runShellStreaming(
 
   return new Promise((resolve, reject) => {
     const input = opts.stdinJson !== undefined ? JSON.stringify(opts.stdinJson) : undefined;
-    const child = startBash(args, { ...opts, startedAt: t0 }, opts.stdinJson !== undefined ? "pipe" : "ignore");
+    const child = startBash(
+      args,
+      { ...opts, startedAt: t0 },
+      opts.stdinJson !== undefined ? "pipe" : "ignore",
+    );
 
     const chunks: Buffer[] = [];
     let totalBytes = 0;
@@ -256,8 +274,18 @@ export function runShellStreaming(
         }
       }
 
-      void Promise.resolve(cleanup).then(() => reject(failure), (cause: Error) =>
-        reject(cause === failure ? failure : new AggregateError([failure, cause], `${failure.message} Execution cleanup was not confirmed: ${cause.message}`)));
+      void Promise.resolve(cleanup).then(
+        () => reject(failure),
+        (cause: Error) =>
+          reject(
+            cause === failure
+              ? failure
+              : new AggregateError(
+                  [failure, cause],
+                  `${failure.message} Execution cleanup was not confirmed: ${cause.message}`,
+                ),
+          ),
+      );
     };
 
     child.stdout.on("error", fail);
@@ -270,8 +298,7 @@ export function runShellStreaming(
       const fullText = Buffer.concat(chunks).toString("utf-8");
       const allLines = fullText.split("\n");
 
-      const totalLines =
-        totalBytes === 0 ? 0 : lineBreaks + (lastByteWasNewline ? 0 : 1);
+      const totalLines = totalBytes === 0 ? 0 : lineBreaks + (lastByteWasNewline ? 0 : 1);
 
       const lastLines = allLines.slice(-opts.maxLines);
       let tail = lastLines.join("\n");

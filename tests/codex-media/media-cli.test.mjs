@@ -7,16 +7,25 @@ import { afterEach, test } from "node:test";
 
 const roots = [];
 
-afterEach(async () => { for (const dir of roots.splice(0)) await rm(dir, { recursive: true, force: true }); });
+afterEach(async () => {
+  for (const dir of roots.splice(0)) await rm(dir, { recursive: true, force: true });
+});
 
 async function fixture() {
-  const cwd = await mkdtemp(path.join(os.tmpdir(), "scarypilot-media-cli-")); roots.push(cwd);
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "scarypilot-media-cli-"));
+  roots.push(cwd);
   const plugin = path.join(cwd, "plugin");
   const helper = path.join(plugin, "extensions", "omlx-media", "dist", "media.mjs");
   await mkdir(path.dirname(helper), { recursive: true });
-  await cp(new URL("../../plugins/omlx-media/extensions/omlx-media/dist/", import.meta.url), path.dirname(helper), { recursive: true });
+  await cp(
+    new URL("../../plugins/omlx-media/extensions/omlx-media/dist/", import.meta.url),
+    path.dirname(helper),
+    { recursive: true },
+  );
   const shim = path.join(cwd, "fetch.mjs");
-  await writeFile(shim, `
+  await writeFile(
+    shim,
+    `
     globalThis.fetch = async (url, init = {}) => {
       if (init.headers?.Authorization !== 'Bearer fixture-key') throw new Error('Missing auth');
       if (String(url).endsWith('/v1/models/status')) return Response.json({ models: [
@@ -36,40 +45,70 @@ async function fixture() {
       }
       throw new Error('Unexpected request');
     };
-  `);
+  `,
+  );
 
-  return { cwd, helper, invoke: (operation, args) => spawnSync("node",
-    ["--import", shim, helper, operation, "--json", JSON.stringify(args)],
-    { cwd, encoding: "utf8", env: { ...process.env, OMLX_BASE_URL: "http://fixture.invalid", OMLX_API_KEY: "fixture-key" } }) };
+  return {
+    cwd,
+    helper,
+    invoke: (operation, args) =>
+      spawnSync("node", ["--import", shim, helper, operation, "--json", JSON.stringify(args)], {
+        cwd,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          OMLX_BASE_URL: "http://fixture.invalid",
+          OMLX_API_KEY: "fixture-key",
+        },
+      }),
+  };
 }
 
 test("self-contained helper generates variants without workspace dependencies", async () => {
   const { cwd, invoke } = await fixture();
-  const result = invoke("image", { prompt: "A fixture", output: path.join(cwd, "picture.png"), variants: 2 });
+  const result = invoke("image", {
+    prompt: "A fixture",
+    output: path.join(cwd, "picture.png"),
+    variants: 2,
+  });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { operation: "generate", model: "fixture-image", files: [path.join(cwd, "picture_0.png"), path.join(cwd, "picture_1.png")] });
+  assert.deepEqual(JSON.parse(result.stdout), {
+    operation: "generate",
+    model: "fixture-image",
+    files: [path.join(cwd, "picture_0.png"), path.join(cwd, "picture_1.png")],
+  });
 
-  for (const file of JSON.parse(result.stdout).files) assert.equal(await readFile(file, "utf8"), "fixture-png");
+  for (const file of JSON.parse(result.stdout).files)
+    assert.equal(await readFile(file, "utf8"), "fixture-png");
   assert.doesNotMatch(result.stdout + result.stderr, /fixture-key/);
 });
 
 test("helper edits without modifying sources and refuses overwrite", async () => {
-  const { cwd, invoke } = await fixture(); const input = path.join(cwd, "source.png"), output = path.join(cwd, "edit.png");
+  const { cwd, invoke } = await fixture();
+  const input = path.join(cwd, "source.png"),
+    output = path.join(cwd, "edit.png");
   await writeFile(input, "original");
   const args = { prompt: "Keep the subject", output, sources: [input], strength: 0.3 };
-  const first = invoke("image", args); assert.equal(first.status, 0, first.stderr);
+  const first = invoke("image", args);
+  assert.equal(first.status, 0, first.stderr);
   assert.equal(JSON.parse(first.stdout).operation, "edit");
   assert.equal(await readFile(input, "utf8"), "original");
-  const second = invoke("image", args); assert.equal(second.status, 1); assert.match(second.stderr, /already exists/);
+  const second = invoke("image", args);
+  assert.equal(second.status, 1);
+  assert.match(second.stderr, /already exists/);
   assert.equal(await readFile(output, "utf8"), "fixture-png");
 });
 
 test("helper generates speech and transcribes local files", async () => {
-  const { cwd, invoke } = await fixture(); const speech = path.join(cwd, "narration.wav"), transcript = path.join(cwd, "transcript.txt");
-  const tts = invoke("speech", { input: "Hello", output: speech }); assert.equal(tts.status, 0, tts.stderr);
+  const { cwd, invoke } = await fixture();
+  const speech = path.join(cwd, "narration.wav"),
+    transcript = path.join(cwd, "transcript.txt");
+  const tts = invoke("speech", { input: "Hello", output: speech });
+  assert.equal(tts.status, 0, tts.stderr);
   assert.deepEqual(JSON.parse(tts.stdout), { model: "fixture-tts", file: speech });
   assert.equal(await readFile(speech, "utf8"), "fixture-wav");
-  const stt = invoke("transcribe", { input: speech, output: transcript }); assert.equal(stt.status, 0, stt.stderr);
+  const stt = invoke("transcribe", { input: speech, output: transcript });
+  assert.equal(stt.status, 0, stt.stderr);
   assert.equal(JSON.parse(stt.stdout).text, "A grounded fixture transcript.");
   assert.match(await readFile(transcript, "utf8"), /grounded fixture/);
 });
@@ -80,14 +119,41 @@ test("malformed CLI arguments fail before network or file writes", async () => {
   for (const [operation, args, expected] of [
     ["speech", { input: 123, output: path.join(cwd, "bad.wav") }, /Invalid speech arguments/],
     ["speech", { input: "hello", output: "relative.wav" }, /Path must be absolute/],
-    ["speech", { input: "hello", output: path.join(cwd, "bad.wav"), speed: 0 }, /Invalid speech arguments/],
-    ["image", { prompt: "test", output: path.join(cwd, "bad.png"), mask: "source.png" }, /require source images/],
-    ["image", { prompt: "test", output: path.join(cwd, "bad.png"), variants: 8 }, /Invalid image arguments/],
-    ["transcribe", { input: "", output: path.join(cwd, "bad.txt") }, /Invalid transcription arguments/],
-    ["transcribe", { input: path.join(cwd, "missing.wav"), output: "" }, /Invalid transcription arguments/],
-    ["transcribe", { input: path.join(cwd, "missing.wav"), output: path.join(cwd, "bad.txt"), model: "" }, /Invalid transcription arguments/],
+    [
+      "speech",
+      { input: "hello", output: path.join(cwd, "bad.wav"), speed: 0 },
+      /Invalid speech arguments/,
+    ],
+    [
+      "image",
+      { prompt: "test", output: path.join(cwd, "bad.png"), mask: "source.png" },
+      /require source images/,
+    ],
+    [
+      "image",
+      { prompt: "test", output: path.join(cwd, "bad.png"), variants: 8 },
+      /Invalid image arguments/,
+    ],
+    [
+      "transcribe",
+      { input: "", output: path.join(cwd, "bad.txt") },
+      /Invalid transcription arguments/,
+    ],
+    [
+      "transcribe",
+      { input: path.join(cwd, "missing.wav"), output: "" },
+      /Invalid transcription arguments/,
+    ],
+    [
+      "transcribe",
+      { input: path.join(cwd, "missing.wav"), output: path.join(cwd, "bad.txt"), model: "" },
+      /Invalid transcription arguments/,
+    ],
     ["unknown", {}, /Unknown operation/],
   ]) {
-    const result = invoke(operation, args); assert.equal(result.status, 1); assert.match(result.stderr, expected); assert.equal(result.stdout, "");
+    const result = invoke(operation, args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, expected);
+    assert.equal(result.stdout, "");
   }
 });

@@ -70,7 +70,11 @@ function usesDirectPythonTool(command) {
     } else if (atCommand && !token.quoted && /^[A-Za-z_][A-Za-z0-9_]*=/.test(token.word)) {
       continue;
     } else if (atCommand) {
-      if (!token.quoted && /^(?:python(?:\d+(?:\.\d+)*)?|pip(?:\d+(?:\.\d+)*)?|pipx|pytest|ruff)$/.test(token.word)) return true;
+      if (
+        !token.quoted &&
+        /^(?:python(?:\d+(?:\.\d+)*)?|pip(?:\d+(?:\.\d+)*)?|pipx|pytest|ruff)$/.test(token.word)
+      )
+        return true;
       atCommand = false;
     }
   }
@@ -102,7 +106,11 @@ if (process.argv[2] === "session" && event && typeof event === "object") {
   }
 
   output = { additionalContext: availability + guidance };
-} else if ((process.argv[2] === "shell" || process.argv[2] === "failure") && event && typeof event === "object") {
+} else if (
+  (process.argv[2] === "shell" || process.argv[2] === "failure") &&
+  event &&
+  typeof event === "object"
+) {
   let args = event.toolArgs;
 
   if (typeof args === "string") {
@@ -114,8 +122,12 @@ if (process.argv[2] === "session" && event && typeof event === "object") {
     }
   }
 
-  if ((event.toolName === "bash" || event.toolName === "powershell") &&
-      args && typeof args.command === "string" && usesDirectPythonTool(args.command)) {
+  if (
+    (event.toolName === "bash" || event.toolName === "powershell") &&
+    args &&
+    typeof args.command === "string" &&
+    usesDirectPythonTool(args.command)
+  ) {
     const message = `A Python command or tool was invoked directly. ${guidance}`;
 
     if (process.argv[2] === "failure") {

@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, cp, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  cp,
+  mkdtemp,
+  mkdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { basename, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,19 +22,29 @@ import { Value } from "@sinclair/typebox/value";
 import { createRecordingTools, runRecorder, type RecorderRuntime } from "../src/tools.ts";
 import { RecordingStateSchema, type RecordingState } from "../src/domain.ts";
 
-const script = fileURLToPath(new URL("../../../skills/screen-record/scripts/screen-record.mjs", import.meta.url));
+const script = fileURLToPath(
+  new URL("../../../skills/screen-record/scripts/screen-record.mjs", import.meta.url),
+);
 
 const mediaPreload = new URL("./fixtures/media-subprocess.mjs", import.meta.url).href;
 
 const invocation = { sessionId: "fixture", toolCallId: "fixture", toolName: "fixture" };
 
 function stateId(output: string) {
-  return createHash("sha256").update(process.platform === "win32" ? output.toLowerCase() : output).digest("hex").slice(0, 16);
+  return createHash("sha256")
+    .update(process.platform === "win32" ? output.toLowerCase() : output)
+    .digest("hex")
+    .slice(0, 16);
 }
 
 function stateDirectoryName(ownershipKnown = !!process.getuid) {
-  const user = ownershipKnown && process.getuid ? String(process.getuid()) :
-    createHash("sha256").update(`${userInfo().username}\0${userInfo().homedir}`).digest("hex").slice(0, 16);
+  const user =
+    ownershipKnown && process.getuid
+      ? String(process.getuid())
+      : createHash("sha256")
+          .update(`${userInfo().username}\0${userInfo().homedir}`)
+          .digest("hex")
+          .slice(0, 16);
 
   return `scarypilot-screen-record-${user}`;
 }
@@ -36,12 +56,16 @@ async function setup(mode = "") {
   await Promise.all([mkdir(cwd), mkdir(temporary)]);
 
   const runtime: RecorderRuntime = {
-    script, cwd: await realpath(cwd),
+    script,
+    cwd: await realpath(cwd),
     env: {
       ...process.env,
       NODE_OPTIONS: `--import=${mediaPreload}`,
-      TMPDIR: temporary, TMP: temporary, TEMP: temporary,
-      DISPLAY: ":fixture", RECORDER_FIXTURE_MODE: mode,
+      TMPDIR: temporary,
+      TMP: temporary,
+      TEMP: temporary,
+      DISPLAY: ":fixture",
+      RECORDER_FIXTURE_MODE: mode,
     },
   };
 
@@ -53,9 +77,17 @@ const Envelope = Type.Object({
   textResultForLlm: Type.String(),
 });
 
-type FixtureToolInput = Record<string, string | number | boolean | undefined | { x: number; y: number; width: number; height: number }>;
+type FixtureToolInput = Record<
+  string,
+  string | number | boolean | undefined | { x: number; y: number; width: number; height: number }
+>;
 
-async function call(runtime: RecorderRuntime, name: string, input: FixtureToolInput, signal?: AbortSignal) {
+async function call(
+  runtime: RecorderRuntime,
+  name: string,
+  input: FixtureToolInput,
+  signal?: AbortSignal,
+) {
   const tool = createRecordingTools(runtime).find((entry) => entry.name === name);
   assert.ok(tool);
   assert.ok(tool.handler);
@@ -73,7 +105,11 @@ function state(text: string): RecordingState {
 }
 
 async function start(runtime: RecorderRuntime, output = "raw.mp4") {
-  const result = await call(runtime, "screen_record_start", { output, captureApproved: true, videoInput: "0" });
+  const result = await call(runtime, "screen_record_start", {
+    output,
+    captureApproved: true,
+    videoInput: "0",
+  });
   assert.equal(result.resultType, "success", result.textResultForLlm);
   const value = state(result.textResultForLlm);
   assert.equal(value.status, "recording");
@@ -85,7 +121,11 @@ async function start(runtime: RecorderRuntime, output = "raw.mp4") {
 async function stop(runtime: RecorderRuntime, value: RecordingState, timeoutSeconds = 3) {
   assert.ok("recordingId" in value);
 
-  return call(runtime, "screen_record_stop", { output: value.output, recordingId: value.recordingId, timeoutSeconds });
+  return call(runtime, "screen_record_stop", {
+    output: value.output,
+    recordingId: value.recordingId,
+    timeoutSeconds,
+  });
 }
 
 function fixtureWindows(count = 2) {
@@ -126,10 +166,13 @@ test("bundle writes preserve CRLF manifests and stale helper contents are reject
 
     const manifest = join(extension, "bundle-manifest.json");
 
-    await writeFile(manifest, (await readFile(manifest, "utf8")).replace(/\r\n/g, "\n").replace(/\n/g, "\r\n"));
+    await writeFile(
+      manifest,
+      (await readFile(manifest, "utf8")).replace(/\r\n/g, "\n").replace(/\n/g, "\r\n"),
+    );
 
-    const runBundleCheck = (mode: "check" | "write" = "check") => spawnSync(
-      process.execPath, [join(extension, "tools", "check-bundle.mjs"), mode], {
+    const runBundleCheck = (mode: "check" | "write" = "check") =>
+      spawnSync(process.execPath, [join(extension, "tools", "check-bundle.mjs"), mode], {
         encoding: "utf8",
         timeout: 10000,
         windowsHide: true,
@@ -150,14 +193,19 @@ test("bundle writes preserve CRLF manifests and stale helper contents are reject
     assert.ok(rewrittenManifest.includes("\r\n"));
     assert.equal(rewrittenManifest.replace(/\r\n/g, "").includes("\n"), false);
 
-    await appendFile(join(copiedPlugin, "skills", "screen-record", "scripts", "screen-record.mjs"), "\n");
+    await appendFile(
+      join(copiedPlugin, "skills", "screen-record", "scripts", "screen-record.mjs"),
+      "\n",
+    );
 
     const stale = runBundleCheck();
 
     assert.ifError(stale.error);
     assert.notEqual(stale.status, 0);
     assert.match(stale.stderr, /Stale bundle/);
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("diagnostics and device discovery return bounded typed results without capture or narration", async () => {
@@ -171,10 +219,17 @@ test("diagnostics and device discovery return bounded typed results without capt
 
       assert.equal(diagnostic.permissionsVerified, false);
       assert.equal(diagnostic.platform, process.platform);
-      assert.ok(process.platform === "darwin" || process.platform === "linux" || process.platform === "win32");
-      assert.equal(diagnostic.captureDevice, name === "screen_record_devices" && process.platform === "win32"
-        ? "dshow"
-        : { darwin: "avfoundation", linux: "x11grab", win32: "gdigrab" }[process.platform]);
+      assert.ok(
+        process.platform === "darwin" ||
+          process.platform === "linux" ||
+          process.platform === "win32",
+      );
+      assert.equal(
+        diagnostic.captureDevice,
+        name === "screen_record_devices" && process.platform === "win32"
+          ? "dshow"
+          : { darwin: "avfoundation", linux: "x11grab", win32: "gdigrab" }[process.platform],
+      );
 
       if (name === "screen_record_doctor") {
         assert.equal(diagnostic.captureAvailable, true);
@@ -187,7 +242,9 @@ test("diagnostics and device discovery return bounded typed results without capt
 
     const idle = await call(fixture.runtime, "screen_record_status", { output: "raw.mp4" });
     assert.equal(state(idle.textResultForLlm).status, "not-recording");
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("recording survives command return and a new tool instance; stop is graceful and idempotent", async () => {
@@ -200,9 +257,14 @@ test("recording survives command return and a new tool instance; stop is gracefu
     const lockPath = recording.logPath.replace(/\.log$/, ".lock");
 
     assert.equal(await readFile(lockPath, "utf8"), recording.recordingId);
-    const current = await call({ ...fixture.runtime }, "screen_record_status", { output: "raw.mp4" });
+    const current = await call({ ...fixture.runtime }, "screen_record_status", {
+      output: "raw.mp4",
+    });
     assert.equal(state(current.textResultForLlm).status, "recording");
-    const wrong = await call(fixture.runtime, "screen_record_stop", { output: "raw.mp4", recordingId: "wrong" });
+    const wrong = await call(fixture.runtime, "screen_record_stop", {
+      output: "raw.mp4",
+      recordingId: "wrong",
+    });
     assert.equal(wrong.resultType, "failure");
     assert.match(wrong.textResultForLlm, /identity does not match/);
     const stopped = await stop(fixture.runtime, recording);
@@ -235,42 +297,67 @@ test("standalone stop requires the retained ID before requesting stop or returni
     assert.notEqual(recording.recordingId, original.recordingId);
 
     for (const id of [undefined, original.recordingId]) {
-      const result = spawnSync(process.execPath, [
-        script, "stop", "--output", recording.output,
-        ...(id ? ["--recording-id", id] : []),
-      ], {
-        cwd: fixture.runtime.cwd, env: fixture.runtime.env,
-        encoding: "utf8", timeout: 5000, windowsHide: true,
-      });
+      const result = spawnSync(
+        process.execPath,
+        [script, "stop", "--output", recording.output, ...(id ? ["--recording-id", id] : [])],
+        {
+          cwd: fixture.runtime.cwd,
+          env: fixture.runtime.env,
+          encoding: "utf8",
+          timeout: 5000,
+          windowsHide: true,
+        },
+      );
 
       assert.ifError(result.error);
       assert.notEqual(result.status, 0, "a delayed caller must not stop the replacement");
       assert.match(result.stderr, /recording identity does not match/);
-      await assert.rejects(readFile(recording.logPath.replace(/\.log$/, ".stop")), { code: "ENOENT" });
-      assert.equal(await readFile(recording.logPath.replace(/\.log$/, ".lock"), "utf8"), recording.recordingId);
-      const current = await call(fixture.runtime, "screen_record_status", { output: recording.output });
+      await assert.rejects(readFile(recording.logPath.replace(/\.log$/, ".stop")), {
+        code: "ENOENT",
+      });
+      assert.equal(
+        await readFile(recording.logPath.replace(/\.log$/, ".lock"), "utf8"),
+        recording.recordingId,
+      );
+      const current = await call(fixture.runtime, "screen_record_status", {
+        output: recording.output,
+      });
 
       assert.equal(state(current.textResultForLlm).status, "recording");
     }
 
-    const missingNative = await call(fixture.runtime, "screen_record_stop", { output: recording.output });
+    const missingNative = await call(fixture.runtime, "screen_record_stop", {
+      output: recording.output,
+    });
 
     assert.equal(missingNative.resultType, "failure");
     assert.match(missingNative.textResultForLlm, /recordingId/);
 
-    const stopped = await runRecorder(fixture.runtime, [
-      "stop", "--output", recording.output, "--recording-id", recording.recordingId,
-    ], 5000, RecordingStateSchema);
+    const stopped = await runRecorder(
+      fixture.runtime,
+      ["stop", "--output", recording.output, "--recording-id", recording.recordingId],
+      5000,
+      RecordingStateSchema,
+    );
 
     assert.equal(stopped.status, "stopped");
 
-    await assert.rejects(runRecorder(fixture.runtime, [
-      "stop", "--output", recording.output,
-    ], 5000, RecordingStateSchema), /recording identity does not match/);
+    await assert.rejects(
+      runRecorder(
+        fixture.runtime,
+        ["stop", "--output", recording.output],
+        5000,
+        RecordingStateSchema,
+      ),
+      /recording identity does not match/,
+    );
 
-    const repeated = await runRecorder(fixture.runtime, [
-      "stop", "--output", recording.output, "--recording-id", recording.recordingId,
-    ], 5000, RecordingStateSchema);
+    const repeated = await runRecorder(
+      fixture.runtime,
+      ["stop", "--output", recording.output, "--recording-id", recording.recordingId],
+      5000,
+      RecordingStateSchema,
+    );
 
     assert.deepEqual(repeated, stopped);
   } finally {
@@ -282,7 +369,10 @@ test("standalone stop requires the retained ID before requesting stop or returni
 test("standalone ID-less stop remains graceful only for genuinely ID-less legacy state", async () => {
   const fixture = await setup();
   const output = resolve(fixture.runtime.cwd, "legacy.mp4");
-  const directory = join(fixture.runtime.env.TMPDIR!, process.getuid ? "scarypilot-screen-record" : stateDirectoryName());
+  const directory = join(
+    fixture.runtime.env.TMPDIR!,
+    process.getuid ? "scarypilot-screen-record" : stateDirectoryName(),
+  );
   const statePath = join(directory, `${stateId(output)}.json`);
   const workerScript = fileURLToPath(new URL("./fixtures/legacy-worker.mjs", import.meta.url));
   let worker: ReturnType<typeof spawn> | undefined;
@@ -291,12 +381,16 @@ test("standalone ID-less stop remains graceful only for genuinely ID-less legacy
   try {
     await mkdir(directory);
     worker = spawn(process.execPath, [workerScript, statePath, output], {
-      env: fixture.runtime.env, stdio: "ignore", windowsHide: true,
+      env: fixture.runtime.env,
+      stdio: "ignore",
+      windowsHide: true,
     });
 
     ended = new Promise<void>((resolve, reject) => {
       worker!.once("error", reject);
-      worker!.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`Legacy fixture exited ${code}`)));
+      worker!.once("exit", (code) =>
+        code === 0 ? resolve() : reject(new Error(`Legacy fixture exited ${code}`)),
+      );
     });
 
     const deadline = Date.now() + 3000;
@@ -317,19 +411,35 @@ test("standalone ID-less stop remains graceful only for genuinely ID-less legacy
     assert.equal(state(current.textResultForLlm).status, "recording");
     assert.equal("recordingId" in JSON.parse(current.textResultForLlm), false);
 
-    await assert.rejects(runRecorder(fixture.runtime, [
-      "stop", "--output", output, "--recording-id", "unrelated-id",
-    ], 5000, RecordingStateSchema), /recording identity does not match/);
+    await assert.rejects(
+      runRecorder(
+        fixture.runtime,
+        ["stop", "--output", output, "--recording-id", "unrelated-id"],
+        5000,
+        RecordingStateSchema,
+      ),
+      /recording identity does not match/,
+    );
     await assert.rejects(readFile(statePath.replace(/\.json$/, ".stop")), { code: "ENOENT" });
 
-    const stopped = await runRecorder(fixture.runtime, ["stop", "--output", output], 5000, RecordingStateSchema);
+    const stopped = await runRecorder(
+      fixture.runtime,
+      ["stop", "--output", output],
+      5000,
+      RecordingStateSchema,
+    );
 
     assert.equal(stopped.status, "stopped");
     assert.equal("recordingId" in stopped, false);
     assert.equal(await readFile(output, "utf8"), "legacy fixture recording");
     await ended;
 
-    const repeated = await runRecorder(fixture.runtime, ["stop", "--output", output], 5000, RecordingStateSchema);
+    const repeated = await runRecorder(
+      fixture.runtime,
+      ["stop", "--output", output],
+      5000,
+      RecordingStateSchema,
+    );
 
     assert.deepEqual(repeated, stopped);
   } finally {
@@ -347,7 +457,11 @@ test("intent, paths, options, and existing sources are guarded before capture", 
 
   try {
     await writeFile(join(fixture.runtime.cwd, "source.mp4"), "original source");
-    await symlink(fixture.root, join(fixture.runtime.cwd, "escape"), process.platform === "win32" ? "junction" : "dir");
+    await symlink(
+      fixture.root,
+      join(fixture.runtime.cwd, "escape"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
 
     for (const input of [
       { output: "raw.mp4", videoInput: "0" },
@@ -364,8 +478,13 @@ test("intent, paths, options, and existing sources are guarded before capture", 
       assert.equal(result.resultType, "failure", JSON.stringify(input));
     }
 
-    assert.equal(await readFile(join(fixture.runtime.cwd, "source.mp4"), "utf8"), "original source");
-  } finally { await fixture.cleanup(); }
+    assert.equal(
+      await readFile(join(fixture.runtime.cwd, "source.mp4"), "utf8"),
+      "original source",
+    );
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("approved capture options map to the existing platform recorder without extra commands", async () => {
@@ -374,8 +493,12 @@ test("approved capture options map to the existing platform recorder without ext
 
   try {
     const result = await call(fixture.runtime, "screen_record_start", {
-      output: "options.mp4", captureApproved: true, audioApproved: true,
-      videoInput: "0", audioDevice: "1", fps: 60,
+      output: "options.mp4",
+      captureApproved: true,
+      audioApproved: true,
+      videoInput: "0",
+      audioDevice: "1",
+      fps: 60,
       region: { x: 100, y: 80, width: 1280, height: 720 },
     });
 
@@ -419,12 +542,16 @@ test("missing filesystem roots fail bounded native and standalone path resolutio
     for (const args of [
       [script, "status", "--output", "missing/raw.mp4"],
       [script, "stop", "--output", "missing/raw.mp4"],
-      ["--experimental-strip-types", fileURLToPath(new URL("./fixtures/missing-root-tool.mjs", import.meta.url))],
+      [
+        "--experimental-strip-types",
+        fileURLToPath(new URL("./fixtures/missing-root-tool.mjs", import.meta.url)),
+      ],
     ]) {
       const result = spawnSync(process.execPath, args, {
         cwd: fixture.runtime.cwd,
         env: { ...fixture.runtime.env, RECORDER_FIXTURE_SCRIPT: script },
-        encoding: "utf8", timeout: 2000,
+        encoding: "utf8",
+        timeout: 2000,
       });
 
       assert.ifError(result.error);
@@ -436,7 +563,9 @@ test("missing filesystem roots fail bounded native and standalone path resolutio
         assert.notEqual(result.status, 0);
       }
     }
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("selected Windows window startup allows bounded slow worker revalidation", async () => {
@@ -459,7 +588,9 @@ test("selected Windows window startup allows bounded slow worker revalidation", 
     const selected = JSON.parse(listed.textResultForLlm).windows[0].windowId;
 
     const started = await call(fixture.runtime, "screen_record_start", {
-      output: "slow-window.mp4", captureApproved: true, windowId: selected,
+      output: "slow-window.mp4",
+      captureApproved: true,
+      windowId: selected,
     });
 
     assert.equal(started.resultType, "success", started.textResultForLlm);
@@ -467,9 +598,14 @@ test("selected Windows window startup allows bounded slow worker revalidation", 
     assert.equal((await stop(fixture.runtime, recording)).resultType, "success");
   } finally {
     if (!recording && process.platform === "win32") {
-      const current = await call(fixture.runtime, "screen_record_status", { output: "slow-window.mp4" });
+      const current = await call(fixture.runtime, "screen_record_status", {
+        output: "slow-window.mp4",
+      });
 
-      if (current.resultType === "success" && JSON.parse(current.textResultForLlm).status === "recording") {
+      if (
+        current.resultType === "success" &&
+        JSON.parse(current.textResultForLlm).status === "recording"
+      ) {
         recording = state(current.textResultForLlm);
       }
     }
@@ -513,7 +649,9 @@ test("Windows window discovery returns bounded selectable IDs without exposing h
     assert.ok(!serialized.includes('"hwnd"'));
     assert.ok(!serialized.includes('"processStartTime"'));
     assert.ok(!serialized.includes("0x1"));
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("a selected Windows window reaches gdigrab by its opaque ID and stops normally", async () => {
@@ -525,7 +663,9 @@ test("a selected Windows window reaches gdigrab by its opaque ID and stops norma
 
     if (process.platform !== "win32") {
       const result = await call(fixture.runtime, "screen_record_start", {
-        output: "window.mp4", captureApproved: true, windowId: `w1_${"a".repeat(43)}`,
+        output: "window.mp4",
+        captureApproved: true,
+        windowId: `w1_${"a".repeat(43)}`,
       });
 
       assert.equal(result.resultType, "failure");
@@ -542,7 +682,9 @@ test("a selected Windows window reaches gdigrab by its opaque ID and stops norma
     const selected = discovery.windows[1];
 
     const started = await call(fixture.runtime, "screen_record_start", {
-      output: "window.mp4", captureApproved: true, windowId: selected.windowId,
+      output: "window.mp4",
+      captureApproved: true,
+      windowId: selected.windowId,
     });
 
     assert.equal(started.resultType, "success", started.textResultForLlm);
@@ -583,7 +725,9 @@ test("window selections reject desktop-only options and stale IDs before taking 
     const selected = JSON.parse(listed.textResultForLlm).windows[0].windowId;
 
     const conflict = await call(fixture.runtime, "screen_record_start", {
-      output: "conflict.mp4", captureApproved: true, windowId: selected,
+      output: "conflict.mp4",
+      captureApproved: true,
+      windowId: selected,
       region: { x: 0, y: 0, width: 800, height: 600 },
     });
 
@@ -591,13 +735,17 @@ test("window selections reject desktop-only options and stale IDs before taking 
     assert.match(conflict.textResultForLlm, /cannot be combined with videoInput or region/);
 
     const stale = await call(fixture.runtime, "screen_record_start", {
-      output: "stale.mp4", captureApproved: true, windowId: `w1_${"a".repeat(43)}`,
+      output: "stale.mp4",
+      captureApproved: true,
+      windowId: `w1_${"a".repeat(43)}`,
     });
 
     assert.equal(stale.resultType, "failure");
     assert.match(stale.textResultForLlm, /selected window is stale or unavailable/);
     await assert.rejects(readFile(resolve(fixture.runtime.cwd, "stale.mp4")), { code: "ENOENT" });
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("worker revalidates a selected window and releases only its startup lock if it disappears", async () => {
@@ -615,11 +763,7 @@ test("worker revalidates a selected window and releases only its startup lock if
     const output = resolve(fixture.runtime.cwd, "disappeared.mp4");
     const selected = JSON.parse(listed.textResultForLlm).windows[0].windowId;
 
-    const lock = join(
-      fixture.runtime.env.TMPDIR!,
-      stateDirectoryName(),
-      `${stateId(output)}.lock`,
-    );
+    const lock = join(fixture.runtime.env.TMPDIR!, stateDirectoryName(), `${stateId(output)}.lock`);
 
     const logPath = join(
       fixture.runtime.env.TMPDIR!,
@@ -628,7 +772,9 @@ test("worker revalidates a selected window and releases only its startup lock if
     );
 
     const result = await call(fixture.runtime, "screen_record_start", {
-      output: "disappeared.mp4", captureApproved: true, windowId: selected,
+      output: "disappeared.mp4",
+      captureApproved: true,
+      windowId: selected,
     });
 
     const log = await readFile(logPath, "utf8");
@@ -638,7 +784,9 @@ test("worker revalidates a selected window and releases only its startup lock if
     assert.match(log, /selected window is stale or unavailable/);
     await assert.rejects(readFile(lock), { code: "ENOENT" });
     await assert.rejects(readFile(output), { code: "ENOENT" });
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("dangling and existing output leaf symlinks are rejected before recorder invocation", async () => {
@@ -650,17 +798,30 @@ test("dangling and existing output leaf symlinks are rejected before recorder in
     const markerScript = join(fixture.root, "marker.mjs");
 
     await mkdir(outside);
-    await writeFile(markerScript, `import { writeFileSync } from "node:fs";
+    await writeFile(
+      markerScript,
+      `import { writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(invoked)}, "invoked");
-`);
+`,
+    );
     await symlink(join(outside, "missing.mp4"), join(fixture.runtime.cwd, "dangling.mp4"), "file");
     await writeFile(join(outside, "existing.mp4"), "outside source");
-    await symlink(join(outside, "existing.mp4"), join(fixture.runtime.cwd, "existing-link.mp4"), "file");
+    await symlink(
+      join(outside, "existing.mp4"),
+      join(fixture.runtime.cwd, "existing-link.mp4"),
+      "file",
+    );
 
     for (const output of ["dangling.mp4", "existing-link.mp4"]) {
-      const result = await call({ ...fixture.runtime, script: markerScript }, "screen_record_start", {
-        output, captureApproved: true, videoInput: "0",
-      });
+      const result = await call(
+        { ...fixture.runtime, script: markerScript },
+        "screen_record_start",
+        {
+          output,
+          captureApproved: true,
+          videoInput: "0",
+        },
+      );
 
       assert.equal(result.resultType, "failure");
       assert.match(result.textResultForLlm, /output.*symlink/i);
@@ -669,7 +830,9 @@ writeFileSync(${JSON.stringify(invoked)}, "invoked");
     await assert.rejects(readFile(invoked), { code: "ENOENT" });
     await assert.rejects(readFile(join(outside, "missing.mp4")), { code: "ENOENT" });
     assert.equal(await readFile(join(outside, "existing.mp4"), "utf8"), "outside source");
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("validated canonical parents give aliases one recording identity", async () => {
@@ -680,7 +843,11 @@ test("validated canonical parents give aliases one recording identity", async ()
     const directory = join(fixture.runtime.cwd, "real");
 
     await mkdir(directory);
-    await symlink(directory, join(fixture.runtime.cwd, "alias"), process.platform === "win32" ? "junction" : "dir");
+    await symlink(
+      directory,
+      join(fixture.runtime.cwd, "alias"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
     recording = await start(fixture.runtime, "alias/raw.mp4");
     assert.equal(recording.output, join(directory, "raw.mp4"));
 
@@ -736,7 +903,10 @@ test("foreign legacy state cannot block user-scoped recording and same-owner sta
     const legacy = join(fixture.runtime.env.TMPDIR!, "scarypilot-screen-record");
 
     await mkdir(legacy);
-    await writeFile(join(legacy, `${stateId(resolve(fixture.runtime.cwd, "raw.mp4"))}.lock`), "another-user");
+    await writeFile(
+      join(legacy, `${stateId(resolve(fixture.runtime.cwd, "raw.mp4"))}.lock`),
+      "another-user",
+    );
     fixture.runtime.env.RECORDER_FIXTURE_FOREIGN_LEGACY = "1";
     recording = await start(fixture.runtime);
     assert.ok("statePath" in recording);
@@ -745,7 +915,10 @@ test("foreign legacy state cannot block user-scoped recording and same-owner sta
     const stopped = await stop(fixture.runtime, recording);
 
     assert.equal(stopped.resultType, "success", stopped.textResultForLlm);
-    assert.equal(await readFile(join(legacy, `${stateId(recording.output)}.lock`), "utf8"), "another-user");
+    assert.equal(
+      await readFile(join(legacy, `${stateId(recording.output)}.lock`), "utf8"),
+      "another-user",
+    );
     fixture.runtime.env.RECORDER_FIXTURE_FOREIGN_LEGACY = "0";
 
     const oldOutput = resolve(fixture.runtime.cwd, "legacy.mp4");
@@ -753,17 +926,23 @@ test("foreign legacy state cannot block user-scoped recording and same-owner sta
     await writeFile(join(legacy, `${stateId(oldOutput)}.log`), "");
     recording = await start(fixture.runtime, "legacy.mp4");
     assert.ok("statePath" in recording);
-    assert.equal(basename(resolve(recording.statePath, "..")), process.getuid ? "scarypilot-screen-record" : stateDirectoryName());
+    assert.equal(
+      basename(resolve(recording.statePath, "..")),
+      process.getuid ? "scarypilot-screen-record" : stateDirectoryName(),
+    );
 
     const current = await call(fixture.runtime, "screen_record_status", { output: oldOutput });
 
     assert.equal(current.resultType, "success", current.textResultForLlm);
     assert.equal(state(current.textResultForLlm).status, "recording");
 
-    await assert.rejects(runRecorder(fixture.runtime, [
-      "stop", "--output", oldOutput,
-    ], 5000, RecordingStateSchema), /recording identity does not match/);
-    await assert.rejects(readFile(recording.statePath.replace(/\.json$/, ".stop")), { code: "ENOENT" });
+    await assert.rejects(
+      runRecorder(fixture.runtime, ["stop", "--output", oldOutput], 5000, RecordingStateSchema),
+      /recording identity does not match/,
+    );
+    await assert.rejects(readFile(recording.statePath.replace(/\.json$/, ".stop")), {
+      code: "ENOENT",
+    });
 
     const legacyStop = await stop(fixture.runtime, recording);
 
@@ -786,9 +965,17 @@ test("stop rejects exited-controller locks and tolerates only missing ownership 
     const now = new Date().toISOString();
 
     const terminal = {
-      status: "stopped", output, statePath, logPath: statePath.replace(/\.json$/, ".log"),
-      workerPid: process.pid, ffmpegPid: process.pid, recordingId: "retained-id",
-      startedAt: now, updatedAt: now, endedAt: now, exitCode: 0,
+      status: "stopped",
+      output,
+      statePath,
+      logPath: statePath.replace(/\.json$/, ".log"),
+      workerPid: process.pid,
+      ffmpegPid: process.pid,
+      recordingId: "retained-id",
+      startedAt: now,
+      updatedAt: now,
+      endedAt: now,
+      exitCode: 0,
     };
 
     await mkdir(directory);
@@ -798,17 +985,23 @@ test("stop rejects exited-controller locks and tolerates only missing ownership 
     fixture.runtime.env.RECORDER_FIXTURE_EXITED_PID = String(process.pid);
 
     const abandoned = await call(fixture.runtime, "screen_record_stop", {
-      output, recordingId: terminal.recordingId,
+      output,
+      recordingId: terminal.recordingId,
     });
 
-    assert.equal(abandoned.resultType, "failure", "remaining lock must never be reported as successful finalization");
+    assert.equal(
+      abandoned.resultType,
+      "failure",
+      "remaining lock must never be reported as successful finalization",
+    );
     assert.match(abandoned.textResultForLlm, /worker exited.*finalization.*incomplete/);
     assert.equal(await readFile(lock, "utf8"), terminal.recordingId);
 
     fixture.runtime.env.RECORDER_FIXTURE_MODE = "stop-lock-read-EACCES";
 
     const unreadable = await call(fixture.runtime, "screen_record_stop", {
-      output, recordingId: terminal.recordingId,
+      output,
+      recordingId: terminal.recordingId,
     });
 
     assert.equal(unreadable.resultType, "failure");
@@ -817,13 +1010,16 @@ test("stop rejects exited-controller locks and tolerates only missing ownership 
     fixture.runtime.env.RECORDER_FIXTURE_MODE = "stop-lock-read-ENOENT";
 
     const released = await call(fixture.runtime, "screen_record_stop", {
-      output, recordingId: terminal.recordingId,
+      output,
+      recordingId: terminal.recordingId,
     });
 
     assert.equal(released.resultType, "success", released.textResultForLlm);
     assert.equal(state(released.textResultForLlm).status, "stopped");
     await assert.rejects(readFile(lock), { code: "ENOENT" });
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("controller retains ownership through log-close failure persistence", async () => {
@@ -835,7 +1031,9 @@ test("controller retains ownership through log-close failure persistence", async
     fixture.runtime.env.RECORDER_FIXTURE_CLOSE_MARKER = marker;
 
     const result = await call(fixture.runtime, "screen_record_start", {
-      output: "raw.mp4", captureApproved: true, videoInput: "0",
+      output: "raw.mp4",
+      captureApproved: true,
+      videoInput: "0",
     });
 
     assert.equal(result.resultType, "failure");
@@ -851,8 +1049,12 @@ test("controller retains ownership through log-close failure persistence", async
     assert.ok("exitCode" in terminal);
     assert.equal(terminal.exitCode, 1);
     assert.ok("statePath" in terminal);
-    await assert.rejects(readFile(terminal.statePath.replace(/\.json$/, ".lock")), { code: "ENOENT" });
-  } finally { await fixture.cleanup(); }
+    await assert.rejects(readFile(terminal.statePath.replace(/\.json$/, ".lock")), {
+      code: "ENOENT",
+    });
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("heartbeat persistence failures gracefully stop media and surface failure without orphaning capture", async () => {
@@ -873,15 +1075,23 @@ test("heartbeat persistence failures gracefully stop media and surface failure w
 
       const deadline = Date.now() + 4000;
 
-      let current = await call(fixture.runtime, "screen_record_status", { output: recording.output });
+      let current = await call(fixture.runtime, "screen_record_status", {
+        output: recording.output,
+      });
 
-      while (Date.now() < deadline && ["recording", "stopping"].includes(JSON.parse(current.textResultForLlm).status)) {
+      while (
+        Date.now() < deadline &&
+        ["recording", "stopping"].includes(JSON.parse(current.textResultForLlm).status)
+      ) {
         await sleep(100);
         current = await call(fixture.runtime, "screen_record_status", { output: recording.output });
       }
 
       assert.equal(current.resultType, "success", current.textResultForLlm);
-      assert.equal(await readFile(`${recording.output}.stop-requested`, "utf8"), "graceful stdin stop");
+      assert.equal(
+        await readFile(`${recording.output}.stop-requested`, "utf8"),
+        "graceful stdin stop",
+      );
 
       for (const pid of [recording.workerPid, recording.ffmpegPid]) {
         const exitDeadline = Date.now() + 4000;
@@ -903,7 +1113,9 @@ test("heartbeat persistence failures gracefully stop media and surface failure w
 
       assert.match(await readFile(recording.logPath, "utf8"), /fixture heartbeat .* failure/);
 
-      const finalResult = await call(fixture.runtime, "screen_record_status", { output: recording.output });
+      const finalResult = await call(fixture.runtime, "screen_record_status", {
+        output: recording.output,
+      });
 
       assert.equal(finalResult.resultType, "success", finalResult.textResultForLlm);
 
@@ -937,9 +1149,16 @@ test("legacy resolve-based symlink identities remain discoverable and stoppable"
     await mkdir(legacy);
     await writeFile(join(legacy, `${oldId}.log`), "");
 
-    const cli = spawnSync(process.execPath, [script, "start", "--output", output, "--video-input", "0"], {
-      cwd: fixture.runtime.cwd, env: fixture.runtime.env, encoding: "utf8", timeout: 7000,
-    });
+    const cli = spawnSync(
+      process.execPath,
+      [script, "start", "--output", output, "--video-input", "0"],
+      {
+        cwd: fixture.runtime.cwd,
+        env: fixture.runtime.env,
+        encoding: "utf8",
+        timeout: 7000,
+      },
+    );
 
     assert.equal(cli.status, 0, cli.stderr);
 
@@ -947,9 +1166,16 @@ test("legacy resolve-based symlink identities remain discoverable and stoppable"
 
     assert.ok("statePath" in recording);
     assert.ok("recordingId" in recording);
-    assert.equal(recording.statePath, process.getuid
-      ? join(legacy, `${oldId}.json.${recording.recordingId}.json`)
-      : join(fixture.runtime.env.TMPDIR!, stateDirectoryName(), `${stateId(await realpath(output))}.json.${recording.recordingId}.json`));
+    assert.equal(
+      recording.statePath,
+      process.getuid
+        ? join(legacy, `${oldId}.json.${recording.recordingId}.json`)
+        : join(
+            fixture.runtime.env.TMPDIR!,
+            stateDirectoryName(),
+            `${stateId(await realpath(output))}.json.${recording.recordingId}.json`,
+          ),
+    );
 
     if (!process.getuid) {
       assert.equal(await readFile(join(legacy, `${oldId}.log`), "utf8"), "");
@@ -964,7 +1190,9 @@ test("legacy resolve-based symlink identities remain discoverable and stoppable"
 
     assert.equal(stopped.resultType, "success", stopped.textResultForLlm);
     assert.equal(state(stopped.textResultForLlm).status, "stopped");
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("PowerShell probe timeout and output overflow are bounded and fall back explicitly", async () => {
@@ -992,14 +1220,18 @@ test("PowerShell probe timeout and output overflow are bounded and fall back exp
       assert.ok(Date.now() - started < 5000);
 
       const cli = spawnSync(process.execPath, [script, "windows", "--json"], {
-        cwd: fixture.runtime.cwd, env: fixture.runtime.env, encoding: "utf8",
+        cwd: fixture.runtime.cwd,
+        env: fixture.runtime.env,
+        encoding: "utf8",
         timeout: 5000,
       });
 
       assert.equal(cli.status, 0, cli.stderr);
       assert.match(cli.stderr, /PowerShell probe pwsh.exe failed/);
     }
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("startup lock write and close failures release only this attempt's lock and allow retry", async () => {
@@ -1010,7 +1242,11 @@ test("startup lock write and close failures release only this attempt's lock and
     try {
       const output = resolve(fixture.runtime.cwd, "lock-failure.mp4");
 
-      const lock = join(fixture.runtime.env.TMPDIR!, stateDirectoryName(), `${stateId(output)}.lock`);
+      const lock = join(
+        fixture.runtime.env.TMPDIR!,
+        stateDirectoryName(),
+        `${stateId(output)}.lock`,
+      );
 
       const closed = join(fixture.root, "closed");
 
@@ -1020,19 +1256,28 @@ test("startup lock write and close failures release only this attempt's lock and
         ...fixture.runtime,
         script: fileURLToPath(new URL("./fixtures/lock-failure.mjs", import.meta.url)),
         env: {
-          ...fixture.runtime.env, RECORDER_FIXTURE_SCRIPT: script,
+          ...fixture.runtime.env,
+          RECORDER_FIXTURE_SCRIPT: script,
           RECORDER_FIXTURE_LOCK_FAILURE: failure,
-          RECORDER_FIXTURE_CLOSED_MARKER: closed, RECORDER_FIXTURE_SPAWN_MARKER: spawned,
+          RECORDER_FIXTURE_CLOSED_MARKER: closed,
+          RECORDER_FIXTURE_SPAWN_MARKER: spawned,
           RECORDER_FIXTURE_REPLACE_LOCK: failure === "replacement" ? "1" : "0",
         },
       };
 
       const result = await call(failing, "screen_record_start", {
-        output, captureApproved: true, videoInput: "0",
+        output,
+        captureApproved: true,
+        videoInput: "0",
       });
 
       assert.equal(result.resultType, "failure");
-      assert.match(result.textResultForLlm, failure === "close" ? /fixture lock close failed with EIO/ : /fixture lock write failed with ENOSPC/);
+      assert.match(
+        result.textResultForLlm,
+        failure === "close"
+          ? /fixture lock close failed with EIO/
+          : /fixture lock write failed with ENOSPC/,
+      );
       assert.equal(await readFile(closed, "utf8"), "owned descriptor closed");
       await assert.rejects(readFile(spawned), { code: "ENOENT" });
       await assert.rejects(readFile(output), { code: "ENOENT" });
@@ -1061,7 +1306,11 @@ test("a corrupt stale log directory releases the startup lock before reporting f
     const lock = log.replace(/\.log$/, ".lock");
     await mkdir(log, { recursive: true });
 
-    const result = await call(fixture.runtime, "screen_record_start", { output, captureApproved: true, videoInput: "0" });
+    const result = await call(fixture.runtime, "screen_record_start", {
+      output,
+      captureApproved: true,
+      videoInput: "0",
+    });
     assert.equal(result.resultType, "failure");
     assert.match(result.textResultForLlm, /EISDIR|ERR_FS_EISDIR|EPERM/);
     await assert.rejects(readFile(lock), { code: "ENOENT" });
@@ -1076,23 +1325,32 @@ test("a corrupt stale log directory releases the startup lock before reporting f
 
 test("every post-claim setup failure rolls back only the owned file and surfaces rollback errors", async () => {
   for (const scenario of [
-    { artifact: "json" }, { artifact: "stop" }, { artifact: "log" },
-    { artifact: "log", replacement: "identity" }, { artifact: "log", replacement: "owner" },
-    { artifact: "log", rollback: "read" }, { artifact: "log", rollback: "remove" },
+    { artifact: "json" },
+    { artifact: "stop" },
+    { artifact: "log" },
+    { artifact: "log", replacement: "identity" },
+    { artifact: "log", replacement: "owner" },
+    { artifact: "log", rollback: "read" },
+    { artifact: "log", rollback: "remove" },
   ]) {
     const fixture = await setup();
     let recording: RecordingState | undefined;
 
     try {
       const output = resolve(fixture.runtime.cwd, "setup-failure.mp4");
-      const lock = join(fixture.runtime.env.TMPDIR!, stateDirectoryName(), `${stateId(output)}.lock`);
+      const lock = join(
+        fixture.runtime.env.TMPDIR!,
+        stateDirectoryName(),
+        `${stateId(output)}.lock`,
+      );
       const spawned = join(fixture.root, "spawned");
 
       const failing: RecorderRuntime = {
         ...fixture.runtime,
         script: fileURLToPath(new URL("./fixtures/setup-failure.mjs", import.meta.url)),
         env: {
-          ...fixture.runtime.env, RECORDER_FIXTURE_SCRIPT: script,
+          ...fixture.runtime.env,
+          RECORDER_FIXTURE_SCRIPT: script,
           RECORDER_FIXTURE_SETUP_ARTIFACT: scenario.artifact,
           RECORDER_FIXTURE_SETUP_REPLACEMENT: scenario.replacement ?? "",
           RECORDER_FIXTURE_ROLLBACK_ERROR: scenario.rollback ?? "",
@@ -1100,7 +1358,11 @@ test("every post-claim setup failure rolls back only the owned file and surfaces
         },
       };
 
-      const result = await call(failing, "screen_record_start", { output, captureApproved: true, videoInput: "0" });
+      const result = await call(failing, "screen_record_start", {
+        output,
+        captureApproved: true,
+        videoInput: "0",
+      });
       assert.equal(result.resultType, "failure");
       assert.match(result.textResultForLlm, /fixture stale artifact removal failed with EIO/);
       await assert.rejects(readFile(spawned), { code: "ENOENT" });
@@ -1111,7 +1373,10 @@ test("every post-claim setup failure rolls back only the owned file and surfaces
       } else if (scenario.replacement === "owner") {
         assert.equal(await readFile(lock, "utf8"), "replacement-owner");
       } else if (scenario.rollback) {
-        assert.match(result.textResultForLlm, /lock cleanup failed: fixture rollback .* failed with EACCES/);
+        assert.match(
+          result.textResultForLlm,
+          /lock cleanup failed: fixture rollback .* failed with EACCES/,
+        );
         assert.match(await readFile(lock, "utf8"), /^[0-9a-f-]{36}$/);
       } else {
         await assert.rejects(readFile(lock), { code: "ENOENT" });
@@ -1139,10 +1404,17 @@ test("confirmed worker spawn failure preserves its error, removes its owned lock
       env: { ...fixture.runtime.env, RECORDER_FIXTURE_SCRIPT: script },
     };
 
-    const result = await call(failing, "screen_record_start", { output, captureApproved: true, videoInput: "0" });
+    const result = await call(failing, "screen_record_start", {
+      output,
+      captureApproved: true,
+      videoInput: "0",
+    });
 
     assert.equal(result.resultType, "failure");
-    assert.match(result.textResultForLlm, /could not start detached recording worker: fixture worker spawn failed with EAGAIN/);
+    assert.match(
+      result.textResultForLlm,
+      /could not start detached recording worker: fixture worker spawn failed with EAGAIN/,
+    );
     assert.equal(await readFile(`${output}.spawn-attempt`, "utf8"), "no worker created");
     await assert.rejects(readFile(output), { code: "ENOENT" });
     await assert.rejects(readFile(lock), { code: "ENOENT" });
@@ -1168,16 +1440,26 @@ test("spawn failure never removes a lock whose owner changed", async () => {
     const failing: RecorderRuntime = {
       ...fixture.runtime,
       script: fileURLToPath(new URL("./fixtures/spawn-failure.mjs", import.meta.url)),
-      env: { ...fixture.runtime.env, RECORDER_FIXTURE_SCRIPT: script, RECORDER_FIXTURE_REPLACE_LOCK: "1" },
+      env: {
+        ...fixture.runtime.env,
+        RECORDER_FIXTURE_SCRIPT: script,
+        RECORDER_FIXTURE_REPLACE_LOCK: "1",
+      },
     };
 
-    const result = await call(failing, "screen_record_start", { output, captureApproved: true, videoInput: "0" });
+    const result = await call(failing, "screen_record_start", {
+      output,
+      captureApproved: true,
+      videoInput: "0",
+    });
 
     assert.equal(result.resultType, "failure");
     assert.match(result.textResultForLlm, /fixture worker spawn failed with EAGAIN/);
     assert.equal(await readFile(lock, "utf8"), "replacement-owner");
     await assert.rejects(readFile(output), { code: "ENOENT" });
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("worker startup log and spawn failures release ownership, persist diagnostics, and allow retry", async () => {
@@ -1192,8 +1474,14 @@ test("worker startup log and spawn failures release ownership, persist diagnosti
       const recordingId = "11111111-1111-4111-8111-111111111111";
 
       const config = {
-        output, recordingId, fps: 30, videoInput: "0",
-        lock: `${base}.lock`, log: `${base}.log`, state: `${base}.json`, stop: `${base}.stop`,
+        output,
+        recordingId,
+        fps: 30,
+        videoInput: "0",
+        lock: `${base}.lock`,
+        log: `${base}.log`,
+        state: `${base}.json`,
+        stop: `${base}.stop`,
       };
 
       const spawned = join(fixture.root, "spawned");
@@ -1201,17 +1489,22 @@ test("worker startup log and spawn failures release ownership, persist diagnosti
       await mkdir(directory);
       await writeFile(config.lock, recordingId);
 
-      const result = spawnSync(process.execPath, [
-        script, "_capture", "--config", Buffer.from(JSON.stringify(config)).toString("base64url"),
-      ], {
-        cwd: fixture.runtime.cwd, encoding: "utf8", timeout: 5000,
-        env: {
-          ...fixture.runtime.env,
-          NODE_OPTIONS: `${fixture.runtime.env.NODE_OPTIONS} --import=${new URL("./fixtures/worker-startup-failure.mjs", import.meta.url).href}`,
-          RECORDER_FIXTURE_STARTUP_FAILURE: failure,
-          RECORDER_FIXTURE_SPAWN_MARKER: spawned, RECORDER_FIXTURE_CLOSED_MARKER: closed,
+      const result = spawnSync(
+        process.execPath,
+        [script, "_capture", "--config", Buffer.from(JSON.stringify(config)).toString("base64url")],
+        {
+          cwd: fixture.runtime.cwd,
+          encoding: "utf8",
+          timeout: 5000,
+          env: {
+            ...fixture.runtime.env,
+            NODE_OPTIONS: `${fixture.runtime.env.NODE_OPTIONS} --import=${new URL("./fixtures/worker-startup-failure.mjs", import.meta.url).href}`,
+            RECORDER_FIXTURE_STARTUP_FAILURE: failure,
+            RECORDER_FIXTURE_SPAWN_MARKER: spawned,
+            RECORDER_FIXTURE_CLOSED_MARKER: closed,
+          },
         },
-      });
+      );
 
       assert.ifError(result.error);
       assert.equal(result.status, 1);
@@ -1250,41 +1543,70 @@ test("worker startup rollback preserves replacement files and reports cleanup fa
         const recordingId = "11111111-1111-4111-8111-111111111111";
 
         const config = {
-          output: join(fixture.runtime.cwd, "absent.mp4"), recordingId, fps: 30, videoInput: "0",
-          lock: `${base}.lock`, log: `${base}.log`, state: `${base}.json`, stop: `${base}.stop`,
+          output: join(fixture.runtime.cwd, "absent.mp4"),
+          recordingId,
+          fps: 30,
+          videoInput: "0",
+          lock: `${base}.lock`,
+          log: `${base}.log`,
+          state: `${base}.json`,
+          stop: `${base}.stop`,
         };
 
         await writeFile(config.lock, recordingId);
         const replacement = ["identity", "owner"].includes(scenario);
 
-        const result = spawnSync(process.execPath, [
-          script, "_capture", "--config", Buffer.from(JSON.stringify(config)).toString("base64url"),
-        ], {
-          cwd: fixture.runtime.cwd, encoding: "utf8", timeout: 5000,
-          env: {
-            ...fixture.runtime.env,
-            NODE_OPTIONS: `${fixture.runtime.env.NODE_OPTIONS} --import=${new URL("./fixtures/worker-startup-failure.mjs", import.meta.url).href}`,
-            RECORDER_FIXTURE_STARTUP_FAILURE: failure,
-            RECORDER_FIXTURE_STARTUP_REPLACEMENT: replacement ? scenario : "",
-            RECORDER_FIXTURE_STARTUP_CLEANUP: replacement ? "" : scenario,
-            RECORDER_FIXTURE_SPAWN_MARKER: `${base}.spawned`,
-            RECORDER_FIXTURE_CLOSED_MARKER: `${base}.closed`,
+        const result = spawnSync(
+          process.execPath,
+          [
+            script,
+            "_capture",
+            "--config",
+            Buffer.from(JSON.stringify(config)).toString("base64url"),
+          ],
+          {
+            cwd: fixture.runtime.cwd,
+            encoding: "utf8",
+            timeout: 5000,
+            env: {
+              ...fixture.runtime.env,
+              NODE_OPTIONS: `${fixture.runtime.env.NODE_OPTIONS} --import=${new URL("./fixtures/worker-startup-failure.mjs", import.meta.url).href}`,
+              RECORDER_FIXTURE_STARTUP_FAILURE: failure,
+              RECORDER_FIXTURE_STARTUP_REPLACEMENT: replacement ? scenario : "",
+              RECORDER_FIXTURE_STARTUP_CLEANUP: replacement ? "" : scenario,
+              RECORDER_FIXTURE_SPAWN_MARKER: `${base}.spawned`,
+              RECORDER_FIXTURE_CLOSED_MARKER: `${base}.closed`,
+            },
           },
-        });
+        );
 
         assert.ifError(result.error);
         assert.equal(result.status, 1);
         assert.match(result.stderr, /fixture worker (log open|spawn) failed with EACCES/);
 
         if (replacement) {
-          assert.equal(await readFile(config.lock, "utf8"), scenario === "owner" ? "replacement-owner" : recordingId);
+          assert.equal(
+            await readFile(config.lock, "utf8"),
+            scenario === "owner" ? "replacement-owner" : recordingId,
+          );
           assert.equal(await readFile(config.state, "utf8"), "replacement state");
           assert.equal(await readFile(config.log, "utf8"), "replacement log");
           assert.match(result.stderr, /ownership changed.*preserved/);
         } else {
-          assert.match(result.stderr, new RegExp(`fixture startup ${{
-            read: "ownership read", remove: "lock removal", state: "state persistence", close: "log close", log: "log write",
-          }[scenario]} failed`));
+          assert.match(
+            result.stderr,
+            new RegExp(
+              `fixture startup ${
+                {
+                  read: "ownership read",
+                  remove: "lock removal",
+                  state: "state persistence",
+                  close: "log close",
+                  log: "log write",
+                }[scenario]
+              } failed`,
+            ),
+          );
 
           if (scenario === "read" || scenario === "remove") {
             assert.equal(await readFile(config.lock, "utf8"), recordingId);
@@ -1297,12 +1619,17 @@ test("worker startup rollback preserves replacement files and reports cleanup fa
           }
 
           if (scenario === "state" && failure !== "log") {
-            assert.match(await readFile(config.log, "utf8"), /fixture startup state persistence failed/);
+            assert.match(
+              await readFile(config.log, "utf8"),
+              /fixture startup state persistence failed/,
+            );
           }
         }
 
         await assert.rejects(readFile(config.output), { code: "ENOENT" });
-      } finally { await fixture.cleanup(); }
+      } finally {
+        await fixture.cleanup();
+      }
     }
   }
 });
@@ -1315,25 +1642,37 @@ test("detached startup reports worker log-open failure instead of silently stran
     fixture.runtime.env.RECORDER_FIXTURE_STARTUP_FAILURE = "log";
 
     const result = await call(fixture.runtime, "screen_record_start", {
-      output: "log-failure.mp4", captureApproved: true, videoInput: "0",
+      output: "log-failure.mp4",
+      captureApproved: true,
+      videoInput: "0",
     });
 
     assert.equal(result.resultType, "failure");
     assert.match(result.textResultForLlm, /fixture worker log open failed with EACCES/);
     fixture.runtime.env.RECORDER_FIXTURE_STARTUP_FAILURE = "";
-    const current = await call(fixture.runtime, "screen_record_status", { output: "log-failure.mp4" });
+    const current = await call(fixture.runtime, "screen_record_status", {
+      output: "log-failure.mp4",
+    });
     assert.equal(current.resultType, "success", current.textResultForLlm);
     assert.equal(state(current.textResultForLlm).status, "failed");
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("an interrupted startup lock is actionable and never silently replaced", async () => {
   const fixture = await setup();
 
   try {
-    const output = resolve(fixture.runtime.cwd, process.platform === "win32" ? "Pending.mp4" : "pending.mp4");
+    const output = resolve(
+      fixture.runtime.cwd,
+      process.platform === "win32" ? "Pending.mp4" : "pending.mp4",
+    );
     const id = stateId(output);
-    const directory = join(fixture.runtime.env.TMPDIR!, process.getuid ? "scarypilot-screen-record" : stateDirectoryName());
+    const directory = join(
+      fixture.runtime.env.TMPDIR!,
+      process.getuid ? "scarypilot-screen-record" : stateDirectoryName(),
+    );
     const lock = join(directory, `${id}.lock`);
 
     await mkdir(directory);
@@ -1346,12 +1685,18 @@ test("an interrupted startup lock is actionable and never silently replaced", as
     assert.equal(current.resultType, "failure");
     assert.match(current.textResultForLlm, /pending or interrupted/);
 
-    const duplicate = await call(fixture.runtime, "screen_record_start", { output: alias, captureApproved: true, videoInput: "0" });
+    const duplicate = await call(fixture.runtime, "screen_record_start", {
+      output: alias,
+      captureApproved: true,
+      videoInput: "0",
+    });
 
     assert.equal(duplicate.resultType, "failure");
     assert.match(duplicate.textResultForLlm, /cannot claim recording startup/);
     assert.equal(await readFile(lock, "utf8"), "interrupted-start");
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("diagnostic timeout and device failures are failures, not empty success", async () => {
@@ -1385,7 +1730,9 @@ test("diagnostic timeout and device failures are failures, not empty success", a
         assert.match(enumeration.textResultForLlm, /Fixture screen/);
       }
     }
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("timed-out command does not kill the detached worker; graceful stop timeout can be retried", async () => {
@@ -1394,12 +1741,23 @@ test("timed-out command does not kill the detached worker; graceful stop timeout
 
   try {
     const delayed = join(fixture.root, "delayed-cli.mjs");
-    await writeFile(delayed, `import { spawnSync } from "node:child_process";
+    await writeFile(
+      delayed,
+      `import { spawnSync } from "node:child_process";
 const result = spawnSync(process.execPath, [${JSON.stringify(script)}, ...process.argv.slice(2)], { stdio: "inherit" });
 if (result.status !== 0) process.exit(result.status ?? 1);
 setTimeout(() => process.exit(0), 5000);
-`);
-    await assert.rejects(runRecorder({ ...fixture.runtime, script: delayed }, ["start", "--output", resolve(fixture.runtime.cwd, "raw.mp4"), "--video-input", "0"], 1000, RecordingStateSchema), /run screen_record_status/);
+`,
+    );
+    await assert.rejects(
+      runRecorder(
+        { ...fixture.runtime, script: delayed },
+        ["start", "--output", resolve(fixture.runtime.cwd, "raw.mp4"), "--video-input", "0"],
+        1000,
+        RecordingStateSchema,
+      ),
+      /run screen_record_status/,
+    );
     const current = await call(fixture.runtime, "screen_record_status", { output: "raw.mp4" });
     recording = state(current.textResultForLlm);
     assert.equal(recording.status, "recording");
@@ -1422,24 +1780,41 @@ test("persisted stale and corrupt states are diagnosed without signalling arbitr
   try {
     const output = resolve(fixture.runtime.cwd, "raw.mp4");
     const id = stateId(output);
-    const directory = join(fixture.runtime.env.TMPDIR!, process.getuid ? "scarypilot-screen-record" : stateDirectoryName());
+    const directory = join(
+      fixture.runtime.env.TMPDIR!,
+      process.getuid ? "scarypilot-screen-record" : stateDirectoryName(),
+    );
     await mkdir(directory);
     const statePath = join(directory, `${id}.json`);
-    await writeFile(statePath, JSON.stringify({
-      status: "recording", output, workerPid: process.pid, ffmpegPid: process.pid,
-      recordingId: "stale-id", startedAt: "2000-01-01T00:00:00.000Z",
-      updatedAt: "2000-01-01T00:00:00.000Z", statePath, logPath: join(directory, `${id}.log`),
-    }));
+    await writeFile(
+      statePath,
+      JSON.stringify({
+        status: "recording",
+        output,
+        workerPid: process.pid,
+        ffmpegPid: process.pid,
+        recordingId: "stale-id",
+        startedAt: "2000-01-01T00:00:00.000Z",
+        updatedAt: "2000-01-01T00:00:00.000Z",
+        statePath,
+        logPath: join(directory, `${id}.log`),
+      }),
+    );
     const stale = await call(fixture.runtime, "screen_record_status", { output });
     assert.equal(state(stale.textResultForLlm).status, "stale");
-    const stopped = await call(fixture.runtime, "screen_record_stop", { output, recordingId: "stale-id" });
+    const stopped = await call(fixture.runtime, "screen_record_stop", {
+      output,
+      recordingId: "stale-id",
+    });
     assert.equal(stopped.resultType, "failure");
     assert.match(stopped.textResultForLlm, /stale/);
     await writeFile(statePath, '{"status":"recording","workerPid":-1}');
     const corrupt = await call(fixture.runtime, "screen_record_status", { output });
     assert.equal(corrupt.resultType, "failure");
     assert.match(corrupt.textResultForLlm, /invalid recording state/);
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("malformed terminal state is rejected consistently by native tools and standalone CLI", async () => {
@@ -1458,9 +1833,12 @@ test("malformed terminal state is rejected consistently by native tools and stan
     assert.ok("statePath" in saved);
 
     for (const missing of ["statePath", "logPath", "endedAt", "exitCode"]) {
-      await writeFile(saved.statePath, JSON.stringify(Object.fromEntries(
-        Object.entries(saved).filter(([key]) => key !== missing),
-      )));
+      await writeFile(
+        saved.statePath,
+        JSON.stringify(
+          Object.fromEntries(Object.entries(saved).filter(([key]) => key !== missing)),
+        ),
+      );
 
       const native = await call(fixture.runtime, "screen_record_status", { output: saved.output });
 
@@ -1468,7 +1846,10 @@ test("malformed terminal state is rejected consistently by native tools and stan
       assert.match(native.textResultForLlm, /invalid recording state/);
 
       const standalone = spawnSync(process.execPath, [script, "status", "--output", saved.output], {
-        env: fixture.runtime.env, encoding: "utf8", timeout: 10000, windowsHide: true,
+        env: fixture.runtime.env,
+        encoding: "utf8",
+        timeout: 10000,
+        windowsHide: true,
       });
 
       assert.ifError(standalone.error);
@@ -1522,20 +1903,32 @@ test("SDK invocation cancellation ends only the command wait, not the detached r
   try {
     const delayed = join(fixture.root, "delayed-cli.mjs");
 
-    await writeFile(delayed, `import { spawnSync } from "node:child_process";
+    await writeFile(
+      delayed,
+      `import { spawnSync } from "node:child_process";
 const result = spawnSync(process.execPath, [${JSON.stringify(script)}, ...process.argv.slice(2)], { stdio: "inherit" });
 if (result.status !== 0) process.exit(result.status ?? 1);
 setTimeout(() => process.exit(0), 5000);
-`);
+`,
+    );
 
     const controller = new AbortController();
 
-    const pending = call({ ...fixture.runtime, script: delayed }, "screen_record_start", {
-      output: "cancelled.mp4", captureApproved: true, videoInput: "0",
-    }, controller.signal);
+    const pending = call(
+      { ...fixture.runtime, script: delayed },
+      "screen_record_start",
+      {
+        output: "cancelled.mp4",
+        captureApproved: true,
+        videoInput: "0",
+      },
+      controller.signal,
+    );
 
     for (let attempt = 0; attempt < 50; attempt += 1) {
-      const current = await call(fixture.runtime, "screen_record_status", { output: "cancelled.mp4" });
+      const current = await call(fixture.runtime, "screen_record_status", {
+        output: "cancelled.mp4",
+      });
 
       if (current.resultType === "success") {
         const value = state(current.textResultForLlm);
@@ -1557,7 +1950,9 @@ setTimeout(() => process.exit(0), 5000);
     assert.equal(cancelled.resultType, "failure");
     assert.match(cancelled.textResultForLlm, /Detached recordings are not killed/);
 
-    const current = await call(fixture.runtime, "screen_record_status", { output: "cancelled.mp4" });
+    const current = await call(fixture.runtime, "screen_record_status", {
+      output: "cancelled.mp4",
+    });
 
     assert.equal(state(current.textResultForLlm).status, "recording");
 
@@ -1576,8 +1971,16 @@ test("concurrent CLI starts cannot replace startup ownership", async () => {
 
   try {
     const results = await Promise.all([
-      call(fixture.runtime, "screen_record_start", { output: process.platform === "win32" ? "Raw.mp4" : "raw.mp4", captureApproved: true, videoInput: "0" }),
-      call(fixture.runtime, "screen_record_start", { output: "raw.mp4", captureApproved: true, videoInput: "0" }),
+      call(fixture.runtime, "screen_record_start", {
+        output: process.platform === "win32" ? "Raw.mp4" : "raw.mp4",
+        captureApproved: true,
+        videoInput: "0",
+      }),
+      call(fixture.runtime, "screen_record_start", {
+        output: "raw.mp4",
+        captureApproved: true,
+        videoInput: "0",
+      }),
     ]);
 
     assert.equal(results.filter((result) => result.resultType === "success").length, 1);
@@ -1594,7 +1997,10 @@ test("concurrent CLI starts cannot replace startup ownership", async () => {
     assert.equal(state(current.textResultForLlm).output, recording.output);
 
     const cli = spawnSync(process.execPath, [script, "status", "--output", alias], {
-      env: fixture.runtime.env, encoding: "utf8", timeout: 10000, windowsHide: true,
+      env: fixture.runtime.env,
+      encoding: "utf8",
+      timeout: 10000,
+      windowsHide: true,
     });
 
     assert.ifError(cli.error);
@@ -1602,7 +2008,8 @@ test("concurrent CLI starts cannot replace startup ownership", async () => {
     assert.equal(state(cli.stdout).output, recording.output);
 
     const aliasedStop = await call(fixture.runtime, "screen_record_stop", {
-      output: alias, recordingId: recording.recordingId,
+      output: alias,
+      recordingId: recording.recordingId,
     });
 
     assert.equal(aliasedStop.resultType, "success", aliasedStop.textResultForLlm);
@@ -1619,7 +2026,11 @@ test("standalone CLI remains usable and capture errors retain actionable logs", 
   const fixture = await setup("capture-failure");
 
   try {
-    const result = await call(fixture.runtime, "screen_record_start", { output: "raw.mp4", captureApproved: true, videoInput: "0" });
+    const result = await call(fixture.runtime, "screen_record_start", {
+      output: "raw.mp4",
+      captureApproved: true,
+      videoInput: "0",
+    });
     assert.equal(result.resultType, "failure");
     assert.match(result.textResultForLlm, /fixture capture denied by OS permission/);
     const current = await call(fixture.runtime, "screen_record_status", { output: "raw.mp4" });
@@ -1628,12 +2039,18 @@ test("standalone CLI remains usable and capture errors retain actionable logs", 
     const help = await new Promise<string>((accept, reject) => {
       const child = spawn(process.execPath, [script, "help"], { env: fixture.runtime.env });
       let text = "";
-      child.stdout.on("data", (chunk) => { text += chunk; });
+      child.stdout.on("data", (chunk) => {
+        text += chunk;
+      });
       child.once("error", reject);
-      child.once("close", (code) => code === 0 ? accept(text) : reject(new Error(`help exit ${code}`)));
+      child.once("close", (code) =>
+        code === 0 ? accept(text) : reject(new Error(`help exit ${code}`)),
+      );
     });
 
     assert.match(help, /narrate/);
     assert.match(help, /side-by-side/);
-  } finally { await fixture.cleanup(); }
+  } finally {
+    await fixture.cleanup();
+  }
 });

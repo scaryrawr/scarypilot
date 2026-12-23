@@ -12,29 +12,42 @@ if (!["check", "write"].includes(mode)) throw new Error("Usage: check-bundle.mjs
 async function walk(root) {
   const entries = await readdir(root, { withFileTypes: true });
 
-  return (await Promise.all(entries.map((entry) => {
-    const file = path.join(root, entry.name);
+  return (
+    await Promise.all(
+      entries.map((entry) => {
+        const file = path.join(root, entry.name);
 
-    return entry.isDirectory() ? walk(file) : [file];
-  }))).flat().sort();
+        return entry.isDirectory() ? walk(file) : [file];
+      }),
+    )
+  )
+    .flat()
+    .sort();
 }
 
 async function digest(files) {
-  return Object.fromEntries(await Promise.all(files.sort().map(async (file) => [
-    path.relative(directory, file).split(path.sep).join("/"),
-    createHash("sha256").update((await readFile(file, "utf8")).replace(/\r\n/g, "\n")).digest("hex"),
-  ])));
+  return Object.fromEntries(
+    await Promise.all(
+      files.sort().map(async (file) => [
+        path.relative(directory, file).split(path.sep).join("/"),
+        createHash("sha256")
+          .update((await readFile(file, "utf8")).replace(/\r\n/g, "\n"))
+          .digest("hex"),
+      ]),
+    ),
+  );
 }
 
-const inputs = [
-  "extension.mjs", "package.json", "package-lock.json", "tsdown.config.mjs",
-].map((file) => path.resolve(directory, file));
+const inputs = ["extension.mjs", "package.json", "package-lock.json", "tsdown.config.mjs"].map(
+  (file) => path.resolve(directory, file),
+);
 
-inputs.push(...await walk(path.join(directory, "src")));
+inputs.push(...(await walk(path.join(directory, "src"))));
 
 const outputs = await walk(path.join(directory, "dist"));
 
-if (!outputs.includes(path.join(directory, "dist/extension.mjs"))) throw new Error("Missing dist/extension.mjs");
+if (!outputs.includes(path.join(directory, "dist/extension.mjs")))
+  throw new Error("Missing dist/extension.mjs");
 
 for (const file of outputs.filter((entry) => entry.endsWith(".mjs"))) {
   const source = await readFile(file, "utf8");
@@ -42,8 +55,12 @@ for (const file of outputs.filter((entry) => entry.endsWith(".mjs"))) {
   for (const match of source.matchAll(/(?:from\s*|import\s*\()\s*["']([^"']+)["']/g)) {
     const specifier = match[1];
 
-    if (!specifier.startsWith(".") && !specifier.startsWith("node:") &&
-      specifier !== "@github/copilot-sdk" && !specifier.startsWith("@github/copilot-sdk/")) {
+    if (
+      !specifier.startsWith(".") &&
+      !specifier.startsWith("node:") &&
+      specifier !== "@github/copilot-sdk" &&
+      !specifier.startsWith("@github/copilot-sdk/")
+    ) {
       throw new Error(`Unbundled runtime dependency ${specifier}`);
     }
   }
@@ -51,7 +68,9 @@ for (const file of outputs.filter((entry) => entry.endsWith(".mjs"))) {
 
 const lock = JSON.parse(await readFile(path.join(directory, "package-lock.json"), "utf8"));
 
-for (const [name, version] of Object.entries(lock.packages["node_modules/@github/copilot-sdk"].optionalDependencies)) {
+for (const [name, version] of Object.entries(
+  lock.packages["node_modules/@github/copilot-sdk"].optionalDependencies,
+)) {
   const platform = lock.packages[`node_modules/${name}`];
 
   if (platform?.version !== version || !platform.resolved || !platform.integrity) {
@@ -64,7 +83,8 @@ const serialized = `${JSON.stringify({ version: 1, inputs: await digest(inputs),
 const manifest = path.join(directory, "bundle-manifest.json");
 
 if (mode === "write") await writeManifest(manifest, serialized);
-else if ((await readFile(manifest, "utf8")).replace(/\r\n/g, "\n") !== serialized) throw new Error("Stale bundle; run npm run build");
+else if ((await readFile(manifest, "utf8")).replace(/\r\n/g, "\n") !== serialized)
+  throw new Error("Stale bundle; run npm run build");
 
 console.log(`omlx-media: bundle ${mode === "write" ? "recorded" : "verified"}`);
 

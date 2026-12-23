@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import { Value } from "@sinclair/typebox/value";
 import { executeImage } from "./execute-image.ts";
 import { executeSpeech, executeTranscription } from "./execute-audio.ts";
-import { imageParameters, speechParameters, transcriptionParameters, framesParameters } from "./tool-schemas.ts";
+import {
+  imageParameters,
+  speechParameters,
+  transcriptionParameters,
+  framesParameters,
+} from "./tool-schemas.ts";
 import { OmlxToolError } from "./domain.ts";
 import { prepareRecording } from "./prepare-recording.ts";
 import { prepareFrames } from "./prepare-frames.ts";
@@ -31,11 +36,15 @@ Failures retain partial files and failure.json; retry into a new directory.
 Results are JSON on stdout. Errors go to stderr with exit code 1.`);
 } else {
   const controller = new AbortController();
-  const cancel = () => controller.abort(new OmlxToolError("CANCELLED", "Media preparation was cancelled"));
+  const cancel = () =>
+    controller.abort(new OmlxToolError("CANCELLED", "Media preparation was cancelled"));
 
   try {
-    if (!value || extra.length || !["--input-json", "--json"].includes(option)) throw new Error("Use --input-json <file> or --json '<arguments>'; see --help");
-    const args: unknown = JSON.parse(option === "--input-json" ? await readFile(value, "utf8") : value);
+    if (!value || extra.length || !["--input-json", "--json"].includes(option))
+      throw new Error("Use --input-json <file> or --json '<arguments>'; see --help");
+    const args: unknown = JSON.parse(
+      option === "--input-json" ? await readFile(value, "utf8") : value,
+    );
     let result;
 
     switch (operation) {
@@ -48,7 +57,8 @@ Results are JSON on stdout. Errors go to stderr with exit code 1.`);
         result = await executeSpeech(args);
         break;
       case "transcribe":
-        if (!Value.Check(transcriptionParameters, args)) throw new Error("Invalid transcription arguments");
+        if (!Value.Check(transcriptionParameters, args))
+          throw new Error("Invalid transcription arguments");
 
         if ("output_dir" in args) {
           process.once("SIGINT", cancel);
@@ -60,17 +70,25 @@ Results are JSON on stdout. Errors go to stderr with exit code 1.`);
 
         break;
       case "prepare-frames":
-        if (!Value.Check(framesParameters, args)) throw new Error("Invalid frame preparation arguments");
+        if (!Value.Check(framesParameters, args))
+          throw new Error("Invalid frame preparation arguments");
         process.once("SIGINT", cancel);
         process.once("SIGTERM", cancel);
         result = await prepareFrames(args, {}, controller.signal);
         break;
-      default: throw new Error(`Unknown operation: ${operation}`);
+      default:
+        throw new Error(`Unknown operation: ${operation}`);
     }
 
     console.log(JSON.stringify(result));
   } catch (error) {
-    console.error(error instanceof OmlxToolError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : String(error));
+    console.error(
+      error instanceof OmlxToolError
+        ? `${error.code}: ${error.message}`
+        : error instanceof Error
+          ? error.message
+          : String(error),
+    );
     process.exitCode = 1;
   } finally {
     process.removeListener("SIGINT", cancel);

@@ -23,18 +23,26 @@ for (const name of ["omlx-media", "screen-record"]) {
       filter: (source) => !["node_modules", "src", "tests"].includes(path.basename(source)),
     });
     const copilot = JSON.parse(await readFile(path.join(installed, "plugin.json"), "utf8"));
-    const codex = JSON.parse(await readFile(path.join(installed, ".codex-plugin", "plugin.json"), "utf8"));
+    const codex = JSON.parse(
+      await readFile(path.join(installed, ".codex-plugin", "plugin.json"), "utf8"),
+    );
     assert.equal(codex.repository, "https://github.com/scaryrawr/scarypilot");
     assert.equal(codex.interface.developerName, "ScaryPilot");
     assert.equal(codex.version, copilot.version);
-    assert.equal(await realpath(path.resolve(installed, codex.skills)),
-      await realpath(path.resolve(installed, copilot.skills[0])));
+    assert.equal(
+      await realpath(path.resolve(installed, codex.skills)),
+      await realpath(path.resolve(installed, copilot.skills[0])),
+    );
 
-    const script = name === "omlx-media" ? path.join(installed, "scripts", "media.mjs")
-      : path.join(installed, "skills", "screen-record", "scripts", "screen-record.mjs");
+    const script =
+      name === "omlx-media"
+        ? path.join(installed, "scripts", "media.mjs")
+        : path.join(installed, "skills", "screen-record", "scripts", "screen-record.mjs");
 
     const result = spawnSync(process.execPath, [script, "--help"], {
-      cwd: root, encoding: "utf8", timeout: 5000,
+      cwd: root,
+      encoding: "utf8",
+      timeout: 5000,
       env: { ...process.env, PATH: "", NODE_OPTIONS: "", NODE_PATH: "" },
     });
 

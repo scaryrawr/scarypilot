@@ -21,20 +21,51 @@ export function peMachine(bytes) {
 }
 
 const systemDlls = new Set([
-  "kernel32.dll", "kernelbase.dll", "ntdll.dll", "advapi32.dll", "bcrypt.dll",
-  "crypt32.dll", "user32.dll", "userenv.dll", "version.dll", "ws2_32.dll",
+  "kernel32.dll",
+  "kernelbase.dll",
+  "ntdll.dll",
+  "advapi32.dll",
+  "bcrypt.dll",
+  "crypt32.dll",
+  "user32.dll",
+  "userenv.dll",
+  "version.dll",
+  "ws2_32.dll",
 ]);
 
 const nodeApi8Imports = new Set([
-  "napi_create_double", "napi_create_error", "napi_create_object", "napi_create_string_utf8",
-  "napi_define_properties", "napi_get_array_length", "napi_get_boolean", "napi_get_cb_info",
-  "napi_get_element", "napi_get_named_property", "napi_get_undefined", "napi_get_value_bool",
-  "napi_get_value_double", "napi_get_value_string_utf16", "napi_has_named_property",
-  "napi_is_array", "napi_is_exception_pending", "napi_set_named_property", "napi_throw",
-  "napi_throw_error", "napi_typeof", "napi_unwrap", "napi_wrap",
-  "napi_acquire_threadsafe_function", "napi_add_env_cleanup_hook", "napi_call_threadsafe_function",
-  "napi_create_buffer_copy", "napi_call_function", "napi_create_threadsafe_function", "napi_get_null",
-  "napi_get_typedarray_info", "napi_release_threadsafe_function",
+  "napi_create_double",
+  "napi_create_error",
+  "napi_create_object",
+  "napi_create_string_utf8",
+  "napi_define_properties",
+  "napi_get_array_length",
+  "napi_get_boolean",
+  "napi_get_cb_info",
+  "napi_get_element",
+  "napi_get_named_property",
+  "napi_get_undefined",
+  "napi_get_value_bool",
+  "napi_get_value_double",
+  "napi_get_value_string_utf16",
+  "napi_has_named_property",
+  "napi_is_array",
+  "napi_is_exception_pending",
+  "napi_set_named_property",
+  "napi_throw",
+  "napi_throw_error",
+  "napi_typeof",
+  "napi_unwrap",
+  "napi_wrap",
+  "napi_acquire_threadsafe_function",
+  "napi_add_env_cleanup_hook",
+  "napi_call_threadsafe_function",
+  "napi_create_buffer_copy",
+  "napi_call_function",
+  "napi_create_threadsafe_function",
+  "napi_get_null",
+  "napi_get_typedarray_info",
+  "napi_release_threadsafe_function",
   "napi_remove_env_cleanup_hook",
 ]);
 
@@ -93,8 +124,13 @@ export async function verifyArtifact(arch, directory, kind = "harness") {
   const imports = auditImports(await readFile(path.join(directory, "imports.txt"), "utf8"));
   const sources = await sourceProvenance();
 
-  if (metadata.schemaVersion !== 1 || metadata.arch !== arch || metadata.nodeApiVersion !== 8 ||
-      metadata.binary.machine !== target.machine || peMachine(bytes) !== target.machine) {
+  if (
+    metadata.schemaVersion !== 1 ||
+    metadata.arch !== arch ||
+    metadata.nodeApiVersion !== 8 ||
+    metadata.binary.machine !== target.machine ||
+    peMachine(bytes) !== target.machine
+  ) {
     throw new Error("Native artifact architecture or stable Node-API version mismatch");
   }
 
@@ -126,5 +162,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const directory = process.argv[3] ? path.resolve(process.argv[3]) : undefined;
   const kind = process.argv[4] ?? "harness";
   const result = await verifyArtifact(arch, directory, kind);
-  console.log(JSON.stringify({ verified: true, arch: result.arch, sourceFingerprint: result.metadata.sources.fingerprint }));
+  console.log(
+    JSON.stringify({
+      verified: true,
+      arch: result.arch,
+      sourceFingerprint: result.metadata.sources.fingerprint,
+    }),
+  );
 }

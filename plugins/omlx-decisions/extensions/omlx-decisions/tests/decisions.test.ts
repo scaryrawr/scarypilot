@@ -7,7 +7,14 @@ import { test, type TestContext } from "node:test";
 import { Value } from "@sinclair/typebox/value";
 import { DecisionClient } from "../src/decisions.ts";
 import { createDecisionTools } from "../src/tools.ts";
-import { DecisionInputSchema, DecisionRequestSchema, DecisionResponseSchema, type DecisionInput, type DecisionRequest, type Question } from "../src/schemas.ts";
+import {
+  DecisionInputSchema,
+  DecisionRequestSchema,
+  DecisionResponseSchema,
+  type DecisionInput,
+  type DecisionRequest,
+  type Question,
+} from "../src/schemas.ts";
 
 type ObservedRequest = { path: string; method: string; authorization?: string; body?: unknown };
 
@@ -35,7 +42,9 @@ async function server(t: TestContext, route: Route) {
   await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     http.closeAllConnections();
-    await new Promise<void>((resolve, reject) => http.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) =>
+      http.close((error) => (error ? reject(error) : resolve())),
+    );
   });
   const address = http.address();
   assert.ok(address && typeof address === "object");
@@ -50,7 +59,10 @@ function json<T>(response: ServerResponse, payload: T) {
 
 const request = {
   model: "installed",
-  state: { ticket: "A public synthetic ticket about a duplicate charge.", history: [true, null, 42] },
+  state: {
+    ticket: "A public synthetic ticket about a duplicate charge.",
+    history: [true, null, 42],
+  },
   questions: {
     category: {
       type: "choice",
@@ -92,8 +104,17 @@ const response = {
   usage: { input_tokens: 174, output_tokens: 0 },
 };
 
-const installed = { models: [{ id: "installed", model_type: "decision", engine_type: "decision", loaded: false, capabilities: [] }] };
-
+const installed = {
+  models: [
+    {
+      id: "installed",
+      model_type: "decision",
+      engine_type: "decision",
+      loaded: false,
+      capabilities: [],
+    },
+  ],
+};
 
 async function imageDirectory(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "omlx-decisions-images-"));
@@ -106,22 +127,45 @@ async function imageDirectory(t: TestContext) {
 test("discovery uses model and engine types, includes unloaded models, and refreshes metadata", async (t) => {
   const http = await server(t, (req, res) => {
     assert.equal(req.path, "/proxy/v1/models/status");
-    json(res, { models: [
-      { id: "ordinary-name", model_type: "decision", engine_type: "decision", loaded: false, capabilities: [], model_path: "/private/model" },
-      { id: "clef-flash-name-only", model_type: "llm", engine_type: "batched", loaded: true, capabilities: ["decision"] },
-      { id: "engine-only", model_type: "llm", engine_type: "decision", loaded: true },
-    ] });
+    json(res, {
+      models: [
+        {
+          id: "ordinary-name",
+          model_type: "decision",
+          engine_type: "decision",
+          loaded: false,
+          capabilities: [],
+          model_path: "/private/model",
+        },
+        {
+          id: "clef-flash-name-only",
+          model_type: "llm",
+          engine_type: "batched",
+          loaded: true,
+          capabilities: ["decision"],
+        },
+        { id: "engine-only", model_type: "llm", engine_type: "decision", loaded: true },
+      ],
+    });
   });
 
-  const client = new DecisionClient({ environment: { OMLX_BASE_URL: `${http.url}/proxy/`, OMLX_API_KEY: "synthetic-test-key" } });
-  assert.deepEqual(await client.discover(), { models: [
-    { id: "ordinary-name", loaded: false }, { id: "engine-only", loaded: true },
-  ] });
+  const client = new DecisionClient({
+    environment: { OMLX_BASE_URL: `${http.url}/proxy/`, OMLX_API_KEY: "synthetic-test-key" },
+  });
+  assert.deepEqual(await client.discover(), {
+    models: [
+      { id: "ordinary-name", loaded: false },
+      { id: "engine-only", loaded: true },
+    ],
+  });
   await client.discover();
-  assert.deepEqual(http.requests.map((req) => [req.method, req.path, req.authorization]), [
-    ["GET", "/proxy/v1/models/status", "Bearer synthetic-test-key"],
-    ["GET", "/proxy/v1/models/status", "Bearer synthetic-test-key"],
-  ]);
+  assert.deepEqual(
+    http.requests.map((req) => [req.method, req.path, req.authorization]),
+    [
+      ["GET", "/proxy/v1/models/status", "Bearer synthetic-test-key"],
+      ["GET", "/proxy/v1/models/status", "Bearer synthetic-test-key"],
+    ],
+  );
 });
 
 test("empty installed inventory is a valid discovery, not a default model", async (t) => {
@@ -129,7 +173,10 @@ test("empty installed inventory is a valid discovery, not a default model", asyn
   const client = new DecisionClient({ environment: { OMLX_BASE_URL: http.url } });
   assert.deepEqual(await client.discover(), { models: [] });
   await assert.rejects(client.decide(request), /not installed/);
-  assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status", "/v1/models/status"]);
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status", "/v1/models/status"],
+  );
 });
 
 test("all question types preserve wire data and unnormalized score with one inference", async (t) => {
@@ -150,7 +197,11 @@ test("all question types preserve wire data and unnormalized score with one infe
 });
 
 test("inference and metadata carry bearer auth, JSON headers, and caller state without extra fields", async (t) => {
-  const expected = { ...request, state: ["synthetic public input", { nested: [false, null, 1] }], truncate: true } satisfies DecisionRequest;
+  const expected = {
+    ...request,
+    state: ["synthetic public input", { nested: [false, null, 1] }],
+    truncate: true,
+  } satisfies DecisionRequest;
 
   const http = await server(t, (req, res) => {
     assert.equal(req.authorization, "Bearer synthetic-inference-key");
@@ -181,7 +232,12 @@ test("inference and metadata carry bearer auth, JSON headers, and caller state w
 });
 
 test("text-only request size uses serialized UTF-8 bytes and accepts exactly 64 KiB", async (t) => {
-  const base = { model: "installed", state: "", questions: { refund: request.questions.refund }, truncate: false } satisfies DecisionRequest;
+  const base = {
+    model: "installed",
+    state: "",
+    questions: { refund: request.questions.refund },
+    truncate: false,
+  } satisfies DecisionRequest;
   const padding = 65536 - Buffer.byteLength(JSON.stringify(base), "utf8");
   const exact = { ...base, state: "a".repeat(padding) } satisfies DecisionRequest;
   const expected = { ...response, answers: { refund: response.answers.refund } };
@@ -199,9 +255,10 @@ test("text-only request size uses serialized UTF-8 bytes and accepts exactly 64 
   assert.deepEqual(await client.decide(exact), expected);
   await assert.rejects(client.decide({ ...exact, state: `${exact.state}a` }), /64 KiB/);
   await assert.rejects(client.decide({ ...base, state: "\u00e9".repeat(padding) }), /64 KiB/);
-  assert.deepEqual(http.requests.map((req) => req.path), [
-    "/v1/models/status", "/v1/systemone", "/v1/models/status", "/v1/models/status",
-  ]);
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status", "/v1/systemone", "/v1/models/status", "/v1/models/status"],
+  );
 });
 
 test("image paths are encoded in order alongside base64 without leaking paths into inference", async (t) => {
@@ -217,12 +274,23 @@ test("image paths are encoded in order alongside base64 without leaking paths in
   const input = { ...request, images } satisfies DecisionInput;
 
   assert.ok(Value.Check(DecisionInputSchema, input));
-  assert.equal(Value.Check(DecisionRequestSchema, input), false, "file objects are not SystemOne wire data");
+  assert.equal(
+    Value.Check(DecisionRequestSchema, input),
+    false,
+    "file objects are not SystemOne wire data",
+  );
 
   const http = await server(t, (req, res) => {
     if (req.path === "/v1/models/status") json(res, installed);
     else {
-      assert.deepEqual(req.body, { ...request, images: ["data:image/png;base64,aGVsbG8=", `data:image/png;base64,${firstBytes.toString("base64")}`, `data:image/png;base64,${secondBytes.toString("base64")}`] });
+      assert.deepEqual(req.body, {
+        ...request,
+        images: [
+          "data:image/png;base64,aGVsbG8=",
+          `data:image/png;base64,${firstBytes.toString("base64")}`,
+          `data:image/png;base64,${secondBytes.toString("base64")}`,
+        ],
+      });
       assert.doesNotMatch(JSON.stringify(req.body), new RegExp(directory));
 
       json(res, response);
@@ -231,17 +299,22 @@ test("image paths are encoded in order alongside base64 without leaking paths in
 
   const approvals: { path: string; endpoint: string }[] = [];
 
-  const tools = createDecisionTools(new DecisionClient({
-    environment: { OMLX_BASE_URL: http.url },
-    approveImage: async (image) => {
-      approvals.push(image);
+  const tools = createDecisionTools(
+    new DecisionClient({
+      environment: { OMLX_BASE_URL: http.url },
+      approveImage: async (image) => {
+        approvals.push(image);
 
-      return true;
-    },
-  }));
+        return true;
+      },
+    }),
+  );
 
   const result = await tools[1].handler(input, {
-    sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: input,
+    sessionId: "test",
+    toolCallId: "test",
+    toolName: "omlx_decide",
+    arguments: input,
   });
 
   assert.equal(result.resultType, "success");
@@ -250,7 +323,10 @@ test("image paths are encoded in order alongside base64 without leaking paths in
     { path: await realpath(first), endpoint: `${http.url}/v1/systemone` },
     { path: await realpath(second), endpoint: `${http.url}/v1/systemone` },
   ]);
-  assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status", "/v1/systemone"]);
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status", "/v1/systemone"],
+  );
 });
 
 test("images do not require a fabricated vision capability and preserve supplied data URIs", async (t) => {
@@ -266,12 +342,21 @@ test("images do not require a fabricated vision capability and preserve supplied
 
   const client = new DecisionClient({ environment: { OMLX_BASE_URL: http.url } });
   assert.deepEqual(await client.decide({ ...request, images }), response);
-  assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status", "/v1/systemone"]);
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status", "/v1/systemone"],
+  );
 });
 
 test("image JSON accepts exactly 32 MiB including base64, uses UTF-8 bytes, and rejects overflow", async () => {
   const limit = 32 * 1024 * 1024;
-  const base = { model: request.model, state: "", images: ["data:image/png;base64,aGVsbG8="], questions: { refund: request.questions.refund }, truncate: false };
+  const base = {
+    model: request.model,
+    state: "",
+    images: ["data:image/png;base64,aGVsbG8="],
+    questions: { refund: request.questions.refund },
+    truncate: false,
+  };
   const padding = limit - Buffer.byteLength(JSON.stringify(base), "utf8");
   const exact = { ...base, state: "a".repeat(padding) };
   const expected = { ...response, answers: { refund: response.answers.refund } };
@@ -304,16 +389,21 @@ test("unreadable, empty, non-file, and relative images fail explicitly without i
   await writeFile(empty, "");
   const http = await server(t, (_, res) => json(res, installed));
 
-  const tools = createDecisionTools(new DecisionClient({
-    environment: { OMLX_BASE_URL: http.url },
-    approveImage: async () => true,
-  }));
+  const tools = createDecisionTools(
+    new DecisionClient({
+      environment: { OMLX_BASE_URL: http.url },
+      approveImage: async () => true,
+    }),
+  );
 
   for (const path of [join(directory, "missing.png"), empty, directory, "relative.png"]) {
     const input = { ...request, images: [{ path }] };
 
     const result = await tools[1].handler(input, {
-      sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: input,
+      sessionId: "test",
+      toolCallId: "test",
+      toolName: "omlx_decide",
+      arguments: input,
     });
 
     assert.equal(result.resultType, "failure");
@@ -329,7 +419,10 @@ test("oversized individual files and combined encoded images fail before inferen
   const large = join(directory, "large.png");
   const partial = join(directory, "partial.png");
 
-  for (const [path, size] of [[large, 24 * 1024 * 1024 + 1], [partial, 13 * 1024 * 1024]] as const) {
+  for (const [path, size] of [
+    [large, 24 * 1024 * 1024 + 1],
+    [partial, 13 * 1024 * 1024],
+  ] as const) {
     const file = await open(path, "w");
 
     try {
@@ -347,8 +440,14 @@ test("oversized individual files and combined encoded images fail before inferen
   });
 
   await assert.rejects(client.decide({ ...request, images: [{ path: large }] }), /32 MiB/);
-  await assert.rejects(client.decide({ ...request, images: [{ path: partial }, { path: partial }] }), /32 MiB/);
-  assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status", "/v1/models/status"]);
+  await assert.rejects(
+    client.decide({ ...request, images: [{ path: partial }, { path: partial }] }),
+    /32 MiB/,
+  );
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status", "/v1/models/status"],
+  );
 });
 
 test("file reads fail closed without user confirmation, on denial, or when the host cannot confirm", async (t) => {
@@ -359,23 +458,40 @@ test("file reads fail closed without user confirmation, on denial, or when the h
   const input = { ...request, images: [{ path }] };
   const http = await server(t, (_, res) => json(res, installed));
 
-  for (const approveImage of [undefined, async () => false, async () => { throw new Error("private-host-error"); }]) {
-    const tools = createDecisionTools(new DecisionClient({
-      environment: { OMLX_BASE_URL: http.url },
-      approveImage,
-    }));
+  for (const approveImage of [
+    undefined,
+    async () => false,
+    async () => {
+      throw new Error("private-host-error");
+    },
+  ]) {
+    const tools = createDecisionTools(
+      new DecisionClient({
+        environment: { OMLX_BASE_URL: http.url },
+        approveImage,
+      }),
+    );
 
     const result = await tools[1].handler(input, {
-      sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: input,
+      sessionId: "test",
+      toolCallId: "test",
+      toolName: "omlx_decide",
+      arguments: input,
     });
 
     assert.equal(result.resultType, "failure");
     assert.match(result.textResultForLlm, /approval|approved/);
-    assert.doesNotMatch(result.textResultForLlm, /synthetic-sensitive-file-content|private-host-error/);
+    assert.doesNotMatch(
+      result.textResultForLlm,
+      /synthetic-sensitive-file-content|private-host-error/,
+    );
     assert.ok(!result.textResultForLlm.includes(path));
   }
 
-  assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status", "/v1/models/status", "/v1/models/status"]);
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status", "/v1/models/status", "/v1/models/status"],
+  );
 });
 
 test("symlink approval names the resolved file and exact configured remote endpoint on each call", async (t) => {
@@ -401,7 +517,10 @@ test("symlink approval names the resolved file and exact configured remote endpo
 
       inferences++;
       assert.equal(String(url), "https://synthetic-remote.example/proxy/v1/systemone");
-      assert.deepEqual(JSON.parse(String(init?.body)), { ...request, images: [`data:image/png;base64,${bytes.toString("base64")}`] });
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        ...request,
+        images: [`data:image/png;base64,${bytes.toString("base64")}`],
+      });
 
       return Response.json(response);
     },
@@ -410,10 +529,13 @@ test("symlink approval names the resolved file and exact configured remote endpo
   await client.decide({ ...request, images: [{ path: link }] });
   await client.decide({ ...request, images: [{ path: link }] });
   assert.equal(inferences, 2);
-  assert.deepEqual(approvals, Array(2).fill({
-    path: await realpath(path),
-    endpoint: "https://synthetic-remote.example/proxy/v1/systemone",
-  }));
+  assert.deepEqual(
+    approvals,
+    Array(2).fill({
+      path: await realpath(path),
+      endpoint: "https://synthetic-remote.example/proxy/v1/systemone",
+    }),
+  );
 });
 
 for (const replacement of ["file", "symlink", "parent symlink", "contents"]) {
@@ -448,8 +570,14 @@ for (const replacement of ["file", "symlink", "parent symlink", "contents"]) {
       },
     });
 
-    await assert.rejects(client.decide({ ...request, images: [{ path }] }), /changed after approval|could not be read/);
-    assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status"]);
+    await assert.rejects(
+      client.decide({ ...request, images: [{ path }] }),
+      /changed after approval|could not be read/,
+    );
+    assert.deepEqual(
+      http.requests.map((req) => req.path),
+      ["/v1/models/status"],
+    );
   });
 }
 
@@ -470,62 +598,94 @@ test("cancellation during user confirmation prevents file transmission", async (
     },
   });
 
-  await assert.rejects(client.decide({ ...request, images: [{ path }] }, controller.signal), /cancelled/);
-  assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status"]);
+  await assert.rejects(
+    client.decide({ ...request, images: [{ path }] }, controller.signal),
+    /cancelled/,
+  );
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status"],
+  );
 });
 
 for (const interruption of ["cancellation", "timeout"] as const) {
-  test(`${interruption} settles an unanswered confirmation and ignores late approval`, { timeout: 2000 }, async (t) => {
-    const directory = await imageDirectory(t);
-    const path = join(directory, "image.png");
-    const controller = new AbortController();
-    const confirmation = Promise.withResolvers<boolean>();
-    const requested = Promise.withResolvers<void>();
+  test(
+    `${interruption} settles an unanswered confirmation and ignores late approval`,
+    { timeout: 2000 },
+    async (t) => {
+      const directory = await imageDirectory(t);
+      const path = join(directory, "image.png");
+      const controller = new AbortController();
+      const confirmation = Promise.withResolvers<boolean>();
+      const requested = Promise.withResolvers<void>();
 
-    await writeFile(path, "synthetic-image");
-    const http = await server(t, (_, res) => json(res, installed));
+      await writeFile(path, "synthetic-image");
+      const http = await server(t, (_, res) => json(res, installed));
 
-    const client = new DecisionClient({
-      environment: { OMLX_BASE_URL: http.url },
-      inferenceTimeoutMs: interruption === "timeout" ? 30 : 120_000,
-      approveImage: () => {
-        requested.resolve();
+      const client = new DecisionClient({
+        environment: { OMLX_BASE_URL: http.url },
+        inferenceTimeoutMs: interruption === "timeout" ? 30 : 120_000,
+        approveImage: () => {
+          requested.resolve();
 
-        return confirmation.promise;
-      },
-    });
+          return confirmation.promise;
+        },
+      });
 
-    const pending = client.decide({ ...request, images: [{ path }] }, controller.signal);
-    const rejected = assert.rejects(pending, interruption === "timeout" ? /timed out/ : /cancelled/);
+      const pending = client.decide({ ...request, images: [{ path }] }, controller.signal);
+      const rejected = assert.rejects(
+        pending,
+        interruption === "timeout" ? /timed out/ : /cancelled/,
+      );
 
-    await requested.promise;
+      await requested.promise;
 
-    if (interruption === "cancellation") controller.abort();
-    await rejected;
-    confirmation.resolve(true);
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status"]);
-  });
+      if (interruption === "cancellation") controller.abort();
+      await rejected;
+      confirmation.resolve(true);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(
+        http.requests.map((req) => req.path),
+        ["/v1/models/status"],
+      );
+    },
+  );
 }
 
 test("native model IDs are exact, without implicit tags or advertised aliases", async (t) => {
-  const http = await server(t, (req, res) => json(res, req.path === "/v1/models/status"
-    ? { models: [{ ...installed.models[0], id: "installed:latest", model_alias: "installed" }] } : response));
+  const http = await server(t, (req, res) =>
+    json(
+      res,
+      req.path === "/v1/models/status"
+        ? { models: [{ ...installed.models[0], id: "installed:latest", model_alias: "installed" }] }
+        : response,
+    ),
+  );
 
   const client = new DecisionClient({ environment: { OMLX_BASE_URL: http.url } });
   await assert.rejects(client.decide(request), /not installed/);
-  assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status"]);
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status"],
+  );
 });
 
 test("explicit unsupported model never falls back to another decision model", async (t) => {
-  const http = await server(t, (_, res) => json(res, { models: [
-    ...installed.models,
-    { id: "nimble:other", model_type: "llm", engine_type: "batched", loaded: true },
-  ] }));
+  const http = await server(t, (_, res) =>
+    json(res, {
+      models: [
+        ...installed.models,
+        { id: "nimble:other", model_type: "llm", engine_type: "batched", loaded: true },
+      ],
+    }),
+  );
 
   const client = new DecisionClient({ environment: { OMLX_BASE_URL: http.url } });
   await assert.rejects(client.decide({ ...request, model: "nimble:other" }), /does not have/);
-  assert.deepEqual(http.requests.map((req) => req.path), ["/v1/models/status"]);
+  assert.deepEqual(
+    http.requests.map((req) => req.path),
+    ["/v1/models/status"],
+  );
 });
 
 for (const [label, payload] of [
@@ -537,7 +697,10 @@ for (const [label, payload] of [
 ]) {
   test(`discovery rejects ${label} rather than skipping malformed metadata`, async (t) => {
     const http = await server(t, (_, res) => json(res, payload));
-    await assert.rejects(new DecisionClient({ environment: { OMLX_BASE_URL: http.url } }).discover(), /metadata|duplicate/);
+    await assert.rejects(
+      new DecisionClient({ environment: { OMLX_BASE_URL: http.url } }).discover(),
+      /metadata|duplicate/,
+    );
   });
 }
 
@@ -553,18 +716,34 @@ for (const endpoint of ["/v1/models/status", "/v1/systemone"]) {
         } else json(res, response);
       });
 
-      const tools = createDecisionTools(new DecisionClient({
-        environment: { OMLX_BASE_URL: http.url, OMLX_API_KEY: "synthetic-api-key" },
-      }));
+      const tools = createDecisionTools(
+        new DecisionClient({
+          environment: { OMLX_BASE_URL: http.url, OMLX_API_KEY: "synthetic-api-key" },
+        }),
+      );
 
-      const result = await tools[1].handler({ ...request, state: "synthetic-secret-state" }, {
-        sessionId: "test", toolCallId: "test", toolName: tools[1].name, arguments: request,
-      });
+      const result = await tools[1].handler(
+        { ...request, state: "synthetic-secret-state" },
+        {
+          sessionId: "test",
+          toolCallId: "test",
+          toolName: tools[1].name,
+          arguments: request,
+        },
+      );
 
-      assert.ok(result && typeof result === "object" && "resultType" in result && "textResultForLlm" in result);
+      assert.ok(
+        result &&
+          typeof result === "object" &&
+          "resultType" in result &&
+          "textResultForLlm" in result,
+      );
       assert.equal(result.resultType, "failure");
       assert.match(String(result.textResultForLlm), new RegExp(`HTTP ${status}`));
-      assert.doesNotMatch(String(result.textResultForLlm), /synthetic-secret-state|synthetic-api-key/);
+      assert.doesNotMatch(
+        String(result.textResultForLlm),
+        /synthetic-secret-state|synthetic-api-key/,
+      );
       assert.equal(http.requests.filter((req) => req.path === endpoint).length, 1);
     });
   }
@@ -576,17 +755,21 @@ for (const endpoint of ["/v1/models/status", "/v1/systemone"]) {
       else json(res, response);
     });
 
-    await assert.rejects(new DecisionClient({
-      environment: { OMLX_BASE_URL: http.url },
-    }).decide(request), /malformed JSON/);
+    await assert.rejects(
+      new DecisionClient({
+        environment: { OMLX_BASE_URL: http.url },
+      }).decide(request),
+      /malformed JSON/,
+    );
   });
 
   test(`${endpoint} invalid UTF-8 fails instead of replacing corrupted text`, async (t) => {
     const http = await server(t, (req, res) => {
       if (req.path === endpoint) {
-        const payload = endpoint === "/v1/models/status"
-          ? { models: [{ ...installed.models[0], id: "corrupted" }] }
-          : { ...response, model: "corrupted" };
+        const payload =
+          endpoint === "/v1/models/status"
+            ? { models: [{ ...installed.models[0], id: "corrupted" }] }
+            : { ...response, model: "corrupted" };
 
         const bytes = Buffer.from(JSON.stringify(payload));
 
@@ -596,17 +779,30 @@ for (const endpoint of ["/v1/models/status", "/v1/systemone"]) {
       else json(res, response);
     });
 
-    await assert.rejects(new DecisionClient({
-      environment: { OMLX_BASE_URL: http.url },
-    }).decide(request), /malformed JSON/);
+    await assert.rejects(
+      new DecisionClient({
+        environment: { OMLX_BASE_URL: http.url },
+      }).decide(request),
+      /malformed JSON/,
+    );
   });
 }
 
-for (const hostname of ["remote.example", "localhost.example", "127.0.0.1.example", "[2001:db8::1]"]) {
+for (const hostname of [
+  "remote.example",
+  "localhost.example",
+  "127.0.0.1.example",
+  "[2001:db8::1]",
+]) {
   test(`authenticated remote HTTP rejects ${hostname} before network`, async () => {
     const client = new DecisionClient({
-      environment: { OMLX_BASE_URL: `http://${hostname}:8000`, OMLX_API_KEY: "synthetic-secret-key" },
-      fetch: async () => { assert.fail("credentials must not cross remote HTTP"); },
+      environment: {
+        OMLX_BASE_URL: `http://${hostname}:8000`,
+        OMLX_API_KEY: "synthetic-secret-key",
+      },
+      fetch: async () => {
+        assert.fail("credentials must not cross remote HTTP");
+      },
     });
 
     await assert.rejects(client.discover(), /HTTPS/);
@@ -615,7 +811,10 @@ for (const hostname of ["remote.example", "localhost.example", "127.0.0.1.exampl
 }
 
 for (const baseUrl of [
-  "http://localhost:8000", "http://127.0.0.1:8000", "http://[::1]:8000", "https://remote.example",
+  "http://localhost:8000",
+  "http://127.0.0.1:8000",
+  "http://[::1]:8000",
+  "https://remote.example",
 ]) {
   test(`authenticated endpoint permits ${baseUrl}`, async () => {
     let calls = 0;
@@ -625,7 +824,10 @@ for (const baseUrl of [
       fetch: async (url, init) => {
         calls++;
         assert.equal(String(url), `${baseUrl}/v1/models/status`);
-        assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer synthetic-secret-key");
+        assert.equal(
+          new Headers(init?.headers).get("Authorization"),
+          "Bearer synthetic-secret-key",
+        );
 
         return Response.json(installed);
       },
@@ -644,21 +846,34 @@ test("redirects never forward credentials or request state", async (t) => {
     res.end();
   });
 
-  await assert.rejects(new DecisionClient({
-    environment: { OMLX_BASE_URL: origin.url, OMLX_API_KEY: "synthetic-key" },
-  }).decide(request), /Redirects are not allowed/);
+  await assert.rejects(
+    new DecisionClient({
+      environment: { OMLX_BASE_URL: origin.url, OMLX_API_KEY: "synthetic-key" },
+    }).decide(request),
+    /Redirects are not allowed/,
+  );
   assert.equal(destination.requests.length, 0);
 });
 
 test("unavailable network errors are redacted failures", async () => {
-  const tools = createDecisionTools(new DecisionClient({
-    environment: { OMLX_API_KEY: "synthetic-network-key" },
-    fetch: async () => { throw new Error("synthetic-network-key synthetic-private-state"); },
-  }));
+  const tools = createDecisionTools(
+    new DecisionClient({
+      environment: { OMLX_API_KEY: "synthetic-network-key" },
+      fetch: async () => {
+        throw new Error("synthetic-network-key synthetic-private-state");
+      },
+    }),
+  );
 
-  const result = await tools[1].handler({ ...request, state: "synthetic-private-state" }, {
-    sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: request,
-  });
+  const result = await tools[1].handler(
+    { ...request, state: "synthetic-private-state" },
+    {
+      sessionId: "test",
+      toolCallId: "test",
+      toolName: "omlx_decide",
+      arguments: request,
+    },
+  );
 
   assert.equal(result.resultType, "failure");
   assert.match(result.textResultForLlm, /could not be reached/);
@@ -666,13 +881,22 @@ test("unavailable network errors are redacted failures", async () => {
 });
 
 for (const url of [
-  "", "not a URL", "file:///path", "ftp://localhost", "http://user:password@localhost",
-  "http://localhost?key=value", "http://localhost#part", "http://localhost?", "http://localhost#",
+  "",
+  "not a URL",
+  "file:///path",
+  "ftp://localhost",
+  "http://user:password@localhost",
+  "http://localhost?key=value",
+  "http://localhost#part",
+  "http://localhost?",
+  "http://localhost#",
 ]) {
   test(`invalid base URL rejected before network (${url})`, async () => {
     const client = new DecisionClient({
       environment: { OMLX_BASE_URL: url },
-      fetch: async () => { assert.fail("invalid config must not fetch"); },
+      fetch: async () => {
+        assert.fail("invalid config must not fetch");
+      },
     });
 
     await assert.rejects(client.discover(), /OMLX_BASE_URL/);
@@ -694,10 +918,15 @@ test("default configuration uses localhost and no key", async () => {
 });
 
 test("invalid header configuration is redacted", async () => {
-  await assert.rejects(new DecisionClient({
-    environment: { OMLX_API_KEY: "secret\r\nother" },
-    fetch: async () => { assert.fail("invalid config must not fetch"); },
-  }).discover(), /must not contain line breaks/);
+  await assert.rejects(
+    new DecisionClient({
+      environment: { OMLX_API_KEY: "secret\r\nother" },
+      fetch: async () => {
+        assert.fail("invalid config must not fetch");
+      },
+    }).discover(),
+    /must not contain line breaks/,
+  );
 });
 
 const invalidRequests: [string, unknown][] = [
@@ -705,8 +934,14 @@ const invalidRequests: [string, unknown][] = [
   ["empty model", { ...request, model: " " }],
   ["null state", { ...request, state: null }],
   ["empty state", { ...request, state: " \n" }],
-  ["empty state with images", { ...request, state: "", images: ["data:image/png;base64,aGVsbG8="] }],
-  ["blank state with images", { ...request, state: " \n", images: ["data:image/png;base64,aGVsbG8="] }],
+  [
+    "empty state with images",
+    { ...request, state: "", images: ["data:image/png;base64,aGVsbG8="] },
+  ],
+  [
+    "blank state with images",
+    { ...request, state: " \n", images: ["data:image/png;base64,aGVsbG8="] },
+  ],
   ["nonfinite state", { ...request, state: { bad: Infinity } }],
   ["zero questions", { ...request, questions: {} }],
   ["blank question name", { ...request, questions: { " ": request.questions.refund } }],
@@ -714,13 +949,43 @@ const invalidRequests: [string, unknown][] = [
   ["empty instructions", { ...request, questions: { q: { type: "noul", instructions: "" } } }],
   ["missing instructions", { ...request, questions: { q: { type: "noul" } } }],
   ["object instructions", { ...request, questions: { q: { type: "noul", instructions: {} } } }],
-  ["blank choice key", { ...request, questions: { q: { ...request.questions.category, criteria: { a: null, " ": "blank" } } } }],
-  ["numeric choice description", { ...request, questions: { q: { ...request.questions.category, criteria: { a: null, b: 1 } } } }],
-  ["noul unknown key", { ...request, questions: { q: { ...request.questions.refund, criteria: { yes: "yes" } } } }],
-  ["noul null description", { ...request, questions: { q: { ...request.questions.refund, criteria: { true: null } } } }],
-  ["noul array criteria", { ...request, questions: { q: { ...request.questions.refund, criteria: [] } } }],
-  ["score object criteria", { ...request, questions: { q: { ...request.questions.urgency, criteria: { a: "A", b: "B" } } } }],
-  ["null score level", { ...request, questions: { q: { ...request.questions.urgency, criteria: ["one", null] } } }],
+  [
+    "blank choice key",
+    {
+      ...request,
+      questions: { q: { ...request.questions.category, criteria: { a: null, " ": "blank" } } },
+    },
+  ],
+  [
+    "numeric choice description",
+    {
+      ...request,
+      questions: { q: { ...request.questions.category, criteria: { a: null, b: 1 } } },
+    },
+  ],
+  [
+    "noul unknown key",
+    { ...request, questions: { q: { ...request.questions.refund, criteria: { yes: "yes" } } } },
+  ],
+  [
+    "noul null description",
+    { ...request, questions: { q: { ...request.questions.refund, criteria: { true: null } } } },
+  ],
+  [
+    "noul array criteria",
+    { ...request, questions: { q: { ...request.questions.refund, criteria: [] } } },
+  ],
+  [
+    "score object criteria",
+    {
+      ...request,
+      questions: { q: { ...request.questions.urgency, criteria: { a: "A", b: "B" } } },
+    },
+  ],
+  [
+    "null score level",
+    { ...request, questions: { q: { ...request.questions.urgency, criteria: ["one", null] } } },
+  ],
   ["invented request field", { ...request, stream: false }],
   ["null images", { ...request, images: null }],
   ["non-array images", { ...request, images: "aGVsbG8=" }],
@@ -733,12 +998,24 @@ const invalidRequests: [string, unknown][] = [
   ["null image", { ...request, images: [null] }],
   ["blank image path", { ...request, images: [{ path: " " }] }],
   ["unknown image field", { ...request, images: [{ path: "/example.png", extra: true }] }],
-  ["agent-supplied image approval", { ...request, images: [{ path: "/example.png", approved: true }] }],
-  ["invented question field", { ...request, questions: { q: { ...request.questions.refund, confidence: 0.5 } } }],
+  [
+    "agent-supplied image approval",
+    { ...request, images: [{ path: "/example.png", approved: true }] },
+  ],
+  [
+    "invented question field",
+    { ...request, questions: { q: { ...request.questions.refund, confidence: 0.5 } } },
+  ],
   ["obsolete keep_alive", { ...request, keep_alive: 0 }],
   ["invalid truncate", { ...request, truncate: "false" }],
-  ["zero choices", { ...request, questions: { q: { ...request.questions.category, criteria: {} } } }],
-  ["zero score levels", { ...request, questions: { q: { ...request.questions.urgency, criteria: [] } } }],
+  [
+    "zero choices",
+    { ...request, questions: { q: { ...request.questions.category, criteria: {} } } },
+  ],
+  [
+    "zero score levels",
+    { ...request, questions: { q: { ...request.questions.urgency, criteria: [] } } },
+  ],
   ["invalid data URI padding", { ...request, images: ["data:image/png;base64,aGVsbG8"] }],
 ];
 
@@ -769,15 +1046,20 @@ for (const [label, input] of invalidRequests) {
   test(`invalid request rejects ${label} without fetching`, async () => {
     let fetches = 0;
 
-    const tools = createDecisionTools(new DecisionClient({
-      fetch: async () => {
-        fetches++;
-        assert.fail("invalid request must not fetch");
-      },
-    }));
+    const tools = createDecisionTools(
+      new DecisionClient({
+        fetch: async () => {
+          fetches++;
+          assert.fail("invalid request must not fetch");
+        },
+      }),
+    );
 
     const result = await tools[1].handler(input, {
-      sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: input,
+      sessionId: "test",
+      toolCallId: "test",
+      toolName: "omlx_decide",
+      arguments: input,
     });
 
     assert.equal(result.resultType, "failure");
@@ -788,38 +1070,47 @@ for (const [label, input] of invalidRequests) {
 
 for (const endpoint of ["/v1/models/status", "/v1/systemone"]) {
   for (const declared of [true, false]) {
-    test(`${endpoint} rejects ${declared ? "declared" : "chunked"} response over 4 MiB and closes the stream`, { timeout: 5_000 }, async (t) => {
-      const closed = Promise.withResolvers<void>();
-      const sensitive = "synthetic-sensitive-response";
+    test(
+      `${endpoint} rejects ${declared ? "declared" : "chunked"} response over 4 MiB and closes the stream`,
+      { timeout: 5_000 },
+      async (t) => {
+        const closed = Promise.withResolvers<void>();
+        const sensitive = "synthetic-sensitive-response";
 
-      const http = await server(t, (req, res) => {
-        if (req.path === endpoint) {
-          res.once("close", () => closed.resolve());
+        const http = await server(t, (req, res) => {
+          if (req.path === endpoint) {
+            res.once("close", () => closed.resolve());
 
-          if (declared) res.setHeader("Content-Length", String(4 * 1024 * 1024 + 1));
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.write(declared ? sensitive : sensitive.padEnd(4 * 1024 * 1024 + 1, " "));
-        } else if (req.path === "/v1/models/status") {
-          json(res, installed);
-        } else json(res, response);
-      });
+            if (declared) res.setHeader("Content-Length", String(4 * 1024 * 1024 + 1));
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.write(declared ? sensitive : sensitive.padEnd(4 * 1024 * 1024 + 1, " "));
+          } else if (req.path === "/v1/models/status") {
+            json(res, installed);
+          } else json(res, response);
+        });
 
-      const tools = createDecisionTools(new DecisionClient({
-        environment: { OMLX_BASE_URL: http.url },
-        metadataTimeoutMs: 1_000,
-        inferenceTimeoutMs: 1_000,
-      }));
+        const tools = createDecisionTools(
+          new DecisionClient({
+            environment: { OMLX_BASE_URL: http.url },
+            metadataTimeoutMs: 1_000,
+            inferenceTimeoutMs: 1_000,
+          }),
+        );
 
-      const result = await tools[1].handler(request, {
-        sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: request,
-      });
+        const result = await tools[1].handler(request, {
+          sessionId: "test",
+          toolCallId: "test",
+          toolName: "omlx_decide",
+          arguments: request,
+        });
 
-      assert.equal(result.resultType, "failure");
-      assert.match(result.textResultForLlm, /response exceeds.*4 MiB/);
-      assert.doesNotMatch(result.textResultForLlm, new RegExp(sensitive));
-      await closed.promise;
-      assert.equal(http.requests.filter((req) => req.path === endpoint).length, 1);
-    });
+        assert.equal(result.resultType, "failure");
+        assert.match(result.textResultForLlm, /response exceeds.*4 MiB/);
+        assert.doesNotMatch(result.textResultForLlm, new RegExp(sensitive));
+        await closed.promise;
+        assert.equal(http.requests.filter((req) => req.path === endpoint).length, 1);
+      },
+    );
   }
 }
 
@@ -832,9 +1123,12 @@ test("chunked response limit counts UTF-8 bytes, not characters", async (t) => {
     res.end(body.slice(1024));
   });
 
-  await assert.rejects(new DecisionClient({
-    environment: { OMLX_BASE_URL: http.url },
-  }).discover(), /response exceeds.*4 MiB/);
+  await assert.rejects(
+    new DecisionClient({
+      environment: { OMLX_BASE_URL: http.url },
+    }).discover(),
+    /response exceeds.*4 MiB/,
+  );
 });
 
 for (const declared of [true, false]) {
@@ -852,34 +1146,55 @@ for (const declared of [true, false]) {
       }
     });
 
-    assert.deepEqual(await new DecisionClient({
-      environment: { OMLX_BASE_URL: http.url },
-    }).decide(request), response);
+    assert.deepEqual(
+      await new DecisionClient({
+        environment: { OMLX_BASE_URL: http.url },
+      }).decide(request),
+      response,
+    );
   });
 }
 
 test("schema accepts exact limits, JSON arrays, null choice descriptions, and partial noul criteria", () => {
-  for (const criteria of [undefined, {}, { true: "Yes" }, { false: "No" }, { true: "", false: "" }]) {
+  for (const criteria of [
+    undefined,
+    {},
+    { true: "Yes" },
+    { false: "No" },
+    { true: "", false: "" },
+  ]) {
     const question: Question = {
-      type: "noul", instructions: "Decide",
+      type: "noul",
+      instructions: "Decide",
     };
 
     if (criteria !== undefined) question.criteria = criteria;
-    assert.ok(Value.Check(DecisionRequestSchema, {
-      model: "installed",
-      state: ["public", { nested: [true, null, 1] }],
-      questions: { q: question },
-      truncate: false,
-    }));
+    assert.ok(
+      Value.Check(DecisionRequestSchema, {
+        model: "installed",
+        state: ["public", { nested: [true, null, 1] }],
+        questions: { q: question },
+        truncate: false,
+      }),
+    );
   }
 
-  const choice = { ...request.questions.category, criteria: Object.fromEntries(Array.from({ length: 26 }, (_, i) => [String(i), null])) };
-  assert.ok(Value.Check(DecisionRequestSchema, {
-    ...request, questions: Object.fromEntries(Array.from({ length: 64 }, (_, i) => [String(i), choice])),
-  }));
-  assert.ok(Value.Check(DecisionRequestSchema, {
-    ...request, questions: { q: { ...request.questions.urgency, criteria: Array(26).fill("level") } },
-  }));
+  const choice = {
+    ...request.questions.category,
+    criteria: Object.fromEntries(Array.from({ length: 26 }, (_, i) => [String(i), null])),
+  };
+  assert.ok(
+    Value.Check(DecisionRequestSchema, {
+      ...request,
+      questions: Object.fromEntries(Array.from({ length: 64 }, (_, i) => [String(i), choice])),
+    }),
+  );
+  assert.ok(
+    Value.Check(DecisionRequestSchema, {
+      ...request,
+      questions: { q: { ...request.questions.urgency, criteria: Array(26).fill("level") } },
+    }),
+  );
 });
 
 const invalidResponses: [string, unknown][] = [
@@ -887,25 +1202,166 @@ const invalidResponses: [string, unknown][] = [
   ["null error field", { ...response, error: null }],
   ["wrong model", { ...response, model: "other" }],
   ["missing answer", { ...response, answers: { category: response.answers.category } }],
-  ["extra answer", { ...response, answers: { ...response.answers, extra: response.answers.refund } }],
-  ["wrong answer type", { ...response, answers: { ...response.answers, category: response.answers.refund } }],
-  ["invalid choice", { ...response, answers: { ...response.answers, category: { ...response.answers.category, choice: "missing" } } }],
-  ["probability missing key", { ...response, answers: { ...response.answers, category: { ...response.answers.category, probabilities: { billing: 1 } } } }],
-  ["probability extra key", { ...response, answers: { ...response.answers, category: { ...response.answers.category, probabilities: { billing: 0.5, other: 0.4, extra: 0.1 } } } }],
-  ["probability above one", { ...response, answers: { ...response.answers, category: { ...response.answers.category, probabilities: { billing: 1.2, other: 0 } } } }],
-  ["negative probability", { ...response, answers: { ...response.answers, category: { ...response.answers.category, probabilities: { billing: 1, other: -0.1 } } } }],
-  ["probability sum", { ...response, answers: { ...response.answers, category: { ...response.answers.category, probabilities: { billing: 0.1, other: 0.1 } } } }],
-  ["negative confidence", { ...response, answers: { ...response.answers, category: { ...response.answers.category, confidence: -0.1 } } }],
-  ["confidence above one", { ...response, answers: { ...response.answers, urgency: { ...response.answers.urgency, confidence: 1.1 } } }],
-  ["boolean noul", { ...response, answers: { ...response.answers, refund: { type: "noul", noul: true } } }],
-  ["noul out of range", { ...response, answers: { ...response.answers, refund: { type: "noul", noul: 1.1 } } }],
-  ["invented noul confidence", { ...response, answers: { ...response.answers, refund: { ...response.answers.refund, confidence: 0.4 } } }],
-  ["negative score", { ...response, answers: { ...response.answers, urgency: { ...response.answers.urgency, score: -1 } } }],
-  ["score beyond rubric", { ...response, answers: { ...response.answers, urgency: { ...response.answers.urgency, score: 2.1 } } }],
-  ["normalized score", { ...response, answers: { ...response.answers, urgency: { ...response.answers.urgency, score: 0.8 } } }],
-  ["wrong legend text", { ...response, answers: { ...response.answers, urgency: { ...response.answers.urgency, legend: { "0": "Wrong", "1": "Soon", "2": "Immediate" } } } }],
-  ["wrong legend keys", { ...response, answers: { ...response.answers, urgency: { ...response.answers.urgency, legend: { "1": "Routine", "2": "Soon", "3": "Immediate" } } } }],
-  ["wrong score probabilities", { ...response, answers: { ...response.answers, urgency: { ...response.answers.urgency, probabilities: { low: 0.1, mid: 0.2, high: 0.7 } } } }],
+  [
+    "extra answer",
+    { ...response, answers: { ...response.answers, extra: response.answers.refund } },
+  ],
+  [
+    "wrong answer type",
+    { ...response, answers: { ...response.answers, category: response.answers.refund } },
+  ],
+  [
+    "invalid choice",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        category: { ...response.answers.category, choice: "missing" },
+      },
+    },
+  ],
+  [
+    "probability missing key",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        category: { ...response.answers.category, probabilities: { billing: 1 } },
+      },
+    },
+  ],
+  [
+    "probability extra key",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        category: {
+          ...response.answers.category,
+          probabilities: { billing: 0.5, other: 0.4, extra: 0.1 },
+        },
+      },
+    },
+  ],
+  [
+    "probability above one",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        category: { ...response.answers.category, probabilities: { billing: 1.2, other: 0 } },
+      },
+    },
+  ],
+  [
+    "negative probability",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        category: { ...response.answers.category, probabilities: { billing: 1, other: -0.1 } },
+      },
+    },
+  ],
+  [
+    "probability sum",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        category: { ...response.answers.category, probabilities: { billing: 0.1, other: 0.1 } },
+      },
+    },
+  ],
+  [
+    "negative confidence",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        category: { ...response.answers.category, confidence: -0.1 },
+      },
+    },
+  ],
+  [
+    "confidence above one",
+    {
+      ...response,
+      answers: { ...response.answers, urgency: { ...response.answers.urgency, confidence: 1.1 } },
+    },
+  ],
+  [
+    "boolean noul",
+    { ...response, answers: { ...response.answers, refund: { type: "noul", noul: true } } },
+  ],
+  [
+    "noul out of range",
+    { ...response, answers: { ...response.answers, refund: { type: "noul", noul: 1.1 } } },
+  ],
+  [
+    "invented noul confidence",
+    {
+      ...response,
+      answers: { ...response.answers, refund: { ...response.answers.refund, confidence: 0.4 } },
+    },
+  ],
+  [
+    "negative score",
+    {
+      ...response,
+      answers: { ...response.answers, urgency: { ...response.answers.urgency, score: -1 } },
+    },
+  ],
+  [
+    "score beyond rubric",
+    {
+      ...response,
+      answers: { ...response.answers, urgency: { ...response.answers.urgency, score: 2.1 } },
+    },
+  ],
+  [
+    "normalized score",
+    {
+      ...response,
+      answers: { ...response.answers, urgency: { ...response.answers.urgency, score: 0.8 } },
+    },
+  ],
+  [
+    "wrong legend text",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        urgency: {
+          ...response.answers.urgency,
+          legend: { "0": "Wrong", "1": "Soon", "2": "Immediate" },
+        },
+      },
+    },
+  ],
+  [
+    "wrong legend keys",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        urgency: {
+          ...response.answers.urgency,
+          legend: { "1": "Routine", "2": "Soon", "3": "Immediate" },
+        },
+      },
+    },
+  ],
+  [
+    "wrong score probabilities",
+    {
+      ...response,
+      answers: {
+        ...response.answers,
+        urgency: { ...response.answers.urgency, probabilities: { low: 0.1, mid: 0.2, high: 0.7 } },
+      },
+    },
+  ],
   ["fractional input usage", { ...response, usage: { input_tokens: 1.2, output_tokens: 1 } }],
   ["nonzero generated tokens", { ...response, usage: { input_tokens: 1, output_tokens: 1 } }],
   ["negative output usage", { ...response, usage: { input_tokens: 1, output_tokens: -1 } }],
@@ -915,22 +1371,38 @@ const invalidResponses: [string, unknown][] = [
 
 for (const [label, payload] of invalidResponses) {
   test(`invalid response rejects ${label}`, async (t) => {
-    const http = await server(t, (req, res) => json(res, req.path === "/v1/models/status" ? installed : payload));
-    await assert.rejects(new DecisionClient({
-      environment: { OMLX_BASE_URL: http.url },
-    }).decide(request), /response|answer|Choice|Score|probabilities/i);
+    const http = await server(t, (req, res) =>
+      json(res, req.path === "/v1/models/status" ? installed : payload),
+    );
+    await assert.rejects(
+      new DecisionClient({
+        environment: { OMLX_BASE_URL: http.url },
+      }).decide(request),
+      /response|answer|Choice|Score|probabilities/i,
+    );
     assert.equal(http.requests.length, 2);
   });
 }
 
 test("schema rejects nonfinite response numbers", () => {
   for (const value of [NaN, Infinity, -Infinity]) {
-    assert.equal(Value.Check(DecisionResponseSchema, {
-      ...response, answers: { ...response.answers, category: { ...response.answers.category, confidence: value } },
-    }), false);
-    assert.equal(Value.Check(DecisionResponseSchema, {
-      ...response, usage: { input_tokens: value, output_tokens: 1 },
-    }), false);
+    assert.equal(
+      Value.Check(DecisionResponseSchema, {
+        ...response,
+        answers: {
+          ...response.answers,
+          category: { ...response.answers.category, confidence: value },
+        },
+      }),
+      false,
+    );
+    assert.equal(
+      Value.Check(DecisionResponseSchema, {
+        ...response,
+        usage: { input_tokens: value, output_tokens: 1 },
+      }),
+      false,
+    );
   }
 });
 
@@ -961,48 +1433,63 @@ for (const phase of ["metadata", "inference", "body"] as const) {
 
 for (const endpoint of ["/v1/models/status", "/v1/systemone"]) {
   for (const cancel of [false, true]) {
-    test(`${endpoint} stalled response body ${cancel ? "cancels" : "times out"} and closes the stream`, { timeout: 5_000 }, async (t) => {
-      const controller = new AbortController();
-      const closed = Promise.withResolvers<void>();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      t.after(() => clearTimeout(timer));
+    test(
+      `${endpoint} stalled response body ${cancel ? "cancels" : "times out"} and closes the stream`,
+      { timeout: 5_000 },
+      async (t) => {
+        const controller = new AbortController();
+        const closed = Promise.withResolvers<void>();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        t.after(() => clearTimeout(timer));
 
-      const http = await server(t, (req, res) => {
-        if (req.path === endpoint) {
-          res.once("close", () => closed.resolve());
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.write("{");
-        } else if (req.path === "/v1/models/status") {
-          json(res, installed);
-        } else json(res, response);
-      });
+        const http = await server(t, (req, res) => {
+          if (req.path === endpoint) {
+            res.once("close", () => closed.resolve());
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.write("{");
+          } else if (req.path === "/v1/models/status") {
+            json(res, installed);
+          } else json(res, response);
+        });
 
-      const tools = createDecisionTools(new DecisionClient({
-        environment: { OMLX_BASE_URL: http.url },
-        metadataTimeoutMs: 100,
-        inferenceTimeoutMs: 100,
-        fetch: async (url, init) => {
-          const reply = await fetch(url, init);
+        const tools = createDecisionTools(
+          new DecisionClient({
+            environment: { OMLX_BASE_URL: http.url },
+            metadataTimeoutMs: 100,
+            inferenceTimeoutMs: 100,
+            fetch: async (url, init) => {
+              const reply = await fetch(url, init);
 
-          if (cancel && String(url) === `${http.url}${endpoint}`) {
-            timer = setTimeout(() => controller.abort(new Error("synthetic-sensitive-reason")), 20);
-          }
+              if (cancel && String(url) === `${http.url}${endpoint}`) {
+                timer = setTimeout(
+                  () => controller.abort(new Error("synthetic-sensitive-reason")),
+                  20,
+                );
+              }
 
-          return reply;
-        },
-      }));
+              return reply;
+            },
+          }),
+        );
 
-      const result = await tools[1].handler(request, {
-        sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: request, signal: controller.signal,
-      });
+        const result = await tools[1].handler(request, {
+          sessionId: "test",
+          toolCallId: "test",
+          toolName: "omlx_decide",
+          arguments: request,
+          signal: controller.signal,
+        });
 
-      assert.equal(result.resultType, "failure");
-      assert.equal(result.textResultForLlm,
-        `${endpoint.slice(1)} ${cancel ? "was cancelled" : "timed out"}. No retry was attempted.`);
-      assert.doesNotMatch(result.textResultForLlm, /synthetic-sensitive-reason/);
-      await closed.promise;
-      assert.equal(http.requests.filter((req) => req.path === endpoint).length, 1);
-    });
+        assert.equal(result.resultType, "failure");
+        assert.equal(
+          result.textResultForLlm,
+          `${endpoint.slice(1)} ${cancel ? "was cancelled" : "timed out"}. No retry was attempted.`,
+        );
+        assert.doesNotMatch(result.textResultForLlm, /synthetic-sensitive-reason/);
+        await closed.promise;
+        assert.equal(http.requests.filter((req) => req.path === endpoint).length, 1);
+      },
+    );
   }
 }
 
@@ -1014,13 +1501,21 @@ test("host cancellation reaches the tool's active inference request", async (t) 
     else controller.abort(new Error("synthetic-sensitive-cancel-reason"));
   });
 
-  const tools = createDecisionTools(new DecisionClient({ environment: { OMLX_BASE_URL: http.url } }));
+  const tools = createDecisionTools(
+    new DecisionClient({ environment: { OMLX_BASE_URL: http.url } }),
+  );
 
   const result = await tools[1].handler(request, {
-    sessionId: "test", toolCallId: "test", toolName: tools[1].name, arguments: request, signal: controller.signal,
+    sessionId: "test",
+    toolCallId: "test",
+    toolName: tools[1].name,
+    arguments: request,
+    signal: controller.signal,
   });
 
-  assert.ok(result && typeof result === "object" && "resultType" in result && "textResultForLlm" in result);
+  assert.ok(
+    result && typeof result === "object" && "resultType" in result && "textResultForLlm" in result,
+  );
   assert.equal(result.resultType, "failure");
   assert.match(String(result.textResultForLlm), /cancelled/);
   assert.doesNotMatch(String(result.textResultForLlm), /sensitive/);
@@ -1029,20 +1524,34 @@ test("host cancellation reaches the tool's active inference request", async (t) 
 
 test("pre-cancelled request sends no HTTP traffic", async (t) => {
   const http = await server(t, (_, res) => json(res, installed));
-  await assert.rejects(new DecisionClient({
-    environment: { OMLX_BASE_URL: http.url },
-  }).decide(request, AbortSignal.abort()), /cancelled/);
+  await assert.rejects(
+    new DecisionClient({
+      environment: { OMLX_BASE_URL: http.url },
+    }).decide(request, AbortSignal.abort()),
+    /cancelled/,
+  );
   assert.equal(http.requests.length, 0);
 });
 
 test("tool returns exact data and rejects discovery arguments", async (t) => {
-  const http = await server(t, (req, res) => json(res, req.path === "/v1/models/status" ? installed : response));
-  const tools = createDecisionTools(new DecisionClient({ environment: { OMLX_BASE_URL: http.url } }));
-  const invocation = { sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: request };
+  const http = await server(t, (req, res) =>
+    json(res, req.path === "/v1/models/status" ? installed : response),
+  );
+  const tools = createDecisionTools(
+    new DecisionClient({ environment: { OMLX_BASE_URL: http.url } }),
+  );
+  const invocation = {
+    sessionId: "test",
+    toolCallId: "test",
+    toolName: "omlx_decide",
+    arguments: request,
+  };
   assert.deepEqual(await tools[1].handler(request, invocation), {
-    textResultForLlm: JSON.stringify(response), resultType: "success",
+    textResultForLlm: JSON.stringify(response),
+    resultType: "success",
   });
   assert.deepEqual(await tools[0].handler({ model: "not allowed" }, invocation), {
-    textResultForLlm: "Discovery takes an empty object.", resultType: "failure",
+    textResultForLlm: "Discovery takes an empty object.",
+    resultType: "failure",
   });
 });

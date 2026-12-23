@@ -37,9 +37,9 @@ export async function initExperiment(ctx: OperationContext, args: InitArgs): Pro
     ensureParentDir(jsonlPath);
     appendJsonlEntry(jsonlPath, configEntry);
   } catch (error) {
-    throw new ExperimentError(`❌ Failed to write ${jsonlPath}: ${
-      error instanceof Error ? error.message : String(error)
-    }`);
+    throw new ExperimentError(
+      `❌ Failed to write ${jsonlPath}: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 
   ctx.changed?.(workDir);

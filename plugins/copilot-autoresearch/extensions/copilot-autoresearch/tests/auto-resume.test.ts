@@ -8,11 +8,7 @@ import {
 import type { ReconstructedRun } from "../src/jsonl.ts";
 import { defaultRuntimeState } from "../src/state.ts";
 
-function run(
-  runNumber: number,
-  status: ReconstructedRun["status"],
-  segment = 0,
-): ReconstructedRun {
+function run(runNumber: number, status: ReconstructedRun["status"], segment = 0): ReconstructedRun {
   return {
     run: runNumber,
     commit: "",
@@ -51,11 +47,7 @@ describe("auto-resume guards", () => {
   });
 
   it("stops at a segment boundary", () => {
-    const results = [
-      run(1, "discard", 0),
-      run(2, "crash", 0),
-      run(3, "discard", 1),
-    ];
+    const results = [run(1, "discard", 0), run(2, "crash", 0), run(3, "discard", 1)];
 
     expect(countConsecutiveFailures(results, 1)).toBe(1);
   });

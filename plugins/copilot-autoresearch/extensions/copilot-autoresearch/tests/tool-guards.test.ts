@@ -5,7 +5,12 @@ import { describe, expect, it } from "vitest";
 import type { ToolInvocation } from "@github/copilot-sdk";
 import { createCwdRef } from "../src/extension-context.ts";
 import { autoresearchConfigPath, autoresearchJsonlPath, ensureParentDir } from "../src/paths.ts";
-import { defaultRuntimeState, loadPersistedRuntime, restoredMode, savePersistedRuntime } from "../src/state.ts";
+import {
+  defaultRuntimeState,
+  loadPersistedRuntime,
+  restoredMode,
+  savePersistedRuntime,
+} from "../src/state.ts";
 import { createInitTool } from "../src/tools-init.ts";
 import { createLogTool } from "../src/tools-log.ts";
 import { createRunTool } from "../src/tools-run.ts";
@@ -115,18 +120,26 @@ describe("run_experiment cancellation", () => {
       const runtime = defaultRuntimeState();
       const controller = new AbortController();
       const measure = path.join(cwd, ".auto", "measure.sh");
-      const pausedScript = "printf started > started\nwhile [ ! -f release ]; do sleep 0.01; done\nprintf late > late\n";
+      const pausedScript =
+        "printf started > started\nwhile [ ! -f release ]; do sleep 0.01; done\nprintf late > late\n";
       let releaseTimer: ReturnType<typeof setTimeout> | undefined;
       runtime.autoresearchMode = true;
 
       try {
         ensureParentDir(measure);
-        writeFileSync(measure, `${stage === "benchmark" ? pausedScript : ""}printf 'METRIC time=1\\n'\n`);
+        writeFileSync(
+          measure,
+          `${stage === "benchmark" ? pausedScript : ""}printf 'METRIC time=1\\n'\n`,
+        );
         writeFileSync(
           path.join(cwd, ".auto", "checks.sh"),
           stage === "checks" ? pausedScript : "printf checks > checks-ran\n",
         );
-        runtime.lastRunChecks = { pass: false, output: "previous failed checks", durationSeconds: 10 };
+        runtime.lastRunChecks = {
+          pass: false,
+          output: "previous failed checks",
+          durationSeconds: 10,
+        };
         runtime.lastRunDurationSeconds = 10;
         savePersistedRuntime(cwd, invocation.sessionId, runtime);
         const tool = createRunTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });

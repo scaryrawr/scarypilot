@@ -55,14 +55,24 @@ describe("/autoresearch lifecycle commands", () => {
 
 describe("/autoresearch help and finalize", () => {
   const configLine = JSON.stringify({
-    type: "config", name: "t", metricName: "ms", metricUnit: "ms", bestDirection: "lower",
+    type: "config",
+    name: "t",
+    metricName: "ms",
+    metricUnit: "ms",
+    bestDirection: "lower",
   });
 
   const log = [
     configLine,
     JSON.stringify({
-      run: 1, commit: "abc", metric: 1, metrics: {}, status: "keep",
-      description: "d", timestamp: 1, confidence: null,
+      run: 1,
+      commit: "abc",
+      metric: 1,
+      metrics: {},
+      status: "keep",
+      description: "d",
+      timestamp: 1,
+      confidence: null,
     }),
     "",
   ].join("\n");
@@ -126,28 +136,31 @@ describe("/autoresearch help and finalize", () => {
       }
     });
 
-    it.each(["missing", "../outside"])(`${JSON.stringify(alias)} shows help with invalid workingDir %s`, async (workingDir) => {
-      const cwd = mkTmp();
-      const { logs, levels, sent, runtime, command, resetAutoResume, aborts } = setup(cwd);
-      runtime.autoresearchMode = true;
+    it.each(["missing", "../outside"])(
+      `${JSON.stringify(alias)} shows help with invalid workingDir %s`,
+      async (workingDir) => {
+        const cwd = mkTmp();
+        const { logs, levels, sent, runtime, command, resetAutoResume, aborts } = setup(cwd);
+        runtime.autoresearchMode = true;
 
-      try {
-        mkdirSync(path.join(cwd, ".auto"));
-        const config = JSON.stringify({ workingDir });
-        const configPath = path.join(cwd, ".auto", "config.json");
-        writeFileSync(configPath, config);
-        await command.handler(commandContext(alias));
-        expect(logs[0]).toContain("Usage: /autoresearch");
-        expect(levels[0]).toBeUndefined();
-        expect(sent).toEqual([]);
-        expect(runtime.autoresearchMode).toBe(true);
-        expect(aborts()).toBe(0);
-        expect(resetAutoResume).not.toHaveBeenCalled();
-        expect(readFileSync(configPath, "utf-8")).toBe(config);
-      } finally {
-        rmSync(cwd, { recursive: true });
-      }
-    });
+        try {
+          mkdirSync(path.join(cwd, ".auto"));
+          const config = JSON.stringify({ workingDir });
+          const configPath = path.join(cwd, ".auto", "config.json");
+          writeFileSync(configPath, config);
+          await command.handler(commandContext(alias));
+          expect(logs[0]).toContain("Usage: /autoresearch");
+          expect(levels[0]).toBeUndefined();
+          expect(sent).toEqual([]);
+          expect(runtime.autoresearchMode).toBe(true);
+          expect(aborts()).toBe(0);
+          expect(resetAutoResume).not.toHaveBeenCalled();
+          expect(readFileSync(configPath, "utf-8")).toBe(config);
+        } finally {
+          rmSync(cwd, { recursive: true });
+        }
+      },
+    );
   }
 
   for (const content of [undefined, "", `${configLine}\n`]) {
@@ -195,16 +208,20 @@ describe("/autoresearch help and finalize", () => {
       const { sent, runtime, command, aborts, resetAutoResume } = setup(cwd);
       const workDir = layout === "redirected" ? path.join(cwd, "experiment") : cwd;
 
-      const logFile = layout === "legacy"
-        ? path.join(workDir, "autoresearch.jsonl")
-        : path.join(workDir, ".auto", "log.jsonl");
+      const logFile =
+        layout === "legacy"
+          ? path.join(workDir, "autoresearch.jsonl")
+          : path.join(workDir, ".auto", "log.jsonl");
 
       try {
         writeLog(logFile);
 
         if (layout === "redirected") {
           mkdirSync(path.join(cwd, ".auto"));
-          writeFileSync(path.join(cwd, ".auto", "config.json"), JSON.stringify({ workingDir: "experiment" }));
+          writeFileSync(
+            path.join(cwd, ".auto", "config.json"),
+            JSON.stringify({ workingDir: "experiment" }),
+          );
         }
 
         runtime.autoresearchMode = true;
@@ -259,8 +276,12 @@ describe("/autoresearch help and finalize", () => {
     const { sent, command, session } = setup(cwd);
     let acknowledgeAbort!: () => void;
     let abortStarted!: () => void;
-    const acknowledgement = new Promise<void>((resolve) => { acknowledgeAbort = resolve; });
-    const started = new Promise<void>((resolve) => { abortStarted = resolve; });
+    const acknowledgement = new Promise<void>((resolve) => {
+      acknowledgeAbort = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      abortStarted = resolve;
+    });
     session.abort = async () => {
       abortStarted();
       await acknowledgement;

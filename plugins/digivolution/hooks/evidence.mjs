@@ -21,11 +21,14 @@ const REPO_SURFACE_PATTERN =
 const USAGE_ERROR_PATTERN =
   /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|\busage:|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/i;
 
-
 export function isRepositoryCorrection(prompt) {
   const text = prompt.slice(0, 8192);
 
-  return CORRECTION_PATTERNS.some((pattern) => pattern.test(text)) && REPO_SURFACE_PATTERN.test(text);
+  return (
+    CORRECTION_PATTERNS.some((pattern) => pattern.test(text)) && REPO_SURFACE_PATTERN.test(text)
+  );
 }
 
-export function isUsageError(text) { return USAGE_ERROR_PATTERN.test(text.slice(0, 8192)); }
+export function isUsageError(text) {
+  return USAGE_ERROR_PATTERN.test(text.slice(0, 8192));
+}

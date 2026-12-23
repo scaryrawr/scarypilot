@@ -6,15 +6,27 @@ import type { DecisionInput, DecisionResponse } from "../src/schemas.ts";
 
 const model = "Clef-Flash";
 
-const metadata = { models: [{
-  id: model, loaded: false, model_type: "decision", engine_type: "decision", capabilities: [],
-}] };
+const metadata = {
+  models: [
+    {
+      id: model,
+      loaded: false,
+      model_type: "decision",
+      engine_type: "decision",
+      capabilities: [],
+    },
+  ],
+};
 
 const input = {
   model,
   state: "Synthetic public ticket",
   questions: {
-    category: { type: "choice", instructions: "Choose a category.", criteria: { a: null, b: null, c: null } },
+    category: {
+      type: "choice",
+      instructions: "Choose a category.",
+      criteria: { a: null, b: null, c: null },
+    },
     urgency: { type: "score", instructions: "Rate urgency.", criteria: ["Low", "Medium", "High"] },
   },
 } satisfies DecisionInput;
@@ -23,11 +35,15 @@ const rounded = {
   model,
   answers: {
     category: {
-      type: "choice", choice: "a", confidence: 0.3333,
+      type: "choice",
+      choice: "a",
+      confidence: 0.3333,
       probabilities: { a: 0.3333, b: 0.3333, c: 0.3333 },
     },
     urgency: {
-      type: "score", score: 1, confidence: 0.3333,
+      type: "score",
+      score: 1,
+      confidence: 0.3333,
       legend: { "0": "Low", "1": "Medium", "2": "High" },
       probabilities: { "0": 0.3333, "1": 0.3333, "2": 0.3333 },
     },
@@ -40,17 +56,35 @@ test("independently rounded SystemOne probabilities and scores are preserved, no
 
   const client = new DecisionClient({
     environment: {},
-    fetch: async (url) => Response.json(String(url).endsWith("/v1/models/status") ? metadata : payload),
+    fetch: async (url) =>
+      Response.json(String(url).endsWith("/v1/models/status") ? metadata : payload),
   });
 
   assert.deepEqual(await client.decide(input), rounded);
-  payload = { ...rounded, answers: { ...rounded.answers, urgency: { ...rounded.answers.urgency, score: 1.0001 } } };
-  assert.deepEqual(await client.decide(input), payload, "includes independent score and probability rounding");
-  payload = { ...rounded, answers: { ...rounded.answers, urgency: { ...rounded.answers.urgency, score: 1.001 } } };
+  payload = {
+    ...rounded,
+    answers: { ...rounded.answers, urgency: { ...rounded.answers.urgency, score: 1.0001 } },
+  };
+  assert.deepEqual(
+    await client.decide(input),
+    payload,
+    "includes independent score and probability rounding",
+  );
+  payload = {
+    ...rounded,
+    answers: { ...rounded.answers, urgency: { ...rounded.answers.urgency, score: 1.001 } },
+  };
   await assert.rejects(client.decide(input), /probability-weighted/);
-  payload = { ...rounded, answers: { ...rounded.answers, category: {
-    ...rounded.answers.category, probabilities: { a: 0.3332, b: 0.3332, c: 0.3332 },
-  } } };
+  payload = {
+    ...rounded,
+    answers: {
+      ...rounded.answers,
+      category: {
+        ...rounded.answers.category,
+        probabilities: { a: 0.3332, b: 0.3332, c: 0.3332 },
+      },
+    },
+  };
   await assert.rejects(client.decide(input), /sum to one/);
 });
 
@@ -74,7 +108,10 @@ test("scalar state, unloaded engines, and explicit truncation use the exact Syst
           }
 
           assert.equal(path, "/v1/systemone");
-          assert.deepEqual(JSON.parse(String(init?.body)), { ...request, truncate: truncate ?? false });
+          assert.deepEqual(JSON.parse(String(init?.body)), {
+            ...request,
+            truncate: truncate ?? false,
+          });
 
           return Response.json(rounded);
         },
@@ -90,11 +127,15 @@ test("singleton criteria and larger question/level sets have no inherited count 
   const levels = Array.from({ length: 27 }, (_, index) => `Level ${index}`);
 
   const request = {
-    model, state: "Synthetic",
+    model,
+    state: "Synthetic",
     questions: {
-      ...Object.fromEntries(Array.from({ length: 65 }, (_, index) => [
-        `q${index}`, { type: "noul", instructions: "Is this synthetic?" } as const,
-      ])),
+      ...Object.fromEntries(
+        Array.from({ length: 65 }, (_, index) => [
+          `q${index}`,
+          { type: "noul", instructions: "Is this synthetic?" } as const,
+        ]),
+      ),
       category: { type: "choice", instructions: "Choose.", criteria: { only: null } },
       singleton: { type: "score", instructions: "Score.", criteria: ["Only"] },
       score: { type: "score", instructions: "Score.", criteria: levels },
@@ -104,15 +145,28 @@ test("singleton criteria and larger question/level sets have no inherited count 
   const response = {
     model,
     answers: {
-      ...Object.fromEntries(Array.from({ length: 65 }, (_, index) => [
-        `q${index}`, { type: "noul", noul: 0.5 } as const,
-      ])),
+      ...Object.fromEntries(
+        Array.from({ length: 65 }, (_, index) => [
+          `q${index}`,
+          { type: "noul", noul: 0.5 } as const,
+        ]),
+      ),
       category: { type: "choice", choice: "only", confidence: 1, probabilities: { only: 1 } },
-      singleton: { type: "score", score: 0, confidence: 1, legend: { "0": "Only" }, probabilities: { "0": 1 } },
+      singleton: {
+        type: "score",
+        score: 0,
+        confidence: 1,
+        legend: { "0": "Only" },
+        probabilities: { "0": 1 },
+      },
       score: {
-        type: "score", score: 26, confidence: 1,
+        type: "score",
+        score: 26,
+        confidence: 1,
         legend: Object.fromEntries(levels.map((level, index) => [String(index), level])),
-        probabilities: Object.fromEntries(levels.map((_, index) => [String(index), index === 26 ? 1 : 0])),
+        probabilities: Object.fromEntries(
+          levels.map((_, index) => [String(index), index === 26 ? 1 : 0]),
+        ),
       },
     },
     usage: { input_tokens: 1000, output_tokens: 0 },
@@ -120,21 +174,31 @@ test("singleton criteria and larger question/level sets have no inherited count 
 
   const client = new DecisionClient({
     environment: {},
-    fetch: async (url) => Response.json(String(url).endsWith("/v1/models/status") ? metadata : response),
+    fetch: async (url) =>
+      Response.json(String(url).endsWith("/v1/models/status") ? metadata : response),
   });
 
   assert.deepEqual(await client.decide(request), response);
 });
 
 test("HTTP 200 late error envelopes fail with no state or server error disclosure", async () => {
-  const tools = createDecisionTools(new DecisionClient({
-    environment: {},
-    fetch: async (url) => Response.json(String(url).endsWith("/v1/models/status")
-      ? metadata : { error: { message: "synthetic-private-state synthetic-api-key" } }),
-  }));
+  const tools = createDecisionTools(
+    new DecisionClient({
+      environment: {},
+      fetch: async (url) =>
+        Response.json(
+          String(url).endsWith("/v1/models/status")
+            ? metadata
+            : { error: { message: "synthetic-private-state synthetic-api-key" } },
+        ),
+    }),
+  );
 
   const result = await tools[1].handler(input, {
-    sessionId: "test", toolCallId: "test", toolName: "omlx_decide", arguments: input,
+    sessionId: "test",
+    toolCallId: "test",
+    toolName: "omlx_decide",
+    arguments: input,
   });
 
   assert.equal(result.resultType, "failure");

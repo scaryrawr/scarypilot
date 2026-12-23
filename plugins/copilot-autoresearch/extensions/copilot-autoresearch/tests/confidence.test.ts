@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { computeConfidence, findBaselineMetric, findBaselineSecondary, findBestMetric, isBetter, sortedMedian } from "../src/confidence.ts";
+import {
+  computeConfidence,
+  findBaselineMetric,
+  findBaselineSecondary,
+  findBestMetric,
+  isBetter,
+  sortedMedian,
+} from "../src/confidence.ts";
 import type { ReconstructedRun } from "../src/jsonl.ts";
 
 const run = (overrides: Partial<ReconstructedRun> = {}): ReconstructedRun => ({

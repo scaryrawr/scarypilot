@@ -7,7 +7,12 @@ import { groundedAgents, groundedNoteWorkflow } from "./grounded-registration.ts
 export { runGroundedNote } from "./grounded-note.ts";
 
 await joinSession({
-  tools: [createOmlxImageTool(), createOmlxSpeechTool(), createOmlxTranscriptionTool(), createOmlxPrepareFramesTool()],
+  tools: [
+    createOmlxImageTool(),
+    createOmlxSpeechTool(),
+    createOmlxTranscriptionTool(),
+    createOmlxPrepareFramesTool(),
+  ],
   customAgents: groundedAgents,
   workflows: [groundedNoteWorkflow],
 });

@@ -27,21 +27,43 @@ test("entrypoint attaches legacy tools, both restricted agents and the native wo
     await import(${JSON.stringify(entry)});
   `;
 
-  const result = spawnSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "--eval", script], { encoding: "utf8" });
+  const result = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--input-type=module", "--eval", script],
+    { encoding: "utf8" },
+  );
   assert.equal(result.status, 0, result.stderr);
-  const joins = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  const joins = result.stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
   assert.equal(joins.length, 1);
-  assert.deepEqual(joins[0].tools, ["omlx_image", "omlx_speech", "omlx_transcribe", "omlx_prepare_frames"]);
-  assert.deepEqual(joins[0].agents.map((agent: { name: string; tools: string[]; infer: boolean }) => ({
-    name: agent.name, tools: agent.tools, infer: agent.infer,
-  })), [
-    { name: "blogify-grounded-writer", tools: [], infer: false },
-    { name: "blogify-grounded-checker", tools: [], infer: false },
+  assert.deepEqual(joins[0].tools, [
+    "omlx_image",
+    "omlx_speech",
+    "omlx_transcribe",
+    "omlx_prepare_frames",
   ]);
+  assert.deepEqual(
+    joins[0].agents.map((agent: { name: string; tools: string[]; infer: boolean }) => ({
+      name: agent.name,
+      tools: agent.tools,
+      infer: agent.infer,
+    })),
+    [
+      { name: "blogify-grounded-writer", tools: [], infer: false },
+      { name: "blogify-grounded-checker", tools: [], infer: false },
+    ],
+  );
   assert.equal(joins[0].workflows.length, 1);
   const workflow = joins[0].workflows[0];
   assert.equal(workflow.name, "blogify-grounded-note");
   assert.deepEqual(workflow.limits, { maxTotalSubagents: 2, maxConcurrentSubagents: 1 });
-  assert.deepEqual(workflow.argsSchema.required, ["manifest", "expected_manifest_sha256", "allow_agent_transmission", "intent"]);
+  assert.deepEqual(workflow.argsSchema.required, [
+    "manifest",
+    "expected_manifest_sha256",
+    "allow_agent_transmission",
+    "intent",
+  ]);
   assert.equal(new Set(workflow.phases.map((phase: { title: string }) => phase.title)).size, 4);
 });

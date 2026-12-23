@@ -6,19 +6,9 @@ import { Value } from "@sinclair/typebox/value";
 export const AUTO_DIR = ".auto";
 
 export type SessionFileKind =
-  | "log"
-  | "prompt"
-  | "ideas"
-  | "checks"
-  | "measure"
-  | "config"
-  | "runtime"
-  | "dashboard";
+  "log" | "prompt" | "ideas" | "checks" | "measure" | "config" | "runtime" | "dashboard";
 
-const SESSION_FILE_NAMES: Record<
-  SessionFileKind,
-  { current: string; legacy: string }
-> = {
+const SESSION_FILE_NAMES: Record<SessionFileKind, { current: string; legacy: string }> = {
   log: { current: "log.jsonl", legacy: "autoresearch.jsonl" },
   prompt: { current: "prompt.md", legacy: "autoresearch.md" },
   ideas: { current: "ideas.md", legacy: "autoresearch.ideas.md" },
@@ -34,10 +24,7 @@ export interface SessionFileCandidates {
   legacy: string;
 }
 
-export function sessionFileCandidates(
-  dir: string,
-  kind: SessionFileKind,
-): SessionFileCandidates {
+export function sessionFileCandidates(dir: string, kind: SessionFileKind): SessionFileCandidates {
   return {
     current: path.join(dir, AUTO_DIR, SESSION_FILE_NAMES[kind].current),
     legacy: path.join(dir, SESSION_FILE_NAMES[kind].legacy),
@@ -45,14 +32,7 @@ export function sessionFileCandidates(
 }
 
 function currentLayoutExists(dir: string): boolean {
-  for (const kind of [
-    "log",
-    "prompt",
-    "ideas",
-    "checks",
-    "measure",
-    "config",
-  ] as const) {
+  for (const kind of ["log", "prompt", "ideas", "checks", "measure", "config"] as const) {
     if (fs.existsSync(sessionFileCandidates(dir, kind).current)) return true;
   }
 
@@ -186,9 +166,5 @@ export function validateWorkDir(cwd: string): string | null {
 function isWithin(root: string, target: string): boolean {
   const relative = path.relative(root, target);
 
-  return (
-    relative !== ".." &&
-    !relative.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relative)
-  );
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
