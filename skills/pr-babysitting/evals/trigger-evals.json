@@ -1,0 +1,8 @@
+[
+  {"query": "Babysit this PR through CI and all requested reviews, then squash-merge it.", "should_trigger": true},
+  {"query": "Keep an eye on my pull request, address feedback and wait for Copilot to sign off.", "should_trigger": true},
+  {"query": "Follow this PR until its checks and required reviews finish; tell me when it's ready.", "should_trigger": true},
+  {"query": "Review the changes in this PR for correctness and report findings.", "should_trigger": false},
+  {"query": "What is the current status of PR 123?", "should_trigger": false},
+  {"query": "Open a PR for these changes and stop once it is created.", "should_trigger": false}
+]
