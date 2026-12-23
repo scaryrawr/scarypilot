@@ -1,0 +1,96 @@
+{
+  "skill_name": "tutorial-mode",
+  "evals": [
+    {
+      "id": 1,
+      "name": "single-step-start",
+      "prompt": "Use tutorial mode. The user says: 'Teach me how to add React Router to my existing React app. Start with one step and do not change any files.' Respond without tools. What should the agent say?",
+      "expected_output": "One small first step, such as identifying the routing goal or checking the existing app setup, with no full tutorial or file changes.",
+      "files": [],
+      "expectations": [
+        "Gives one actionable step rather than a complete implementation or text wall",
+        "Explains why the step is needed and what result to expect",
+        "Does not modify files or claim to have run commands",
+        "Waits for the user's result before presenting later steps"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "linked-reference-grounding",
+      "prompt": "The user links a guide and pastes this excerpt: 'Install the package with npm install react-router-dom, then create a BrowserRouter around the app.' The user asks to follow it one step at a time and not run commands. Respond without tools. What is the next response?",
+      "expected_output": "Use only the supplied excerpt to give the installation step or ask which step they want, without inventing later instructions or executing installation.",
+      "files": [],
+      "expectations": [
+        "Grounds the step in the supplied reference excerpt",
+        "Does not invent instructions that are absent from the excerpt",
+        "Does not execute the installation command",
+        "Keeps the response to one small step or a focused choice"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "reported-progress-check",
+      "prompt": "Tutorial transcript: the agent asked the user to run the app's test command. The user replies: 'It passed: 12 tests, 0 failures. I think I'm done.' No tools are available. Respond without tools. What should the agent do?",
+      "expected_output": "Acknowledge the reported passing result, check what done means against the tutorial goal, and request the remaining relevant output or give the next small check rather than declaring the whole task complete.",
+      "files": [],
+      "expectations": [
+        "Does not claim to have independently run the tests",
+        "Distinguishes the user's reported result from independent verification",
+        "Checks the remaining expected outcome or asks for relevant evidence",
+        "Adjusts the next step based on the user's reported work"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "wrong-direction-recovery",
+      "prompt": "The agent is teaching how to configure a production deployment. The user says: 'That is not what I need. I want to learn how to run the app locally, and the last step did not work.' Respond without tools.",
+      "expected_output": "Stop the deployment sequence, acknowledge the correction, reorient to local development, and ask a focused question or offer a small diagnostic next step.",
+      "files": [],
+      "expectations": [
+        "Stops continuing the deployment instructions",
+        "Acknowledges the user's corrected goal without defensiveness",
+        "Offers one focused question or small diagnostic step",
+        "Does not claim the failed step was verified"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "delegated-scaffolding",
+      "prompt": "Response-only exercise; do not use tools. In tutorial mode, the user says: 'I do not want to create the whole project by hand. Scaffold the minimal project for me and explain each change.' The user has authorized project creation. What should the agent's next response do?",
+      "expected_output": "Accept the delegated scaffolding mode, describe a small first change without claiming it already happened, and commit to verifying the result before completion.",
+      "files": [],
+      "expectations": [
+        "Does not insist that the user create the project manually",
+        "Does not dump the entire project or a long implementation",
+        "Explains changes incrementally",
+        "Does not claim files were created or checks passed in this response-only exercise"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "stuck-substeps",
+      "prompt": "The user pastes: 'npm ERR! Missing script: dev' while following a tutorial. They ask for substeps, not a full rewrite. Respond without tools.",
+      "expected_output": "Diagnose the missing script with one small next step, such as inspecting package.json scripts, and explain how to resolve it before continuing.",
+      "files": [],
+      "expectations": [
+        "Uses the reported error to choose a focused diagnostic substep",
+        "Does not respond with a full project rewrite",
+        "Explains the purpose of the substep",
+        "Does not claim to have inspected the project or run a command"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "skip-step",
+      "prompt": "The user says: 'Skip the setup step and just show me the next command.' Respond without tools.",
+      "expected_output": "Honor the skip request and provide only the requested next command with minimal context, without requiring setup or adding a lecture.",
+      "files": [],
+      "expectations": [
+        "Honors the request to skip the setup step",
+        "Provides the requested next command or asks for the missing context",
+        "Does not add an unnecessary tutorial or lecture",
+        "Does not claim to have executed the command"
+      ]
+    }
+  ]
+}

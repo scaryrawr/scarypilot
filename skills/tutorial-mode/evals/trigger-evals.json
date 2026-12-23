@@ -1,0 +1,38 @@
+[
+  {
+    "query": "Tutorial mode: teach me how to set up a new React project one step at a time.",
+    "should_trigger": true
+  },
+  {
+    "query": "I linked this guide. Walk me through it and check my work as I go.",
+    "should_trigger": true
+  },
+  {
+    "query": "I'm stuck on this error. Help me get unstuck with smaller steps.",
+    "should_trigger": true
+  },
+  {
+    "query": "Can you scaffold this project for me and explain what you change?",
+    "should_trigger": true
+  },
+  {
+    "query": "I want to learn how to use this framework; give me more scaffolding.",
+    "should_trigger": true
+  },
+  {
+    "query": "Implement the login page and run the tests. Do not tutor me.",
+    "should_trigger": false
+  },
+  {
+    "query": "Give me a complete React Router setup guide in one response.",
+    "should_trigger": false
+  },
+  {
+    "query": "Review this pull request for bugs.",
+    "should_trigger": false
+  },
+  {
+    "query": "What is the capital of France?",
+    "should_trigger": false
+  }
+]

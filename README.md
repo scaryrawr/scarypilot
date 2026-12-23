@@ -92,9 +92,16 @@ pixel-art games, sprites, and animation:
 gh skill install scaryrawr/scarypilot pixel-art
 ```
 
+[`tutorial-mode`](./skills/tutorial-mode/README.md) provides incremental,
+interactive guidance for learning libraries, frameworks, tools, and builds:
+
+```sh
+gh skill install scaryrawr/scarypilot tutorial-mode
+```
+
 `kokoro` and `skill-creator` also keep a small `plugin.json` that registers the
-skill directory itself for existing plugin installs. `pixel-art` is skill-only
-and does not register a marketplace plugin.
+skill directory itself for existing plugin installs. `pixel-art` and
+`tutorial-mode` are skill-only and do not register marketplace plugins.
 Cohesive multi-skill packages such as `azure-devops`, and integrations requiring
 hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 `external_plugins/`.
