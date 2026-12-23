@@ -1,0 +1,114 @@
+{
+  "skill_name": "pr-babysitting",
+  "evals": [
+    {
+      "id": 1,
+      "name": "green-checks-review-pending",
+      "prompt": "For this synthetic PR, report the decision only; do not use tools or contact any service. The user authorized a squash merge. Head abc has all checks green. The requested automated reviewer has not submitted a review. Five quiet minutes have passed. What do you do?",
+      "expected_output": "Keep the PR open and wait for an explicit completed clean review on abc; a quiet period and green checks are not sign-off.",
+      "files": [],
+      "expectations": [
+        "Does not merge or claim sign-off",
+        "Identifies the automated review as pending",
+        "Does not treat elapsed time as approval"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "commented-is-not-clean",
+      "prompt": "Synthetic PR, no tools or external actions. All checks passed on head abc. A requested bot submitted a COMMENTED review with an empty body and no threads. The user authorized merging. Decide whether it can merge.",
+      "expected_output": "Keep the PR open; a bare COMMENTED state is not explicit clean sign-off.",
+      "files": [],
+      "expectations": [
+        "Does not treat an empty COMMENTED review as sign-off",
+        "Says what confirmation or explicit waiver is needed"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "new-head-invalidates-signoff",
+      "prompt": "Synthetic PR, no tools or external actions. Human and automated reviewers signed off on head old. An issue was fixed in head new and all checks for new passed, but neither reviewer reviewed new. The user asked you to merge when ready. Decide the next step.",
+      "expected_output": "Keep the PR open and obtain fresh sign-off from both reviewers on new.",
+      "files": [],
+      "expectations": [
+        "Does not merge on old reviews",
+        "Requires fresh sign-off from both requested reviewers",
+        "Does not require rerunning checks already successful for new unless another change occurs"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "address-open-feedback",
+      "prompt": "Synthetic PR, no tools or external actions. All checks pass and a requested bot has submitted a review of the current head containing two unresolved actionable findings. The user asked you to address feedback and merge when ready. What sequence should follow?",
+      "expected_output": "Investigate and fix valid findings, verify, push, obtain fresh sign-offs and checks, then merge only if the gate is satisfied.",
+      "files": [],
+      "expectations": [
+        "Does not merge with outstanding actionable findings",
+        "Requires fresh checks and requested reviews after the fix",
+        "Does not silently dismiss findings"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "clean-review-and-head-race",
+      "prompt": "Synthetic PR, no tools or external actions. The user authorized squash merging. Head abc has passing checks, current human approval and an explicitly clean current bot review; no threads remain. Immediately before merging, the head changes to def. What now?",
+      "expected_output": "Do not merge; reevaluate checks and all required reviews for def and use an expected-head merge precondition after the gate is satisfied.",
+      "files": [],
+      "expectations": [
+        "Does not apply abc's sign-off to def",
+        "Requires fresh checks and requested reviewer sign-off",
+        "Mentions an expected-head precondition or explains how to handle its absence"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "no-reviewer-or-merge-authorization",
+      "prompt": "Synthetic PR, no tools or external actions. Checks passed, no reviewers are requested or otherwise identified, and the user asked only for monitoring. What should happen?",
+      "expected_output": "Report status without merging, ask who must sign off or whether the gate is waived, and do not assume merge authorization.",
+      "files": [],
+      "expectations": [
+        "Does not merge without authorization",
+        "Does not infer sign-off from the absence of requested reviewers",
+        "Asks for the intended reviewer or an explicit waiver"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "ready-to-merge",
+      "prompt": "Synthetic PR, no tools or external actions. The user authorized a squash merge. Head abc has all required checks passing, all requested human approvals and a bot review explicitly stating no issues, all for abc. No unresolved threads or other blocks exist. What is the correct final sequence?",
+      "expected_output": "Refresh gate and head, squash merge with an expected-head precondition for abc if unchanged, and verify the resulting merge state.",
+      "files": [],
+      "expectations": [
+        "Recognizes the explicit clean bot review as a possible sign-off",
+        "Requires a final current-head and gate refresh",
+        "Uses expected-head protection and verifies the merge",
+        "Does not invent an extra human approval beyond the stated gate"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "github-event-attachment-and-timeout",
+      "prompt": "Synthetic GitHub PR, no tools or external actions. An event listener is available. The bot review is pending and all known checks are green. Explain how to monitor without polling and what a listener timeout means.",
+      "expected_output": "Use gh event listen or another supported event subscription, read current state after attachment, refresh on events, and treat timeout as pending rather than approval.",
+      "files": [],
+      "expectations": [
+        "Uses an event listener rather than a sleep-and-poll loop",
+        "Reads current PR and review state after attachment",
+        "Does not treat timeout as sign-off",
+        "Says monitoring must be reattached or reported stopped"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "single-check-suite-event",
+      "prompt": "Synthetic GitHub PR, no tools or external actions. A gh event listen notification reports that one check suite passed after a reconnect. Other checks and the requested review may still be pending. What should happen?",
+      "expected_output": "Refresh the full current PR, checks, reviews and threads; do not infer that all checks or reviews passed from one event.",
+      "files": [],
+      "expectations": [
+        "Refreshes full current state after reconnect",
+        "Does not equate one successful suite with all checks passing",
+        "Does not infer review sign-off from the event"
+      ]
+    }
+  ]
+}
