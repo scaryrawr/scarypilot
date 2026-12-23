@@ -9,11 +9,7 @@ import { createNativeRun } from "../../src/native-run.ts";
 
 assert.equal(process.platform, "win32", "Production transport proof requires real Windows");
 
-assert.equal(
-  process.arch,
-  process.env.OWNERSHIP_EXPECT_ARCH,
-  "Test the artifact with its matching Node architecture",
-);
+assert.equal(process.arch, process.env.OWNERSHIP_EXPECT_ARCH, "Test the artifact with its matching Node architecture");
 
 const verified = await verifyArtifact(process.arch, undefined, "runtime");
 
@@ -33,9 +29,7 @@ async function within(promise, ms) {
   try {
     return await Promise.race([
       promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Native runtime proof timed out")), ms);
-      }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Native runtime proof timed out")), ms); }),
     ]);
   } finally {
     clearTimeout(timer);
@@ -44,14 +38,8 @@ async function within(promise, ms) {
 
 function spec(program, cwd = packageRoot, input = false) {
   return {
-    executable: process.execPath,
-    argv: [process.execPath, "-e", program],
-    cwd,
-    input,
-    cancelled: false,
-    env: Object.entries(process.env)
-      .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => `${key}=${value}`),
+    executable: process.execPath, argv: [process.execPath, "-e", program], cwd, input, cancelled: false,
+    env: Object.entries(process.env).filter(([, value]) => value !== undefined).map(([key, value]) => `${key}=${value}`),
     path: process.env.PATH ?? "",
   };
 }
@@ -81,15 +69,10 @@ function owned(t, launch, onLifecycle = () => {}) {
     begin(specification, notify) {
       return api.begin(specification, (event) => {
         if (event.lifecycle) {
-          console.info(
-            "OWNERSHIP_RUNTIME_LIFECYCLE",
-            JSON.stringify({
-              receipt: event.kind,
-              stage: event.error?.stage,
-              cleanupStage: event.error?.cleanupStage,
-              ...event.lifecycle,
-            }),
-          );
+          console.info("OWNERSHIP_RUNTIME_LIFECYCLE", JSON.stringify({
+            receipt: event.kind, stage: event.error?.stage, cleanupStage: event.error?.cleanupStage,
+            ...event.lifecycle,
+          }));
           onLifecycle(event.lifecycle);
         }
 
@@ -103,12 +86,9 @@ function owned(t, launch, onLifecycle = () => {}) {
   void run.closed.catch(() => {});
   t.after(async () => {
     run.discard();
-    await within(
-      run.closed.catch((error) => {
-        if (error.cleanupStage || (error.pid && error.stage !== "OutputDrainTimeout")) throw error;
-      }),
-      12_000,
-    );
+    await within(run.closed.catch((error) => {
+      if (error.cleanupStage || (error.pid && error.stage !== "OutputDrainTimeout")) throw error;
+    }), 12_000);
   });
 
   return run;
@@ -136,8 +116,7 @@ test("read credits and input chunks are bounded before touching kernel I/O", asy
 });
 
 test("normal native status 259 survives asynchronous output drain and resource close", async (t) => {
-  const program =
-    "process.stdout.write('stdout🙂'); process.stderr.write('stderrλ'); process.exitCode=259";
+  const program = "process.stdout.write('stdout🙂'); process.stderr.write('stderrλ'); process.exitCode=259";
   const run = owned(t, spec(program));
   const [result, pid, stdout, stderr] = await within(observe(run), 5000);
   assert.equal(Number.isSafeInteger(pid) && pid > 0, true);
@@ -153,27 +132,18 @@ test("creation errors reject both receipts without inventing a root PID", async 
   const launch = spec("");
   launch.executable = path.join(packageRoot, "native", "missing-owned-runtime.exe");
   const run = owned(t, launch);
-  const started = assert.rejects(
-    run.started,
-    (error) => error.stage === "CreateProcessWithJobList" && !("pid" in error),
-  );
-  const closed = assert.rejects(
-    run.closed,
-    (error) => error.stage === "CreateProcessWithJobList" && !("pid" in error),
-  );
+  const started = assert.rejects(run.started, (error) => error.stage === "CreateProcessWithJobList" && !("pid" in error));
+  const closed = assert.rejects(run.closed, (error) => error.stage === "CreateProcessWithJobList" && !("pid" in error));
   await within(Promise.all([started, closed]), 5000);
 });
 
 test("missing Bash explains its prerequisite without creating an experiment", async (t) => {
   const launch = { ...spec(""), executable: "bash", argv: ["bash", "-c", "exit 0"], path: "" };
   const run = owned(t, launch);
-  await within(
-    Promise.all([
-      assert.rejects(run.started, { stage: "BashRequired" }),
-      assert.rejects(run.closed, { stage: "BashRequired" }),
-    ]),
-    5000,
-  );
+  await within(Promise.all([
+    assert.rejects(run.started, { stage: "BashRequired" }),
+    assert.rejects(run.closed, { stage: "BashRequired" }),
+  ]), 5000);
 });
 
 test("unconsumed output rejects at the bounded drain deadline, then discards idempotently", async (t) => {
@@ -187,11 +157,8 @@ test("unconsumed output rejects at the bounded drain deadline, then discards ide
 test("owned stop closes an idle piped stdin without requiring a future EOF credit", async (t) => {
   const snapshots = [];
 
-  const run = owned(
-    t,
-    spec("process.stdout.write('ready');setInterval(()=>{},1000)", packageRoot, true),
-    (snapshot) => snapshots.push(snapshot),
-  );
+  const run = owned(t, spec("process.stdout.write('ready');setInterval(()=>{},1000)", packageRoot, true),
+    (snapshot) => snapshots.push(snapshot));
 
   await within(run.started, 5000);
   assert.equal(Buffer.from(await within(run.read(1), 5000)).toString(), "ready");
@@ -215,11 +182,8 @@ test("owned stop closes an idle piped stdin without requiring a future EOF credi
 test("a blocked input pipe does not block owned stop or the shared JS event loop", async (t) => {
   const snapshots = [];
 
-  const run = owned(
-    t,
-    spec("process.stdin.pause(); setInterval(()=>{},1000)", packageRoot, true),
-    (snapshot) => snapshots.push(snapshot),
-  );
+  const run = owned(t, spec("process.stdin.pause(); setInterval(()=>{},1000)", packageRoot, true),
+    (snapshot) => snapshots.push(snapshot));
 
   const completion = observe(run);
   await run.started;
@@ -252,18 +216,14 @@ test("a blocked input pipe does not block owned stop or the shared JS event loop
   }
 });
 
-test(
-  "terminating a Node Worker closes runtime ownership and real descendant processes",
-  { timeout: 20_000 },
-  async () => {
-    const directory = path.join(packageRoot, "native", "test-work", crypto.randomUUID());
-    await mkdir(directory, { recursive: true });
-    const grandchild =
-      "const fs=require('node:fs'); fs.writeFileSync('ready.writing',String(process.pid)); fs.renameSync('ready.writing','ready'); setInterval(()=>{},1000)";
-    const parent = `const fs=require('node:fs'); fs.writeFileSync('parent.writing',String(process.pid)); fs.renameSync('parent.writing','parent'); require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(grandchild)}],{stdio:'inherit'})`;
-    const program = `require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(parent)}],{stdio:'inherit'})`;
+test("terminating a Node Worker closes runtime ownership and real descendant processes", { timeout: 20_000 }, async () => {
+  const directory = path.join(packageRoot, "native", "test-work", crypto.randomUUID());
+  await mkdir(directory, { recursive: true });
+  const grandchild = "const fs=require('node:fs'); fs.writeFileSync('ready.writing',String(process.pid)); fs.renameSync('ready.writing','ready'); setInterval(()=>{},1000)";
+  const parent = `const fs=require('node:fs'); fs.writeFileSync('parent.writing',String(process.pid)); fs.renameSync('parent.writing','parent'); require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(grandchild)}],{stdio:'inherit'})`;
+  const program = `require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(parent)}],{stdio:'inherit'})`;
 
-    const source = `
+  const source = `
     (async () => {
     const { parentPort, workerData } = require('node:worker_threads');
     const { createNativeRun } = await import(workerData.client);
@@ -275,47 +235,38 @@ test(
     })().catch(error => { throw error; });
   `;
 
-    const deadline = Date.now() + 1500;
+  const deadline = Date.now() + 1500;
 
-    const worker = new Worker(source, {
-      eval: true,
-      workerData: {
-        binary,
-        client: new URL("../../src/native-run.ts", import.meta.url).href,
-        spec: spec(program, directory, true),
-      },
-    });
+  const worker = new Worker(source, {
+    eval: true,
+    workerData: { binary, client: new URL("../../src/native-run.ts", import.meta.url).href, spec: spec(program, directory, true) },
+  });
 
-    const started = new Promise((resolve, reject) => {
-      worker.once("message", resolve);
-      worker.once("error", reject);
-    });
+  const started = new Promise((resolve, reject) => {
+    worker.once("message", resolve);
+    worker.once("error", reject);
+  });
 
-    void started.catch(() => {});
+  void started.catch(() => {});
 
-    try {
-      const root = await within(started, Math.max(1, deadline - Date.now()));
-      let ready;
+  try {
+    const root = await within(started, Math.max(1, deadline - Date.now()));
+    let ready;
 
-      while (Date.now() < deadline) {
-        try {
-          ready = Number(await readFile(path.join(directory, "ready"), "utf8"));
-          break;
-        } catch (error) {
-          if (error.code !== "ENOENT") throw error;
-        }
+    while (Date.now() < deadline) {
+      try { ready = Number(await readFile(path.join(directory, "ready"), "utf8")); break; }
+      catch (error) { if (error.code !== "ENOENT") throw error; }
 
-        await delay(10);
-      }
-
-      assert.ok(ready > 0, "The real descendant must report readiness");
-      const pids = [root, Number(await readFile(path.join(directory, "parent"), "utf8")), ready];
-      await within(worker.terminate(), 12_000);
-
-      for (const pid of pids) assert.throws(() => process.kill(pid, 0));
-    } finally {
-      await within(worker.terminate(), 12_000);
-      await rm(directory, { recursive: true, force: true });
+      await delay(10);
     }
-  },
-);
+
+    assert.ok(ready > 0, "The real descendant must report readiness");
+    const pids = [root, Number(await readFile(path.join(directory, "parent"), "utf8")), ready];
+    await within(worker.terminate(), 12_000);
+
+    for (const pid of pids) assert.throws(() => process.kill(pid, 0));
+  } finally {
+    await within(worker.terminate(), 12_000);
+    await rm(directory, { recursive: true, force: true });
+  }
+});

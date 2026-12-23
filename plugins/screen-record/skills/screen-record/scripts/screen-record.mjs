@@ -75,12 +75,10 @@ function requireOption(name) {
 }
 
 function executableWorks(name) {
-  return (
-    spawnSync(name, ["-version"], {
-      encoding: "utf8",
-      windowsHide: true,
-    }).status === 0
-  );
+  return spawnSync(name, ["-version"], {
+    encoding: "utf8",
+    windowsHide: true,
+  }).status === 0;
 }
 
 function findPowerShell() {
@@ -89,18 +87,15 @@ function findPowerShell() {
   }
 
   for (const candidate of ["pwsh.exe", "powershell.exe"]) {
-    const result = spawnSync(candidate, ["-NoProfile", "-NonInteractive", "-Command", "exit 0"], {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 1000,
-      maxBuffer: 16384,
-    });
+    const result = spawnSync(
+      candidate,
+      ["-NoProfile", "-NonInteractive", "-Command", "exit 0"],
+      { encoding: "utf8", windowsHide: true, timeout: 1000, maxBuffer: 16384 },
+    );
 
     if (result.error) {
       if (result.error.code !== "ENOENT") {
-        console.error(
-          `screen-record: PowerShell probe ${candidate} failed: ${result.error.message}`,
-        );
+        console.error(`screen-record: PowerShell probe ${candidate} failed: ${result.error.message}`);
       }
 
       continue;
@@ -119,11 +114,9 @@ function macosSayAvailable() {
     return false;
   }
 
-  return (
-    spawnSync("/usr/bin/say", ["-v", "?"], {
-      encoding: "utf8",
-    }).status === 0
-  );
+  return spawnSync("/usr/bin/say", ["-v", "?"], {
+    encoding: "utf8",
+  }).status === 0;
 }
 
 function omlxBaseUrl() {
@@ -189,13 +182,13 @@ async function discoverOmlxTts() {
         (model) =>
           model.engine_type === "audio_tts" ||
           model.model_type === "audio_tts" ||
-          String(model.config_model_type ?? "")
-            .toLowerCase()
-            .includes("tts"),
+          String(model.config_model_type ?? "").toLowerCase().includes("tts"),
       )
       .sort((left, right) => Number(right.loaded) - Number(left.loaded));
 
-    return candidates[0] ? { baseUrl: omlxBaseUrl(), model: candidates[0].id } : null;
+    return candidates[0]
+      ? { baseUrl: omlxBaseUrl(), model: candidates[0].id }
+      : null;
   } catch {
     return null;
   }
@@ -266,29 +259,20 @@ function recordingKey(output) {
 function recordingPaths(output) {
   let id = createHash("sha256").update(recordingKey(output)).digest("hex").slice(0, 16);
 
-  const user = process.getuid
-    ? String(process.getuid())
-    : createHash("sha256")
-        .update(`${userInfo().username}\0${userInfo().homedir}`)
-        .digest("hex")
-        .slice(0, 16);
+  const user = process.getuid ? String(process.getuid()) :
+    createHash("sha256").update(`${userInfo().username}\0${userInfo().homedir}`).digest("hex").slice(0, 16);
 
   const legacy = resolve(tmpdir(), "scarypilot-screen-record");
 
   const oldDirectory = lstatSync(legacy, { throwIfNoEntry: false });
 
-  const ownLegacy =
-    !!process.getuid && oldDirectory?.isDirectory() && oldDirectory.uid === process.getuid();
+  const ownLegacy = !!process.getuid && oldDirectory?.isDirectory() &&
+    oldDirectory.uid === process.getuid();
 
   const oldId = createHash("sha256").update(resolve(output)).digest("hex").slice(0, 16);
 
-  const legacyId =
-    ownLegacy &&
-    [id, oldId].find((candidate) =>
-      ["json", "lock", "log", "stop"].some((suffix) =>
-        existsSync(resolve(legacy, `${candidate}.${suffix}`)),
-      ),
-    );
+  const legacyId = ownLegacy && [id, oldId].find((candidate) =>
+    ["json", "lock", "log", "stop"].some((suffix) => existsSync(resolve(legacy, `${candidate}.${suffix}`))));
 
   const root = legacyId ? legacy : resolve(tmpdir(), `scarypilot-screen-record-${user}`);
 
@@ -326,11 +310,8 @@ function readState(path) {
     if (state?.kind === "recording-reference") {
       const recordingId = state.recordingId;
 
-      if (
-        Object.keys(state).length !== 2 ||
-        typeof recordingId !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(recordingId)
-      ) {
+      if (Object.keys(state).length !== 2 || typeof recordingId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(recordingId)) {
         throw new Error("unsupported recording reference");
       }
 
@@ -354,39 +335,23 @@ function readState(path) {
       !state ||
       !["recording", "stopping", "stopped", "failed"].includes(state.status) ||
       typeof state.output !== "string" ||
-      !Number.isSafeInteger(state.workerPid) ||
-      state.workerPid <= 0 ||
+      !Number.isSafeInteger(state.workerPid) || state.workerPid <= 0 ||
       (state.ffmpegPid === undefined
-        ? state.status !== "failed" ||
-          typeof state.startupError !== "string" ||
-          !state.startupError ||
-          state.startupError.length > 4096 ||
-          state.exitCode !== 1
+        ? state.status !== "failed" || typeof state.startupError !== "string" ||
+          !state.startupError || state.startupError.length > 4096 || state.exitCode !== 1
         : !Number.isSafeInteger(state.ffmpegPid) || state.ffmpegPid <= 0) ||
       typeof state.startedAt !== "string" ||
-      !state.startedAt ||
-      state.startedAt.length > 4096 ||
-      typeof state.statePath !== "string" ||
-      !state.statePath ||
-      state.statePath.length > 4096 ||
-      typeof state.logPath !== "string" ||
-      !state.logPath ||
-      state.logPath.length > 4096 ||
-      !state.output ||
-      state.output.length > 4096 ||
+      !state.startedAt || state.startedAt.length > 4096 ||
+      typeof state.statePath !== "string" || !state.statePath || state.statePath.length > 4096 ||
+      typeof state.logPath !== "string" || !state.logPath || state.logPath.length > 4096 ||
+      !state.output || state.output.length > 4096 ||
       (["stopped", "failed"].includes(state.status) &&
-        (typeof state.endedAt !== "string" ||
-          !state.endedAt ||
-          state.endedAt.length > 4096 ||
+        (typeof state.endedAt !== "string" || !state.endedAt || state.endedAt.length > 4096 ||
           !Number.isInteger(state.exitCode))) ||
       (state.updatedAt !== undefined &&
-        (typeof state.updatedAt !== "string" ||
-          !state.updatedAt ||
-          state.updatedAt.length > 4096)) ||
+        (typeof state.updatedAt !== "string" || !state.updatedAt || state.updatedAt.length > 4096)) ||
       (state.recordingId !== undefined &&
-        (typeof state.recordingId !== "string" ||
-          !state.recordingId ||
-          state.recordingId.length > 4096))
+        (typeof state.recordingId !== "string" || !state.recordingId || state.recordingId.length > 4096))
     ) {
       throw new Error("unsupported recording state; inspect the state file before recovery");
     }
@@ -420,13 +385,8 @@ function writeState(path, state) {
 function startupLockMatches(path, identity, recordingId, partial = false) {
   const current = lstatSync(path, { throwIfNoEntry: false });
 
-  if (
-    !identity ||
-    !current?.isFile() ||
-    current.dev !== identity.dev ||
-    current.ino !== identity.ino
-  )
-    return false;
+  if (!identity || !current?.isFile() ||
+    current.dev !== identity.dev || current.ino !== identity.ino) return false;
 
   const owner = readFileSync(path, "utf8");
 
@@ -456,12 +416,9 @@ function logTail(path) {
 }
 
 function activeState(state) {
-  return (
-    ["recording", "stopping"].includes(state.status) &&
-    pidRunning(state.workerPid) &&
-    pidRunning(state.ffmpegPid) &&
-    (!state.updatedAt || Date.now() - Date.parse(state.updatedAt) < 5000)
-  );
+  return ["recording", "stopping"].includes(state.status) &&
+    pidRunning(state.workerPid) && pidRunning(state.ffmpegPid) &&
+    (!state.updatedAt || Date.now() - Date.parse(state.updatedAt) < 5000);
 }
 
 function sleep(milliseconds) {
@@ -526,20 +483,15 @@ function sanitizeWindowText(value, limit) {
     const code = character.charCodeAt(0);
 
     return code < 32 || (code >= 0x7f && code <= 0x9f) ? " " : character;
-  })
-    .join("")
-    .trim()
-    .slice(0, limit);
+  }).join("").trim().slice(0, limit);
 }
 
 function enumerateWindows() {
-  if (process.platform !== "win32")
-    throw new Error("Windows window discovery is only supported on Windows.");
+  if (process.platform !== "win32") throw new Error("Windows window discovery is only supported on Windows.");
 
   const powershell = findPowerShell();
 
-  if (!powershell)
-    throw new Error("Windows window discovery requires pwsh.exe or powershell.exe on PATH.");
+  if (!powershell) throw new Error("Windows window discovery requires pwsh.exe or powershell.exe on PATH.");
 
   const script = resolve(process.argv[1], "..", "windows-enumerate.ps1");
 
@@ -553,9 +505,7 @@ function enumerateWindows() {
   if (result.error) throw new Error(`Could not enumerate Windows windows: ${result.error.message}`);
 
   if (result.status !== 0) {
-    throw new Error(
-      `Windows window enumeration failed: ${result.stderr.trim() || `PowerShell exited with code ${result.status}`}`,
-    );
+    throw new Error(`Windows window enumeration failed: ${result.stderr.trim() || `PowerShell exited with code ${result.status}`}`);
   }
 
   let snapshot;
@@ -566,49 +516,29 @@ function enumerateWindows() {
     throw new Error(`PowerShell returned invalid window JSON: ${error.message}`);
   }
 
-  if (
-    !snapshot ||
-    typeof snapshot !== "object" ||
-    Array.isArray(snapshot) ||
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
     !Array.isArray(snapshot.windows) ||
-    !Number.isSafeInteger(snapshot.uninspectableCount) ||
-    snapshot.uninspectableCount < 0 ||
-    snapshot.windows.length > 4096
-  ) {
+    !Number.isSafeInteger(snapshot.uninspectableCount) || snapshot.uninspectableCount < 0 ||
+    snapshot.windows.length > 4096) {
     throw new Error("PowerShell returned an unsupported window listing.");
   }
 
   for (const window of snapshot.windows) {
-    if (
-      !window ||
-      typeof window !== "object" ||
-      Array.isArray(window) ||
-      typeof window.hwnd !== "string" ||
-      !windowHandlePattern.test(window.hwnd) ||
-      !Number.isSafeInteger(window.processId) ||
-      window.processId < 1 ||
-      typeof window.processStartTime !== "string" ||
-      !/^\d+$/.test(window.processStartTime) ||
-      !Number.isSafeInteger(window.threadId) ||
-      window.threadId < 1 ||
-      typeof window.className !== "string" ||
-      !window.className ||
-      typeof window.title !== "string" ||
-      !window.title ||
-      typeof window.processName !== "string" ||
-      !window.processName ||
-      !Number.isSafeInteger(window.clientWidth) ||
-      window.clientWidth < 1 ||
-      !Number.isSafeInteger(window.clientHeight) ||
-      window.clientHeight < 1 ||
+    if (!window || typeof window !== "object" || Array.isArray(window) ||
+      typeof window.hwnd !== "string" || !windowHandlePattern.test(window.hwnd) ||
+      !Number.isSafeInteger(window.processId) || window.processId < 1 ||
+      typeof window.processStartTime !== "string" || !/^\d+$/.test(window.processStartTime) ||
+      !Number.isSafeInteger(window.threadId) || window.threadId < 1 ||
+      typeof window.className !== "string" || !window.className ||
+      typeof window.title !== "string" || !window.title ||
+      typeof window.processName !== "string" || !window.processName ||
+      !Number.isSafeInteger(window.clientWidth) || window.clientWidth < 1 ||
+      !Number.isSafeInteger(window.clientHeight) || window.clientHeight < 1 ||
       !Number.isSafeInteger(window.windowLeft) ||
       !Number.isSafeInteger(window.windowTop) ||
-      !Number.isSafeInteger(window.windowWidth) ||
-      window.windowWidth < 1 ||
-      !Number.isSafeInteger(window.windowHeight) ||
-      window.windowHeight < 1 ||
-      typeof window.foreground !== "boolean"
-    ) {
+      !Number.isSafeInteger(window.windowWidth) || window.windowWidth < 1 ||
+      !Number.isSafeInteger(window.windowHeight) || window.windowHeight < 1 ||
+      typeof window.foreground !== "boolean") {
       throw new Error("PowerShell returned an invalid window entry.");
     }
   }
@@ -620,55 +550,36 @@ function resolveWindowId(windowId) {
   if (process.platform !== "win32") throw new Error("Window capture is only supported on Windows.");
 
   if (typeof windowId !== "string" || !windowIdPattern.test(windowId)) {
-    throw new Error(
-      "Invalid windowId; rediscover windows and use an ID returned by the windows command.",
-    );
+    throw new Error("Invalid windowId; rediscover windows and use an ID returned by the windows command.");
   }
 
   const snapshot = enumerateWindows();
   const matches = snapshot.windows.filter((window) => windowIdFor(window) === windowId);
 
   if (matches.length !== 1) {
-    throw new Error(
-      "The selected window is stale or unavailable; run the windows command again and select a current window.",
-    );
+    throw new Error("The selected window is stale or unavailable; run the windows command again and select a current window.");
   }
 
   return matches[0];
 }
 
 function requireGdigrabWindowSupport() {
-  const result = spawnSync(
-    "ffmpeg",
-    [
-      "-hide_banner",
-      "-f",
-      "gdigrab",
-      "-i",
-      "hwnd=not-a-window",
-      "-frames:v",
-      "1",
-      "-f",
-      "null",
-      "-",
-    ],
-    {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 3000,
-      maxBuffer: 262144,
-    },
-  );
+  const result = spawnSync("ffmpeg", [
+    "-hide_banner", "-f", "gdigrab", "-i", "hwnd=not-a-window",
+    "-frames:v", "1", "-f", "null", "-",
+  ], {
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: 3000,
+    maxBuffer: 262144,
+  });
 
   const diagnostic = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
 
-  if (result.error)
-    throw new Error(`Could not check FFmpeg window-capture support: ${result.error.message}`);
+  if (result.error) throw new Error(`Could not check FFmpeg window-capture support: ${result.error.message}`);
 
   if (!diagnostic.includes("Invalid window handle 'not-a-window'")) {
-    throw new Error(
-      "This FFmpeg build does not support gdigrab HWND capture; install FFmpeg 7.0 or newer or use desktop capture.",
-    );
+    throw new Error("This FFmpeg build does not support gdigrab HWND capture; install FFmpeg 7.0 or newer or use desktop capture.");
   }
 }
 
@@ -683,38 +594,30 @@ function windows() {
     const processName = sanitizeWindowText(window.processName, 260);
 
     return title && processName
-      ? [
-          {
-            windowId: windowIdFor(window),
-            title,
-            processName,
-            processId: window.processId,
-            bounds: {
-              x: window.windowLeft,
-              y: window.windowTop,
-              width: window.windowWidth,
-              height: window.windowHeight,
-            },
-            clientArea: { width: window.clientWidth, height: window.clientHeight },
-            foreground: window.foreground,
-          },
-        ]
+      ? [{
+        windowId: windowIdFor(window),
+        title,
+        processName,
+        processId: window.processId,
+        bounds: {
+          x: window.windowLeft,
+          y: window.windowTop,
+          width: window.windowWidth,
+          height: window.windowHeight,
+        },
+        clientArea: { width: window.clientWidth, height: window.clientHeight },
+        foreground: window.foreground,
+      }]
       : [];
   });
 
-  console.log(
-    JSON.stringify(
-      {
-        platform: "win32",
-        windows: candidates.slice(0, 128),
-        truncated: candidates.length > 128,
-        uninspectableCount: snapshot.uninspectableCount,
-        permissionsVerified: false,
-      },
-      null,
-      2,
-    ),
-  );
+  console.log(JSON.stringify({
+    platform: "win32",
+    windows: candidates.slice(0, 128),
+    truncated: candidates.length > 128,
+    uninspectableCount: snapshot.uninspectableCount,
+    permissionsVerified: false,
+  }, null, 2));
 }
 
 function ffmpegCaptureArgs(config, windowTarget) {
@@ -804,13 +707,25 @@ function ffmpegCaptureArgs(config, windowTarget) {
     );
 
     if (region) {
-      ffmpegArgs.push("-vf", `crop=${region[2]}:${region[3]}:${region[0]}:${region[1]}`);
+      ffmpegArgs.push(
+        "-vf",
+        `crop=${region[2]}:${region[3]}:${region[0]}:${region[1]}`,
+      );
     }
   } else {
     fail(`screen capture is not supported on ${process.platform}`);
   }
 
-  ffmpegArgs.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p");
+  ffmpegArgs.push(
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "18",
+    "-pix_fmt",
+    "yuv420p",
+  );
 
   if (config.audioDevice) {
     ffmpegArgs.push("-c:a", "aac", "-b:a", "192k");
@@ -825,10 +740,7 @@ async function doctor() {
   if (options["capture-only"]) {
     const checks = ["ffmpeg", "ffprobe"].map((name) => {
       const result = spawnSync(name, ["-version"], {
-        encoding: "utf8",
-        windowsHide: true,
-        timeout: 3000,
-        maxBuffer: 262144,
+        encoding: "utf8", windowsHide: true, timeout: 3000, maxBuffer: 262144,
       });
 
       if (result.error) fail(`could not check ${name}: ${result.error.message}`);
@@ -839,35 +751,23 @@ async function doctor() {
     });
 
     const result = spawnSync("ffmpeg", ["-hide_banner", "-devices"], {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 3000,
-      maxBuffer: 262144,
+      encoding: "utf8", windowsHide: true, timeout: 3000, maxBuffer: 262144,
     });
 
     if (result.error) fail(`could not discover FFmpeg devices: ${result.error.message}`);
 
     if (result.status !== 0) fail(`FFmpeg device discovery exited with code ${result.status}`);
-    const captureDevice = { win32: "gdigrab", linux: "x11grab", darwin: "avfoundation" }[
-      process.platform
-    ];
+    const captureDevice = { win32: "gdigrab", linux: "x11grab", darwin: "avfoundation" }[process.platform];
 
     if (!captureDevice) fail(`screen capture is not supported on ${process.platform}`);
 
-    const available = new RegExp(`^\\s*D\\S*\\s+${captureDevice}\\s`, "m").test(
-      `${result.stdout ?? ""}\n${result.stderr ?? ""}`,
-    );
+    const available = new RegExp(`^\\s*D\\S*\\s+${captureDevice}\\s`, "m")
+      .test(`${result.stdout ?? ""}\n${result.stderr ?? ""}`);
 
-    console.log(
-      JSON.stringify({
-        platform: process.platform,
-        ffmpeg: checks[0],
-        ffprobe: checks[1],
-        captureDevice,
-        captureAvailable: available,
-        permissionsVerified: false,
-      }),
-    );
+    console.log(JSON.stringify({
+      platform: process.platform, ffmpeg: checks[0], ffprobe: checks[1],
+      captureDevice, captureAvailable: available, permissionsVerified: false,
+    }));
 
     if (!available) fail(`FFmpeg does not provide the ${captureDevice} input on this system`);
 
@@ -887,23 +787,25 @@ async function doctor() {
   const sayTts = macosSayAvailable();
   const omlx = await discoverOmlxTts();
 
-  const sapiCheck = powershell
-    ? spawnSync(
-        powershell,
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-File",
-          sapiScript,
-          "-ListVoices",
-        ],
-        { encoding: "utf8", windowsHide: true },
-      )
-    : null;
+  const sapiCheck =
+    powershell
+      ? spawnSync(
+          powershell,
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            sapiScript,
+            "-ListVoices",
+          ],
+          { encoding: "utf8", windowsHide: true },
+        )
+      : null;
 
-  const sapiVoices = sapiCheck?.status === 0 ? JSON.parse(sapiCheck.stdout || "[]") : [];
+  const sapiVoices =
+    sapiCheck?.status === 0 ? JSON.parse(sapiCheck.stdout || "[]") : [];
 
   const captureDevice = {
     win32: "gdigrab",
@@ -962,7 +864,9 @@ async function voices() {
         fail(`OMLX voice discovery failed: ${error.message}`);
       }
 
-      console.error(`screen-record: OMLX voice discovery failed; using ${nativeNarrationEngine()}`);
+      console.error(
+        `screen-record: OMLX voice discovery failed; using ${nativeNarrationEngine()}`,
+      );
       selection = { engine: nativeNarrationEngine() };
       engine = selection.engine;
     }
@@ -1034,13 +938,12 @@ async function voices() {
     fail(`could not run ffmpeg: ${result.error.message}`);
   }
 
-  const names = [...(result.stderr ?? "").matchAll(/\]\s+([A-Za-z0-9_-]+)\r?$/gm)].flatMap(
-    (match) => {
+  const names = [...(result.stderr ?? "").matchAll(/\]\s+([A-Za-z0-9_-]+)\r?$/gm)]
+    .flatMap((match) => {
       const name = match[1];
 
       return ["requested"].includes(name) ? [] : [name];
-    },
-  );
+    });
 
   console.log(
     JSON.stringify(
@@ -1076,18 +979,14 @@ function devices() {
     return;
   }
 
-  if (!["linux"].includes(process.platform))
-    fail(`screen capture is not supported on ${process.platform}`);
+  if (!["linux"].includes(process.platform)) fail(`screen capture is not supported on ${process.platform}`);
 
   if (options.json) {
-    console.log(
-      JSON.stringify({
-        platform: process.platform,
-        captureDevice: "x11grab",
-        listing: `DISPLAY=${process.env.DISPLAY ?? "(unset)"}; pass videoInput for X11 and audioDevice for a PulseAudio source.`,
-        permissionsVerified: false,
-      }),
-    );
+    console.log(JSON.stringify({
+      platform: process.platform, captureDevice: "x11grab",
+      listing: `DISPLAY=${process.env.DISPLAY ?? "(unset)"}; pass videoInput for X11 and audioDevice for a PulseAudio source.`,
+      permissionsVerified: false,
+    }));
 
     return;
   }
@@ -1109,29 +1008,21 @@ function printDeviceListing(result, captureDevice) {
   if (result.error) fail(`device discovery failed: ${result.error.message}`);
   const listing = result.stderr ?? "";
 
-  const marker =
-    captureDevice === "avfoundation"
-      ? /AVFoundation (?:video|audio) devices:/
-      : /DirectShow (?:video|audio) devices|\((?:video|audio)\)/;
+  const marker = captureDevice === "avfoundation"
+    ? /AVFoundation (?:video|audio) devices:/
+    : /DirectShow (?:video|audio) devices|\((?:video|audio)\)/;
 
-  const enumerationExit =
-    [0, 1].includes(result.status) || (captureDevice === "avfoundation" && result.status === 251);
+  const enumerationExit = [0, 1].includes(result.status) ||
+    (captureDevice === "avfoundation" && result.status === 251);
 
   if (!enumerationExit || !marker.test(listing)) {
-    fail(
-      `device discovery did not return a device list (exit ${result.status}): ${listing.trim()}`,
-    );
+    fail(`device discovery did not return a device list (exit ${result.status}): ${listing.trim()}`);
   }
 
   if (options.json) {
-    console.log(
-      JSON.stringify({
-        platform: process.platform,
-        captureDevice,
-        listing,
-        permissionsVerified: false,
-      }),
-    );
+    console.log(JSON.stringify({
+      platform: process.platform, captureDevice, listing, permissionsVerified: false,
+    }));
   } else {
     process.stdout.write(listing);
   }
@@ -1147,9 +1038,7 @@ async function start() {
   }
 
   if (existing && ["recording", "stopping"].includes(existing.status)) {
-    fail(
-      `stale recording state for ${output}; inspect ${paths.state} and ${paths.log} before recovery`,
-    );
+    fail(`stale recording state for ${output}; inspect ${paths.state} and ${paths.log} before recovery`);
   }
 
   const fps = Number(options.fps ?? 30);
@@ -1164,8 +1053,10 @@ async function start() {
     output,
     fps,
     region: typeof options.region === "string" ? options.region : null,
-    audioDevice: typeof options["audio-device"] === "string" ? options["audio-device"] : null,
-    videoInput: typeof options["video-input"] === "string" ? options["video-input"] : null,
+    audioDevice:
+      typeof options["audio-device"] === "string" ? options["audio-device"] : null,
+    videoInput:
+      typeof options["video-input"] === "string" ? options["video-input"] : null,
     ...paths,
     state: `${paths.state}.${recordingId}.json`,
     recordingId,
@@ -1207,8 +1098,7 @@ async function start() {
       try {
         closeSync(lockFd);
       } catch (closeError) {
-        if (closeError.code !== "EBADF")
-          cleanupErrors.push(`descriptor cleanup failed: ${closeError.message}`);
+        if (closeError.code !== "EBADF") cleanupErrors.push(`descriptor cleanup failed: ${closeError.message}`);
       }
     }
 
@@ -1218,9 +1108,7 @@ async function start() {
       cleanupErrors.push(`lock cleanup failed: ${cleanupError.message}`);
     }
 
-    fail(
-      `cannot claim recording startup: ${error.message}${cleanupErrors.length ? `; ${cleanupErrors.join("; ")}` : ""}; inspect ${paths.lock} before recovery`,
-    );
+    fail(`cannot claim recording startup: ${error.message}${cleanupErrors.length ? `; ${cleanupErrors.join("; ")}` : ""}; inspect ${paths.lock} before recovery`);
   }
 
   let worker;
@@ -1253,17 +1141,13 @@ async function start() {
       if (startupLockMatches(paths.lock, lockIdentity, config.recordingId)) {
         const reference = readStateFile(paths.state);
 
-        if (
-          reference?.kind === "recording-reference" &&
-          reference.recordingId === config.recordingId &&
-          Object.keys(reference).length === 2
-        ) {
+        if (reference?.kind === "recording-reference" &&
+          reference.recordingId === config.recordingId && Object.keys(reference).length === 2) {
           rmSync(paths.state);
         }
       }
     } catch (cleanupError) {
-      if (cleanupError.code !== "ENOENT")
-        cleanupErrors.push(`reference cleanup failed: ${cleanupError.message}`);
+      if (cleanupError.code !== "ENOENT") cleanupErrors.push(`reference cleanup failed: ${cleanupError.message}`);
     }
 
     try {
@@ -1272,9 +1156,7 @@ async function start() {
       cleanupErrors.push(`lock cleanup failed: ${cleanupError.message}`);
     }
 
-    fail(
-      `could not start detached recording worker: ${error.message}${cleanupErrors.length ? `; ${cleanupErrors.join("; ")}` : ""}`,
-    );
+    fail(`could not start detached recording worker: ${error.message}${cleanupErrors.length ? `; ${cleanupErrors.join("; ")}` : ""}`);
   }
 
   worker.unref();
@@ -1287,8 +1169,7 @@ async function start() {
 
     if (
       state?.recordingId === config.recordingId &&
-      state.status === "recording" &&
-      activeState(state) &&
+      state.status === "recording" && activeState(state) &&
       Date.now() - Date.parse(state.startedAt) >= 300
     ) {
       console.log(JSON.stringify(state, null, 2));
@@ -1313,9 +1194,7 @@ async function start() {
     }
   }
 
-  fail(
-    `recording readiness timed out; the detached worker may still be active. Run status for ${output}; inspect ${paths.log}`,
-  );
+  fail(`recording readiness timed out; the detached worker may still be active. Run status for ${output}; inspect ${paths.log}`);
 }
 
 async function captureWorker() {
@@ -1334,13 +1213,8 @@ async function captureWorker() {
 
   try {
     if (config.windowId !== undefined) {
-      if (
-        process.platform !== "win32" ||
-        typeof config.windowId !== "string" ||
-        !windowIdPattern.test(config.windowId) ||
-        config.region ||
-        config.videoInput
-      ) {
+      if (process.platform !== "win32" || typeof config.windowId !== "string" ||
+        !windowIdPattern.test(config.windowId) || config.region || config.videoInput) {
         throw new Error("Invalid Windows window capture configuration.");
       }
 
@@ -1389,25 +1263,15 @@ async function captureWorker() {
     const endedAt = new Date().toISOString();
 
     const failedState = {
-      status: "failed",
-      output: config.output,
-      recordingId: config.recordingId,
-      workerPid: process.pid,
-      startedAt: endedAt,
-      endedAt,
-      updatedAt: endedAt,
-      statePath: config.state,
-      logPath: config.log,
-      exitCode: 1,
+      status: "failed", output: config.output, recordingId: config.recordingId,
+      workerPid: process.pid, startedAt: endedAt, endedAt, updatedAt: endedAt,
+      statePath: config.state, logPath: config.log, exitCode: 1,
     };
 
     const persistFailure = () => {
       try {
         if (startupLockMatches(config.lock, lockIdentity, config.recordingId)) {
-          writeState(config.state, {
-            ...failedState,
-            startupError: details.join("; ").slice(0, 4096),
-          });
+          writeState(config.state, { ...failedState, startupError: details.join("; ").slice(0, 4096) });
         }
       } catch (stateError) {
         details.push(`could not persist worker startup failure: ${stateError.message}`);
@@ -1529,10 +1393,7 @@ async function captureWorker() {
     }
 
     try {
-      if (
-        existsSync(config.stop) &&
-        readFileSync(config.stop, "utf8").trim() === config.recordingId
-      ) {
+      if (existsSync(config.stop) && readFileSync(config.stop, "utf8").trim() === config.recordingId) {
         rmSync(config.stop);
       }
     } catch (cleanupError) {
@@ -1540,8 +1401,7 @@ async function captureWorker() {
     }
 
     if (ffmpeg.pid) {
-      state.status =
-        !controllerError && code === 0 && existsSync(config.output) ? "stopped" : "failed";
+      state.status = !controllerError && code === 0 && existsSync(config.output) ? "stopped" : "failed";
       state.endedAt = new Date().toISOString();
       state.updatedAt = state.endedAt;
       state.exitCode = controllerError ? 1 : code;
@@ -1600,13 +1460,10 @@ function status() {
     return;
   }
 
-  if (recordingKey(state.output) !== recordingKey(output))
-    fail(`recording state output does not match ${output}`);
+  if (recordingKey(state.output) !== recordingKey(output)) fail(`recording state output does not match ${output}`);
 
   if (options["recording-id"] && options["recording-id"] !== state.recordingId) {
-    fail(
-      "recording identity does not match; inspect status without an ID, but do not adopt a replacement recordingId",
-    );
+    fail("recording identity does not match; inspect status without an ID, but do not adopt a replacement recordingId");
   }
 
   console.log(
@@ -1615,8 +1472,7 @@ function status() {
         ...state,
         status:
           ["stopped", "failed"].includes(state.status) || activeState(state)
-            ? state.status
-            : "stale",
+            ? state.status : "stale",
       },
       null,
       2,
@@ -1640,9 +1496,7 @@ function stop() {
   }
 
   if (options["recording-id"] !== state.recordingId) {
-    fail(
-      "recording identity does not match; pass --recording-id retained from start; refusing to stop a different recording",
-    );
+    fail("recording identity does not match; pass --recording-id retained from start; refusing to stop a different recording");
   }
 
   const ownsLock = () => {
@@ -1664,9 +1518,7 @@ function stop() {
   }
 
   if (state.status === "stopped" && ownsLock() && !pidRunning(state.workerPid)) {
-    fail(
-      `recording worker exited with finalization incomplete; inspect ${paths.lock} and ${paths.log}. No lock was removed.`,
-    );
+    fail(`recording worker exited with finalization incomplete; inspect ${paths.lock} and ${paths.log}. No lock was removed.`);
   }
 
   if (!activeState(state) && state.status !== "stopped") {
@@ -1675,10 +1527,7 @@ function stop() {
 
   if (state.status !== "stopped") {
     const stopTemporary = `${paths.stop}.${randomUUID()}.tmp`;
-    writeFileSync(stopTemporary, `${state.recordingId ?? new Date().toISOString()}\n`, {
-      mode: 0o600,
-      flag: "wx",
-    });
+    writeFileSync(stopTemporary, `${state.recordingId ?? new Date().toISOString()}\n`, { mode: 0o600, flag: "wx" });
     renameSync(stopTemporary, paths.stop);
   }
 
@@ -1689,18 +1538,11 @@ function stop() {
 
     if (!current && !state.recordingId && !existsSync(paths.lock)) return null;
 
-    if (
-      !current ||
-      current.recordingId !== state.recordingId ||
+    if (!current || current.recordingId !== state.recordingId ||
       recordingKey(current.output) !== recordingKey(output) ||
-      (!state.recordingId &&
-        (current.workerPid !== state.workerPid ||
-          current.ffmpegPid !== state.ffmpegPid ||
-          current.startedAt !== state.startedAt))
-    ) {
-      fail(
-        "recording identity changed during stop; replacement state was preserved. Inspect status without adopting its ID.",
-      );
+      (!state.recordingId && (current.workerPid !== state.workerPid ||
+        current.ffmpegPid !== state.ffmpegPid || current.startedAt !== state.startedAt))) {
+      fail("recording identity changed during stop; replacement state was preserved. Inspect status without adopting its ID.");
     }
 
     return current;
@@ -1722,21 +1564,15 @@ function stop() {
 
   if (finalizationPending()) {
     if (pidRunning(state.workerPid)) {
-      fail(
-        `graceful stop timed out; recording may still be active. Run status; inspect ${paths.log}. No process was killed.`,
-      );
+      fail(`graceful stop timed out; recording may still be active. Run status; inspect ${paths.log}. No process was killed.`);
     }
 
-    fail(
-      `recording worker exited with finalization incomplete; inspect ${paths.lock} and ${paths.log}. No lock was removed.`,
-    );
+    fail(`recording worker exited with finalization incomplete; inspect ${paths.lock} and ${paths.log}. No lock was removed.`);
   }
 
-  if (final?.status === "failed")
-    fail(`FFmpeg failed with exit ${final.exitCode}; inspect ${paths.log}`);
+  if (final?.status === "failed") fail(`FFmpeg failed with exit ${final.exitCode}; inspect ${paths.log}`);
 
-  if (final && final.status !== "stopped")
-    fail(`recording worker ended without final state; inspect ${paths.log}`);
+  if (final && final.status !== "stopped") fail(`recording worker ended without final state; inspect ${paths.log}`);
 
   if (!existsSync(output)) {
     fail(`recording stopped without producing ${output}; inspect ${paths.log}`);
@@ -1845,7 +1681,10 @@ function sideBySide() {
 }
 
 function filterPath(path) {
-  return resolve(path).replaceAll("\\", "/").replaceAll(":", "\\:").replaceAll("'", "\\'");
+  return resolve(path)
+    .replaceAll("\\", "/")
+    .replaceAll(":", "\\:")
+    .replaceAll("'", "\\'");
 }
 
 function subtitles() {
@@ -1932,7 +1771,9 @@ async function narrate() {
         fail(`OMLX narration failed: ${error.message}`);
       }
 
-      console.error(`screen-record: OMLX narration failed; using ${nativeNarrationEngine()}`);
+      console.error(
+        `screen-record: OMLX narration failed; using ${nativeNarrationEngine()}`,
+      );
       selection = { engine: nativeNarrationEngine() };
       engine = selection.engine;
       useNativeOptions = false;

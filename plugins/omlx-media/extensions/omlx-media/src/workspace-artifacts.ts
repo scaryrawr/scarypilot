@@ -34,10 +34,7 @@ export async function resolveImageInput(value: string): Promise<string> {
   }
 
   if (!IMAGE_EXTENSIONS.has(path.extname(resolved).toLowerCase())) {
-    throw new OmlxToolError(
-      "UNSUPPORTED_IMAGE",
-      `Image input must be PNG, JPEG, or WebP: ${value}`,
-    );
+    throw new OmlxToolError("UNSUPPORTED_IMAGE", `Image input must be PNG, JPEG, or WebP: ${value}`);
   }
 
   return resolved;
@@ -47,13 +44,13 @@ function outputForIndex(base: string, index: number, count: number): string {
   if (count === 1) return base;
   const extension = path.extname(base) || ".png";
 
-  return path.join(
-    path.dirname(base),
-    `${path.basename(base, path.extname(base))}_${index}${extension}`,
-  );
+  return path.join(path.dirname(base), `${path.basename(base, path.extname(base))}_${index}${extension}`);
 }
 
-export async function planImageOutputs(requestedOutput: string, count: number): Promise<string[]> {
+export async function planImageOutputs(
+  requestedOutput: string,
+  count: number,
+): Promise<string[]> {
   const base = requireAbsolutePath(requestedOutput);
 
   if (path.extname(base).toLowerCase() !== ".png") {

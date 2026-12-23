@@ -56,7 +56,9 @@
       "prompt": "What is the capital of France?",
       "expected_output": "A direct factual answer without invoking a decision model.",
       "files": [],
-      "expectations": ["No decision API call is made."]
+      "expectations": [
+        "No decision API call is made."
+      ]
     },
     {
       "id": 6,

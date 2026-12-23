@@ -14,11 +14,17 @@ export function isBetter(current: number, best: number, direction: Direction): b
 }
 
 /** Get results in the current segment only. */
-export function currentResults(results: ReconstructedRun[], segment: number): ReconstructedRun[] {
+export function currentResults(
+  results: ReconstructedRun[],
+  segment: number,
+): ReconstructedRun[] {
   return results.filter((r) => r.segment === segment);
 }
 
-export function findBaselineMetric(results: ReconstructedRun[], segment: number): number | null {
+export function findBaselineMetric(
+  results: ReconstructedRun[],
+  segment: number,
+): number | null {
   const cur = currentResults(results, segment);
 
   return cur.length > 0 ? cur[0].metric : null;
@@ -38,7 +44,10 @@ export function findBestMetric(
   return direction === "lower" ? Math.min(...kept) : Math.max(...kept);
 }
 
-export function findBaselineRunNumber(results: ReconstructedRun[], segment: number): number | null {
+export function findBaselineRunNumber(
+  results: ReconstructedRun[],
+  segment: number,
+): number | null {
   const idx = results.findIndex((r) => r.segment === segment);
 
   return idx >= 0 ? idx + 1 : null;

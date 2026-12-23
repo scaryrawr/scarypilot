@@ -1,7 +1,9 @@
 import { joinSession } from "@github/copilot-sdk/extension";
 import { REFLECTION_PROMPT, TurnMonitor } from "./turn-monitor.ts";
 
-type JoinSession = (options: Parameters<typeof joinSession>[0]) => Promise<void>;
+type JoinSession = (
+  options: Parameters<typeof joinSession>[0],
+) => Promise<void>;
 
 const defaultJoinSession: JoinSession = async (options) => {
   await joinSession(options);

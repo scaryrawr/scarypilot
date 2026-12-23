@@ -4,10 +4,10 @@ import { runShellStreaming } from "../src/spawn.ts";
 
 describe("runShellStreaming", () => {
   it("retains overflowing output in a temporary file", async () => {
-    const result = await runShellStreaming("printf 'line-1\\nline-2\\nline-3\\nline-4\\n'", {
-      maxBytes: 12,
-      maxLines: 2,
-    });
+    const result = await runShellStreaming(
+      "printf 'line-1\\nline-2\\nline-3\\nline-4\\n'",
+      { maxBytes: 12, maxLines: 2 },
+    );
 
     try {
       expect(result.truncated).toBe(true);

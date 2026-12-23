@@ -1,6 +1,11 @@
 export type ImageOperation = "generate" | "edit";
 
-export type ImageSize = "auto" | "square" | "portrait" | "landscape" | `${number}x${number}`;
+export type ImageSize =
+  | "auto"
+  | "square"
+  | "portrait"
+  | "landscape"
+  | `${number}x${number}`;
 
 export interface AdvancedImageOptions {
   steps?: number;

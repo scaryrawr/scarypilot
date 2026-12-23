@@ -87,9 +87,7 @@ export async function gitAutoCommit(
  * Revert experiment changes while preserving the current `.auto/` session
  * directory and legacy flat autoresearch files.
  */
-export async function gitRevertNonAutoresearch(
-  workDir: string,
-): Promise<{ ok: boolean; error: string | null }> {
+export async function gitRevertNonAutoresearch(workDir: string): Promise<{ ok: boolean; error: string | null }> {
   try {
     const script = `
       set -e
@@ -100,10 +98,7 @@ export async function gitRevertNonAutoresearch(
     const result = await runShell(script, { cwd: workDir, timeoutMs: 10_000 });
 
     if (result.exitCode !== 0) {
-      return {
-        ok: false,
-        error: `git revert failed (exit ${result.exitCode}): ${result.combined.slice(0, 200)}`,
-      };
+      return { ok: false, error: `git revert failed (exit ${result.exitCode}): ${result.combined.slice(0, 200)}` };
     }
 
     return { ok: true, error: null };

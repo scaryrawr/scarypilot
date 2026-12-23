@@ -29,11 +29,7 @@ test("installed copy runs with Node alone, no SDK, sources, npm, or workspace-re
     images: ["data:image/jpeg;base64,/9j/4A=="],
     questions: {
       q: { type: "choice", instructions: "Route", criteria: { a: null, b: "Other" } },
-      p: {
-        type: "noul",
-        instructions: "Is a refund requested?",
-        criteria: { true: "Refund", false: "No refund" },
-      },
+      p: { type: "noul", instructions: "Is a refund requested?", criteria: { true: "Refund", false: "No refund" } },
       s: { type: "score", instructions: "Score", criteria: ["Low", "High"] },
     },
   };
@@ -43,13 +39,7 @@ test("installed copy runs with Node alone, no SDK, sources, npm, or workspace-re
     answers: {
       q: { type: "choice", choice: "a", probabilities: { a: 0.9, b: 0.1 }, confidence: 0.8 },
       p: { type: "noul", noul: 0.75 },
-      s: {
-        type: "score",
-        score: 0.4,
-        legend: { "0": "Low", "1": "High" },
-        probabilities: { "0": 0.6, "1": 0.4 },
-        confidence: 0.2,
-      },
+      s: { type: "score", score: 0.4, legend: { "0": "Low", "1": "High" }, probabilities: { "0": 0.6, "1": 0.4 }, confidence: 0.2 },
     },
     usage: { input_tokens: 17, output_tokens: 0 },
     server_extension: { retained: true },
@@ -62,16 +52,9 @@ test("installed copy runs with Node alone, no SDK, sources, npm, or workspace-re
     let body = "";
 
     for await (const chunk of req) body += chunk;
-    requests.push({
-      path: req.url ?? "",
-      auth: req.headers.authorization,
-      body: body ? JSON.parse(body) : undefined,
-    });
+    requests.push({ path: req.url ?? "", auth: req.headers.authorization, body: body ? JSON.parse(body) : undefined });
 
-    if (
-      (redirect === "metadata" && req.method === "GET") ||
-      (redirect === "inference" && req.method === "POST")
-    ) {
+    if ((redirect === "metadata" && req.method === "GET") || (redirect === "inference" && req.method === "POST")) {
       res.writeHead(307, { Location: "/should-not-follow" });
       res.end();
 
@@ -79,34 +62,20 @@ test("installed copy runs with Node alone, no SDK, sources, npm, or workspace-re
     }
 
     res.setHeader("Content-Type", "application/json");
-    res.end(
-      JSON.stringify(
-        req.url?.endsWith("models/status")
-          ? {
-              models: [
-                {
-                  id: "custom-openjev",
-                  model_type: "decision",
-                  loaded: false,
-                  model_alias: "alias-only",
-                },
-                { id: "engine-decision", model_type: "llm", engine_type: "decision", loaded: true },
-                { id: "not-a-decision", model_type: "llm", loaded: true },
-              ],
-            }
-          : response,
-      ),
-    );
+    res.end(JSON.stringify(req.url?.endsWith("models/status") ? {
+      models: [
+        { id: "custom-openjev", model_type: "decision", loaded: false, model_alias: "alias-only" },
+        { id: "engine-decision", model_type: "llm", engine_type: "decision", loaded: true },
+        { id: "not-a-decision", model_type: "llm", loaded: true },
+      ],
+    } : response));
   });
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(
-    () =>
-      new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        server.closeAllConnections();
-      }),
-  );
+  t.after(() => new Promise<void>((resolve) => {
+    server.close(() => resolve());
+    server.closeAllConnections();
+  }));
   const address = server.address();
   assert.ok(address && typeof address === "object");
 
@@ -121,12 +90,9 @@ test("installed copy runs with Node alone, no SDK, sources, npm, or workspace-re
   const file = path.join(directory, "input with spaces.json");
   await writeFile(file, JSON.stringify(input));
 
-  const invoke = (args: string[], env = environment) =>
-    exec(process.execPath, [helper, ...args], {
-      cwd: tmpdir(),
-      env,
-      timeout: 15_000,
-    });
+  const invoke = (args: string[], env = environment) => exec(process.execPath, [helper, ...args], {
+    cwd: tmpdir(), env, timeout: 15_000,
+  });
 
   const listed = await invoke(["models"]);
   const [decisions] = listed.stdout.split("ALL MODELS:");
@@ -137,10 +103,9 @@ test("installed copy runs with Node alone, no SDK, sources, npm, or workspace-re
   const result = await invoke(["run", "--model", "custom-openjev", "--input", file]);
   assert.deepEqual(JSON.parse(result.stdout), response);
   assert.ok(!`${result.stdout}${result.stderr}`.includes("synthetic-token"));
-  assert.deepEqual(
-    requests.map((request) => request.path),
-    ["/proxy/v1/models/status", "/proxy/v1/models/status", "/proxy/v1/systemone"],
-  );
+  assert.deepEqual(requests.map((request) => request.path), [
+    "/proxy/v1/models/status", "/proxy/v1/models/status", "/proxy/v1/systemone",
+  ]);
   assert.ok(requests.every((request) => request.auth === "Bearer synthetic-token"));
   assert.deepEqual(requests.at(-1)?.body, { ...input, model: "custom-openjev", truncate: false });
 
@@ -150,52 +115,27 @@ test("installed copy runs with Node alone, no SDK, sources, npm, or workspace-re
 
   for (const model of ["missing", "not-a-decision"]) {
     const before = requests.length;
-    await assert.rejects(
-      invoke(["run", "--model", model, "--input", file]),
-      /not installed|does not have a decision/,
-    );
+    await assert.rejects(invoke(["run", "--model", model, "--input", file]), /not installed|does not have a decision/);
     assert.equal(requests.length, before + 1, "An unsupported model must never cause inference");
   }
 
   for (const images of [["/private/file.png"], [{ path: "/private/file.png" }]]) {
     await writeFile(file, JSON.stringify({ ...input, images }));
     const before = requests.length;
-    await assert.rejects(
-      invoke(["run", "--model", "custom-openjev", "--input", file]),
-      /never file paths/,
-    );
-    await assert.rejects(
-      invoke(["run", "--approved", "--model", "custom-openjev", "--input", file]),
-      /Unknown option/,
-    );
+    await assert.rejects(invoke(["run", "--model", "custom-openjev", "--input", file]), /never file paths/);
+    await assert.rejects(invoke(["run", "--approved", "--model", "custom-openjev", "--input", file]), /Unknown option/);
 
-    const stdinApproval = exec(
-      process.execPath,
-      [helper, "run", "--model", "custom-openjev", "--input", file],
-      {
-        cwd: tmpdir(),
-        env: environment,
-        timeout: 15_000,
-      },
-    );
+    const stdinApproval = exec(process.execPath, [helper, "run", "--model", "custom-openjev", "--input", file], {
+      cwd: tmpdir(), env: environment, timeout: 15_000,
+    });
 
     stdinApproval.child.stdin?.end("yes\n");
     await assert.rejects(stdinApproval, /never file paths/);
-    assert.equal(
-      requests.length,
-      before,
-      "Environment flags and CLI flags do not grant image consent",
-    );
+    assert.equal(requests.length, before, "Environment flags and CLI flags do not grant image consent");
   }
 
-  await assert.rejects(
-    invoke(["models"], { ...environment, OMLX_BASE_URL: "http://remote.invalid" }),
-    /require HTTPS/,
-  );
-  await assert.rejects(
-    invoke(["models"], { ...environment, OMLX_API_KEY: "bad\nkey" }),
-    /line breaks/,
-  );
+  await assert.rejects(invoke(["models"], { ...environment, OMLX_BASE_URL: "http://remote.invalid" }), /require HTTPS/);
+  await assert.rejects(invoke(["models"], { ...environment, OMLX_API_KEY: "bad\nkey" }), /line breaks/);
 
   redirect = "metadata";
   const before = requests.length;
@@ -204,10 +144,7 @@ test("installed copy runs with Node alone, no SDK, sources, npm, or workspace-re
 
   await writeFile(file, JSON.stringify(input));
   redirect = "inference";
-  await assert.rejects(
-    invoke(["run", "--model", "custom-openjev", "--input", file]),
-    /Redirects are not allowed/,
-  );
+  await assert.rejects(invoke(["run", "--model", "custom-openjev", "--input", file]), /Redirects are not allowed/);
   assert.equal(requests.length, before + 3);
   assert.ok(requests.every((request) => !request.path.includes("should-not-follow")));
 });

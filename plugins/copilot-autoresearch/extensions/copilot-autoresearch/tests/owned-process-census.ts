@@ -8,14 +8,11 @@ export interface OwnedPids {
   readyGrandchild: number;
 }
 
-const IdentitySchema = Type.Object(
-  {
-    ProcessId: Type.Integer({ minimum: 1, maximum: 0xffff_ffff }),
-    ParentProcessId: Type.Integer({ minimum: 0, maximum: 0xffff_ffff }),
-    Name: Type.String({ maxLength: 512 }),
-  },
-  { additionalProperties: false },
-);
+const IdentitySchema = Type.Object({
+  ProcessId: Type.Integer({ minimum: 1, maximum: 0xffff_ffff }),
+  ParentProcessId: Type.Integer({ minimum: 0, maximum: 0xffff_ffff }),
+  Name: Type.String({ maxLength: 512 }),
+}, { additionalProperties: false });
 
 const CensusSchema = Type.Array(IdentitySchema, { maxItems: 3 });
 
@@ -68,15 +65,7 @@ export function observeCommand(child: ChildProcess): Promise<CommandEvidence> {
 
   return new Promise((resolve) => {
     child.once("close", (exitCode, signal) => {
-      resolve({
-        exitCode,
-        signal,
-        spawnErrorCode,
-        stdout,
-        stderr,
-        firstStderrMs,
-        durationMs: Date.now() - started,
-      });
+      resolve({ exitCode, signal, spawnErrorCode, stdout, stderr, firstStderrMs, durationMs: Date.now() - started });
     });
   });
 }
@@ -84,14 +73,14 @@ export function observeCommand(child: ChildProcess): Promise<CommandEvidence> {
 export async function ownedCensus(pids: OwnedPids) {
   const command = censusCommand(pids);
 
-  const evidence = await observeCommand(
-    spawn("pwsh.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command], {
-      shell: false,
-      windowsHide: true,
-      timeout: 10_000,
-      stdio: ["ignore", "pipe", "pipe"],
-    }),
-  );
+  const evidence = await observeCommand(spawn("pwsh.exe", [
+    "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command,
+  ], {
+    shell: false,
+    windowsHide: true,
+    timeout: 10_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  }));
 
   let identities: ProcessIdentity[] = [];
   let probeError: string | undefined;
@@ -108,9 +97,7 @@ export async function ownedCensus(pids: OwnedPids) {
     try {
       identities = Value.Parse(CensusSchema, JSON.parse(evidence.stdout.replace(/^\uFEFF/, "")));
 
-      if (
-        identities.some((identity) => !actors.some((actor) => actor.pid === identity.ProcessId))
-      ) {
+      if (identities.some((identity) => !actors.some((actor) => actor.pid === identity.ProcessId))) {
         identities = [];
         probeError = "unexpected-pid";
       }

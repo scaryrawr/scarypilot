@@ -1,8 +1,4 @@
-import {
-  spawn,
-  type ChildProcess,
-  type SpawnOptions as NodeSpawnOptions,
-} from "node:child_process";
+import { spawn, type ChildProcess, type SpawnOptions as NodeSpawnOptions } from "node:child_process";
 import { Readable, type Writable } from "node:stream";
 import { finished as streamFinished } from "node:stream/promises";
 import { bashError, startWindowsBash } from "./windows-execution.ts";
@@ -32,30 +28,21 @@ export interface Execution {
 }
 
 export const nativeProcessControl: ProcessControl = {
-  platform: process.platform,
-  kill: process.kill.bind(process),
-  spawn,
+  platform: process.platform, kill: process.kill.bind(process), spawn,
 };
 
-export async function killTree(
-  pid: number,
-  control: ProcessControl = nativeProcessControl,
-): Promise<void> {
+export async function killTree(pid: number, control: ProcessControl = nativeProcessControl): Promise<void> {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error(`Invalid process ID: ${pid}`);
 
-  if (control.platform === "win32")
-    throw new Error(
-      "Windows termination requires the owned execution resource, not a PID ancestry operation",
-    );
+  if (control.platform === "win32") throw new Error("Windows termination requires the owned execution resource, not a PID ancestry operation");
 
   try {
     control.kill(-pid, "SIGTERM");
   } catch (error) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ESRCH") throw error;
 
-    try {
-      control.kill(pid, "SIGTERM");
-    } catch (error) {
+    try { control.kill(pid, "SIGTERM"); }
+    catch (error) {
       if (!(error instanceof Error) || !("code" in error) || error.code !== "ESRCH") throw error;
     }
   }
@@ -64,50 +51,30 @@ export async function killTree(
 export class ProcessTerminationError extends Error {
   readonly pid: number;
   constructor(pid: number, cause: Error) {
-    super(
-      `Process tree rooted at PID ${pid} may still be running; the caller must terminate it manually. ${cause.message}`,
-      { cause },
-    );
+    super(`Process tree rooted at PID ${pid} may still be running; the caller must terminate it manually. ${cause.message}`, { cause });
     this.name = "ProcessTerminationError";
     this.pid = pid;
   }
 }
 
-export function startBash(
-  args: string[],
-  opts: ExecutionOptions,
-  input: "pipe" | "ignore",
-): Execution {
+export function startBash(args: string[], opts: ExecutionOptions, input: "pipe" | "ignore"): Execution {
   if (opts.signal?.aborted) {
     return {
-      stdin: null,
-      stdout: Readable.from([]),
-      stderr: Readable.from([]),
-      closed: Promise.resolve({ exitCode: null, killed: true }),
-      dispose() {},
+      stdin: null, stdout: Readable.from([]), stderr: Readable.from([]),
+      closed: Promise.resolve({ exitCode: null, killed: true }), dispose() {},
     };
   }
 
   const control = opts.processControl ?? nativeProcessControl;
 
   if (control.platform === "win32") {
-    if (process.platform !== "win32")
-      throw new Error("Injected subprocesses cannot provide Windows kernel job ownership");
+    if (process.platform !== "win32") throw new Error("Injected subprocesses cannot provide Windows kernel job ownership");
     const execution = startWindowsBash(args, opts, input);
 
-    return {
-      ...execution,
-      closed: execution.closed.catch((error: NodeJS.ErrnoException) => {
-        throw bashError(error);
-      }),
-    };
+    return { ...execution, closed: execution.closed.catch((error: NodeJS.ErrnoException) => { throw bashError(error); }) };
   }
 
-  const child = control.spawn("bash", args, {
-    cwd: opts.cwd,
-    detached: true,
-    stdio: [input, "pipe", "pipe"],
-  });
+  const child = control.spawn("bash", args, { cwd: opts.cwd, detached: true, stdio: [input, "pipe", "pipe"] });
   let killed = false;
   let finished = false;
   let stopping = Promise.resolve();
@@ -116,9 +83,7 @@ export function startBash(
     if (killed || child.pid === undefined) return;
     killed = true;
     const pid = child.pid;
-    stopping = killTree(pid, control).catch((error: Error) => {
-      throw new ProcessTerminationError(pid, error);
-    });
+    stopping = killTree(pid, control).catch((error: Error) => { throw new ProcessTerminationError(pid, error); });
     void stopping.catch(rejectClosed);
   };
 
@@ -140,11 +105,9 @@ export function startBash(
     });
   }).finally(cleanup);
 
-  const inputClosed = child.stdin
-    ? streamFinished(child.stdin, { cleanup: true }).catch((error: Error) => {
-        if (!killed) throw error;
-      })
-    : Promise.resolve();
+  const inputClosed = child.stdin ? streamFinished(child.stdin, { cleanup: true }).catch((error: Error) => {
+    if (!killed) throw error;
+  }) : Promise.resolve();
 
   void inputClosed.catch(rejectClosed);
 
@@ -153,10 +116,7 @@ export function startBash(
   if (opts.signal?.aborted) stop();
 
   return {
-    stdin: child.stdin,
-    stdout: child.stdout ?? Readable.from([]),
-    stderr: child.stderr ?? Readable.from([]),
-    closed,
+    stdin: child.stdin, stdout: child.stdout ?? Readable.from([]), stderr: child.stderr ?? Readable.from([]), closed,
     dispose() {
       cleanup();
 

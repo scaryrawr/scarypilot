@@ -7,7 +7,11 @@ import {
   type OmlxImageResult,
 } from "./domain.ts";
 import { OmlxClient } from "./omlx-client.ts";
-import { persistImages, planImageOutputs, resolveImageInput } from "./workspace-artifacts.ts";
+import {
+  persistImages,
+  planImageOutputs,
+  resolveImageInput,
+} from "./workspace-artifacts.ts";
 
 export interface ImageDependencies {
   environment?: NodeJS.ProcessEnv;
@@ -50,33 +54,18 @@ function validateArgs(args: OmlxImageArgs): ValidatedImageArgs {
   }
 
   if (operation === "generate" && (args.mask || args.strength !== undefined)) {
-    throw new OmlxToolError(
-      "EDIT_OPTIONS_WITHOUT_SOURCES",
-      "Mask and strength require source images",
-    );
+    throw new OmlxToolError("EDIT_OPTIONS_WITHOUT_SOURCES", "Mask and strength require source images");
   }
 
-  if (
-    operation === "generate" &&
-    (args.advanced?.steps !== undefined || args.advanced?.guidance !== undefined)
-  ) {
-    throw new OmlxToolError(
-      "EDIT_OPTIONS_WITHOUT_SOURCES",
-      "Steps and guidance require source images",
-    );
+  if (operation === "generate" && (args.advanced?.steps !== undefined || args.advanced?.guidance !== undefined)) {
+    throw new OmlxToolError("EDIT_OPTIONS_WITHOUT_SOURCES", "Steps and guidance require source images");
   }
 
   if (operation === "edit" && (args.advanced?.quality || args.advanced?.style)) {
-    throw new OmlxToolError(
-      "GENERATION_OPTIONS_WITH_SOURCES",
-      "Quality and style are generation-only options",
-    );
+    throw new OmlxToolError("GENERATION_OPTIONS_WITH_SOURCES", "Quality and style are generation-only options");
   }
 
-  if (
-    args.strength !== undefined &&
-    (!Number.isFinite(args.strength) || args.strength < 0 || args.strength > 1)
-  ) {
+  if (args.strength !== undefined && (!Number.isFinite(args.strength) || args.strength < 0 || args.strength > 1)) {
     throw new OmlxToolError("INVALID_STRENGTH", "Image strength must be between 0 and 1");
   }
 
@@ -103,7 +92,9 @@ export async function executeImage(
 ): Promise<OmlxImageResult> {
   const { operation, prompt, variants } = validateArgs(args);
 
-  const sourcePaths = await Promise.all((args.sources ?? []).map(resolveImageInput));
+  const sourcePaths = await Promise.all(
+    (args.sources ?? []).map(resolveImageInput),
+  );
 
   const maskPath = args.mask ? await resolveImageInput(args.mask) : undefined;
   const outputs = await planImageOutputs(args.output, variants);

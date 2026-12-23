@@ -130,8 +130,7 @@ export async function executeTranscription(
     throw error;
   }
 
-  if (!inputStat.isFile())
-    throw new OmlxToolError("INVALID_INPUT", `Audio input is not a file: ${input}`);
+  if (!inputStat.isFile()) throw new OmlxToolError("INVALID_INPUT", `Audio input is not a file: ${input}`);
 
   if (!inputStat.size || inputStat.size > MAX_AUDIO_INPUT_BYTES) {
     throw new OmlxToolError("INVALID_INPUT", "Audio input must be nonempty and at most 100 MB");
@@ -142,8 +141,7 @@ export async function executeTranscription(
   const model = await api.selectAudioModel("transcription", args.model);
   const text = await api.transcribe({ ...args, input }, model);
 
-  if (!text.trim())
-    throw new OmlxToolError("INVALID_RESPONSE", "OMLX returned an empty transcription");
+  if (!text.trim()) throw new OmlxToolError("INVALID_RESPONSE", "OMLX returned an empty transcription");
   await saveOutput(file, text);
 
   return { model, file, text };

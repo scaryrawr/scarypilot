@@ -17,7 +17,13 @@ function mkTmp(): string {
   return mkdtempSync(path.join(tmpdir(), "autoresearch-test-"));
 }
 
-type JsonValue = boolean | null | number | string | JsonValue[] | { [key: string]: JsonValue };
+type JsonValue =
+  | boolean
+  | null
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue };
 
 function writeConfig(dir: string, value: JsonValue): void {
   const configPath = autoresearchConfigPath(dir);

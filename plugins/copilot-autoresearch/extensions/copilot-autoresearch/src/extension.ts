@@ -1,8 +1,16 @@
 import * as fs from "node:fs";
 import { joinSession } from "@github/copilot-sdk/extension";
 import { createCwdRef } from "./extension-context.ts";
-import { defaultRuntimeState, loadPersistedRuntime, restoredMode } from "./state.ts";
-import { autoresearchJsonlPath, resolveWorkDir, validateWorkDir } from "./paths.ts";
+import {
+  defaultRuntimeState,
+  loadPersistedRuntime,
+  restoredMode,
+} from "./state.ts";
+import {
+  autoresearchJsonlPath,
+  resolveWorkDir,
+  validateWorkDir,
+} from "./paths.ts";
 import { reconstructJsonlState } from "./jsonl.ts";
 import { createInitTool } from "./tools-init.ts";
 import { clearLastOutput, createRunTool } from "./tools-run.ts";
@@ -66,7 +74,11 @@ function refreshFromDisk(
   const persisted = loadPersistedRuntime(workDir, sessionId);
 
   if (!fs.existsSync(jsonlPath)) {
-    runtime.autoresearchMode = restoredMode(persisted?.autoresearchMode, false, workDir !== cwd);
+    runtime.autoresearchMode = restoredMode(
+      persisted?.autoresearchMode,
+      false,
+      workDir !== cwd,
+    );
     runtime.lastRunChecks = persisted?.lastRunChecks ?? null;
     runtime.lastRunDurationSeconds = persisted?.lastRunDurationSeconds ?? null;
     lastLoggedRun = 0;
@@ -77,7 +89,11 @@ function refreshFromDisk(
   try {
     const state = reconstructJsonlState(fs.readFileSync(jsonlPath, "utf-8"));
     lastLoggedRun = state.results.length;
-    runtime.autoresearchMode = restoredMode(persisted?.autoresearchMode, true, workDir !== cwd);
+    runtime.autoresearchMode = restoredMode(
+      persisted?.autoresearchMode,
+      true,
+      workDir !== cwd,
+    );
   } catch {
     // ignore
   }

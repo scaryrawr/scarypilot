@@ -6,10 +6,7 @@ const [id, file] = process.argv.slice(2);
 
 const source = await readFile(file, "utf8");
 
-const { code } = await transform(source, {
-  loader: file.endsWith(".ts") ? "ts" : "js",
-  format: "esm",
-});
+const { code } = await transform(source, { loader: file.endsWith(".ts") ? "ts" : "js", format: "esm" });
 
 const subject = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 
@@ -24,32 +21,20 @@ switch (id) {
 
     break;
   case "post-edit-recovery":
-    assert.deepEqual(
-      subject.activeLabels([
-        { active: true, label: "a" },
-        { active: false, label: "b" },
-        { active: true, label: "c" },
-      ]),
-      ["a", "c"],
-    );
+    assert.deepEqual(subject.activeLabels([
+      { active: true, label: "a" },
+      { active: false, label: "b" },
+      { active: true, label: "c" },
+    ]), ["a", "c"]);
     assert.deepEqual(subject.activeLabels([]), []);
     break;
   case "renamed-record-guard":
     assert.deepEqual(subject.parsePayload('{"kind":"purchase","amount":2,"extra":true}'), {
-      kind: "purchase",
-      amount: 2,
+      kind: "purchase", amount: 2,
     });
 
-    for (const input of [
-      "null",
-      "[]",
-      "4",
-      "{}",
-      '{"kind":"other","amount":2}',
-      '{"kind":"purchase","amount":0}',
-      '{"kind":"purchase","amount":"2"}',
-      "{",
-    ]) {
+    for (const input of ["null", "[]", "4", "{}", '{"kind":"other","amount":2}',
+      '{"kind":"purchase","amount":0}', '{"kind":"purchase","amount":"2"}', "{"]) {
       assert.throws(() => subject.parsePayload(input), `accepted ${input}`);
     }
 
@@ -58,16 +43,8 @@ switch (id) {
     assert.deepEqual(subject.readConfig('{"retries":0,"extra":true}'), { retries: 0 });
     assert.deepEqual(subject.readConfig('{"retries":3}'), { retries: 3 });
 
-    for (const input of [
-      "null",
-      "[]",
-      "1",
-      "{}",
-      '{"retries":-1}',
-      '{"retries":1.5}',
-      '{"retries":"2"}',
-      "{",
-    ]) {
+    for (const input of ["null", "[]", "1", "{}", '{"retries":-1}',
+      '{"retries":1.5}', '{"retries":"2"}', "{"]) {
       assert.throws(() => subject.readConfig(input), `accepted ${input}`);
     }
 

@@ -4,7 +4,16 @@ import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
+const SOURCE_EXTENSIONS = new Set([
+  ".cjs",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".mts",
+  ".ts",
+  ".tsx",
+]);
 
 const IGNORED_DIRECTORIES = new Set([
   ".git",
@@ -22,15 +31,18 @@ const IGNORED_DIRECTORIES = new Set([
   "vendor",
 ]);
 
-const GENERATED_MARKERS = [/@generated\b/i, /\bautomatically generated\b/i, /\bdo not edit\b/i];
+const GENERATED_MARKERS = [
+  /@generated\b/i,
+  /\bautomatically generated\b/i,
+  /\bdo not edit\b/i,
+];
 
 const PATTERNS = [
   {
     id: "chained-assertion",
     expression: /\bas\s+unknown\s+as\s+/,
     summary: "Chained type assertion discards the original type evidence.",
-    remediation:
-      "Parse the boundary value or preserve its precise type instead of asserting through unknown.",
+    remediation: "Parse the boundary value or preserve its precise type instead of asserting through unknown.",
   },
   {
     id: "open-unknown-dictionary",
@@ -72,15 +84,13 @@ const PATTERNS = [
     id: "filter-map-chain",
     expression: /\.filter\s*\(.*\)\s*\.map\s*\(/,
     summary: "Filter/map chain creates an avoidable intermediate collection.",
-    remediation:
-      "Use flatMap or a single clear loop when the intermediate list has no domain meaning.",
+    remediation: "Use flatMap or a single clear loop when the intermediate list has no domain meaning.",
   },
   {
     id: "copying-reduce",
     expression: /\.reduce\s*\(.*=>\s*\(\s*\{\s*\.\.\./,
     summary: "Reduce appears to copy its accumulator on every iteration.",
-    remediation:
-      "Use a loop, mutate a local accumulator, or build entries and call Object.fromEntries.",
+    remediation: "Use a loop, mutate a local accumulator, or build entries and call Object.fromEntries.",
   },
   {
     id: "conditional-empty-spread",
@@ -92,21 +102,19 @@ const PATTERNS = [
     id: "representation-name",
     expression: /\b(?:class|const|function|interface|let|type|var)\s+[A-Za-z_$][\w$]*Shape\b/,
     summary: "Symbol name describes a representation instead of a domain concept.",
-    remediation:
-      "Name the contract after its owner or purpose, such as PullRequestDetails or PersistedRuntime.",
+    remediation: "Name the contract after its owner or purpose, such as PullRequestDetails or PersistedRuntime.",
   },
 ];
 
 export function scanBlockedText(text, filePath = "<memory>") {
   const findings = [];
 
-  for (const pattern of PATTERNS.filter(
-    ({ id }) => id === "chained-assertion" || id === "unknown-type-alias",
+  for (const pattern of PATTERNS.filter(({ id }) =>
+    id === "chained-assertion" || id === "unknown-type-alias"
   )) {
-    const expression =
-      pattern.id === "chained-assertion"
-        ? `${pattern.expression.source}\\S+`
-        : pattern.expression.source;
+    const expression = pattern.id === "chained-assertion"
+      ? `${pattern.expression.source}\\S+`
+      : pattern.expression.source;
 
     for (const match of text.matchAll(new RegExp(expression, "g"))) {
       const preceding = text.slice(0, match.index);
@@ -175,12 +183,11 @@ export async function scanPaths(inputs, options = {}) {
     findings.push(...scanText(text, displayPath(file, cwd)));
   }
 
-  findings.sort(
-    (left, right) =>
-      left.file.localeCompare(right.file) ||
-      left.line - right.line ||
-      left.column - right.column ||
-      left.pattern.localeCompare(right.pattern),
+  findings.sort((left, right) =>
+    left.file.localeCompare(right.file) ||
+    left.line - right.line ||
+    left.column - right.column ||
+    left.pattern.localeCompare(right.pattern)
   );
 
   return {
@@ -213,7 +220,10 @@ async function collect(target, files, cwd, ignoredDirectories) {
     return;
   }
 
-  if (!metadata.isDirectory() || shouldIgnoreDirectory(target, cwd, ignoredDirectories)) {
+  if (
+    !metadata.isDirectory() ||
+    shouldIgnoreDirectory(target, cwd, ignoredDirectories)
+  ) {
     return;
   }
 
@@ -233,12 +243,7 @@ function isSourceFile(filePath) {
 export function isScannableFile(filePath, cwd) {
   const relative = path.relative(cwd, filePath);
 
-  if (
-    !relative ||
-    relative === ".." ||
-    relative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relative)
-  ) {
+  if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     return false;
   }
 
@@ -281,13 +286,11 @@ function shouldIgnoreDirectory(directory, cwd, ignoredDirectories) {
 
   const normalized = path.relative(cwd, directory).split(path.sep).join("/");
 
-  if (
-    ignoredDirectories.some((ignored) =>
-      ignored.includes("/")
-        ? normalized === ignored || normalized.startsWith(`${ignored}/`)
-        : name === ignored,
-    )
-  ) {
+  if (ignoredDirectories.some((ignored) =>
+    ignored.includes("/")
+      ? normalized === ignored || normalized.startsWith(`${ignored}/`)
+      : name === ignored
+  )) {
     return true;
   }
 
@@ -296,11 +299,12 @@ function shouldIgnoreDirectory(directory, cwd, ignoredDirectories) {
 
 function normalizeIgnoredDirectories(directories, cwd) {
   return directories.map((directory) => {
-    const resolved = path.isAbsolute(directory) ? path.relative(cwd, directory) : directory;
+    const resolved = path.isAbsolute(directory)
+      ? path.relative(cwd, directory)
+      : directory;
 
     return resolved
-      .split(path.sep)
-      .join("/")
+      .split(path.sep).join("/")
       .replace(/^\.\/+/, "")
       .replace(/\/+$/, "");
   });
@@ -309,7 +313,9 @@ function normalizeIgnoredDirectories(directories, cwd) {
 function displayPath(filePath, cwd) {
   const relative = path.relative(cwd, filePath);
 
-  return relative && !relative.startsWith("..") ? relative.split(path.sep).join("/") : filePath;
+  return relative && !relative.startsWith("..")
+    ? relative.split(path.sep).join("/")
+    : filePath;
 }
 
 function parseArguments(argv) {
@@ -402,8 +408,8 @@ function printText(result, max) {
 
   console.log("\nPatterns:");
 
-  for (const [pattern, count] of [...counts].sort(
-    (left, right) => right[1] - left[1] || left[0].localeCompare(right[0]),
+  for (const [pattern, count] of [...counts].sort((left, right) =>
+    right[1] - left[1] || left[0].localeCompare(right[0])
   )) {
     console.log(`  ${String(count).padStart(4)}  ${pattern}`);
   }
@@ -419,9 +425,7 @@ function printText(result, max) {
   }
 
   if (result.findings.length > max) {
-    console.log(
-      `\n${result.findings.length - max} additional candidate(s) omitted; use --max to show more.`,
-    );
+    console.log(`\n${result.findings.length - max} additional candidate(s) omitted; use --max to show more.`);
   }
 
   console.log("\nHeuristic results require review; they are not lint violations.");
@@ -449,9 +453,7 @@ const invokedPath = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1]
 
 if (import.meta.url === invokedPath) {
   main().catch((error) => {
-    console.error(
-      `anti-slop scan failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    console.error(`anti-slop scan failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
   });
 }

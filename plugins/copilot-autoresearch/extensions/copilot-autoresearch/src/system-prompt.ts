@@ -11,7 +11,11 @@ import {
   type ReconstructedJsonlState,
   type ReconstructedRun,
 } from "./jsonl.ts";
-import { currentResults, findBaselineMetric, findBestMetric } from "./confidence.ts";
+import {
+  currentResults,
+  findBaselineMetric,
+  findBestMetric,
+} from "./confidence.ts";
 import { formatNum, formatDelta } from "./format.ts";
 
 export const BENCHMARK_GUARDRAIL =
@@ -218,5 +222,11 @@ function nextStepSection(): string {
 }
 
 function untrustedJsonSection<Data>(title: string, data: Data): string {
-  return [`## ${title}`, "", "```json", JSON.stringify(data, null, 2), "```"].join("\n");
+  return [
+    `## ${title}`,
+    "",
+    "```json",
+    JSON.stringify(data, null, 2),
+    "```",
+  ].join("\n");
 }

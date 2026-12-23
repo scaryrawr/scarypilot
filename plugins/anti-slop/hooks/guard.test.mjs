@@ -13,11 +13,9 @@ const temporaryDirectories = [];
 const hookScript = fileURLToPath(new URL("./guard.mjs", import.meta.url));
 
 afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories
-      .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
-  );
+  await Promise.all(temporaryDirectories.splice(0).map((directory) =>
+    rm(directory, { recursive: true, force: true })
+  ));
 });
 
 async function workspace() {
@@ -35,12 +33,10 @@ describe("anti-slop preToolUse guard", () => {
   it("blocks new assertion chains and unknown aliases with remediation", async () => {
     const cwd = await workspace();
 
-    const result = await guard(
-      event(cwd, "create", {
-        path: "src/types.ts",
-        file_text: "type Json = unknown;\nconst value = input as unknown as Result;\n",
-      }),
-    );
+    const result = await guard(event(cwd, "create", {
+      path: "src/types.ts",
+      file_text: "type Json = unknown;\nconst value = input as unknown as Result;\n",
+    }));
 
     assert.equal(result.permissionDecision, "deny");
     assert.match(result.permissionDecisionReason, /src\/types\.ts \[unknown-type-alias\]/);
@@ -67,10 +63,8 @@ describe("anti-slop preToolUse guard", () => {
   it("checks only newly introduced lines in patch updates and ignores deleted files", async () => {
     const cwd = await workspace();
     await mkdir(path.join(cwd, "src"), { recursive: true });
-    await writeFile(
-      path.join(cwd, "src/old.ts"),
-      "const existing = data as unknown as Existing;\nconst removed = data as unknown as Old;\n",
-    );
+    await writeFile(path.join(cwd, "src/old.ts"),
+      "const existing = data as unknown as Existing;\nconst removed = data as unknown as Old;\n");
 
     const patch = [
       "*** Begin Patch",
@@ -95,8 +89,7 @@ describe("anti-slop preToolUse guard", () => {
 
   it("accepts patches that only remove slop", async () => {
     const cwd = await workspace();
-    const patch =
-      "*** Begin Patch\n*** Update File: src/old.ts\n@@\n-const x = value as unknown as Result;\n+const x = parse(value);\n*** End Patch";
+    const patch = "*** Begin Patch\n*** Update File: src/old.ts\n@@\n-const x = value as unknown as Result;\n+const x = parse(value);\n*** End Patch";
     await mkdir(path.join(cwd, "src"), { recursive: true });
     await writeFile(path.join(cwd, "src/old.ts"), "const x = value as unknown as Result;\n");
 
@@ -126,25 +119,18 @@ describe("anti-slop preToolUse guard", () => {
     await mkdir(path.join(cwd, "src"), { recursive: true });
     await writeFile(path.join(cwd, "src/old.ts"), oldString);
 
-    assert.deepEqual(
-      await guard(
-        event(cwd, "edit", {
-          filePath: "src/old.ts",
-          oldString,
-          newString: "const safe = 1;\n  const old = x as unknown as Old;",
-        }),
-      ),
-      {},
-    );
+    assert.deepEqual(await guard(event(cwd, "edit", {
+      filePath: "src/old.ts",
+      oldString,
+      newString: "const safe = 1;\n  const old = x as unknown as Old;",
+    })), {});
 
-    const result = await guard(
-      event(cwd, "str_replace_editor", {
-        command: "str_replace",
-        file_path: "src/old.ts",
-        old_str: oldString,
-        new_str: `${oldString}\nconst added = x as unknown as New;`,
-      }),
-    );
+    const result = await guard(event(cwd, "str_replace_editor", {
+      command: "str_replace",
+      file_path: "src/old.ts",
+      old_str: oldString,
+      new_str: `${oldString}\nconst added = x as unknown as New;`,
+    }));
 
     assert.equal(result.permissionDecision, "deny");
   });
@@ -157,35 +143,25 @@ describe("anti-slop preToolUse guard", () => {
     assert.deepEqual(await guard(event(cwd, "str_replace_editor", { command: "view" })), {});
     assert.deepEqual(await guard(event(cwd, "str_replace_editor", { command: "undo_edit" })), {});
 
-    const created = await guard(
-      event(cwd, "str_replace_editor", {
-        command: "create",
-        path: "src/new.ts",
-        file_text: "type Json = unknown;",
-      }),
-    );
+    const created = await guard(event(cwd, "str_replace_editor", {
+      command: "create", path: "src/new.ts",
+      file_text: "type Json = unknown;",
+    }));
 
     assert.match(created.permissionDecisionReason, /unknown-type-alias/);
 
-    const inserted = await guard(
-      event(cwd, "str_replace_editor", {
-        command: "insert",
-        path: "src/existing.ts",
-        insert_line: 1,
-        insert_text: "const added = value as unknown as Result;",
-      }),
-    );
+    const inserted = await guard(event(cwd, "str_replace_editor", {
+      command: "insert", path: "src/existing.ts", insert_line: 1,
+      insert_text: "const added = value as unknown as Result;",
+    }));
 
     assert.match(inserted.permissionDecisionReason, /chained-assertion/);
 
-    const replaced = await guard(
-      event(cwd, "str_replace_editor", {
-        command: "str_replace",
-        path: "src/existing.ts",
-        old_str: "const safe = 1;",
-        new_str: "const added = value as unknown as Result;",
-      }),
-    );
+    const replaced = await guard(event(cwd, "str_replace_editor", {
+      command: "str_replace", path: "src/existing.ts",
+      old_str: "const safe = 1;",
+      new_str: "const added = value as unknown as Result;",
+    }));
 
     assert.match(replaced.permissionDecisionReason, /chained-assertion/);
 
@@ -199,10 +175,7 @@ describe("anti-slop preToolUse guard", () => {
     const cwd = await workspace();
     await mkdir(path.join(cwd, "src"), { recursive: true });
     await writeFile(path.join(cwd, "src", "generated.ts"), "// @generated\nexport const v = 1;");
-    await writeFile(
-      path.join(cwd, "src", "moved-generated.ts"),
-      "// @generated\nexport const v = 1;",
-    );
+    await writeFile(path.join(cwd, "src", "moved-generated.ts"), "// @generated\nexport const v = 1;");
     const bad = "const x = value as unknown as Result;";
 
     const patch = [
@@ -225,15 +198,10 @@ describe("anti-slop preToolUse guard", () => {
     ].join("\n");
 
     assert.deepEqual(await guard(event(cwd, "apply_patch", { patch })), {});
-    assert.deepEqual(
-      await guard(
-        event(cwd, "create", {
-          path: path.join(cwd, "..", "outside.ts"),
-          content: bad,
-        }),
-      ),
-      {},
-    );
+    assert.deepEqual(await guard(event(cwd, "create", {
+      path: path.join(cwd, "..", "outside.ts"),
+      content: bad,
+    })), {});
   });
 
   it("uses surrounding lexical context, masking regex literals and scanning template expressions", async () => {
@@ -243,45 +211,23 @@ describe("anti-slop preToolUse guard", () => {
     await writeFile(path.join(cwd, "src/regex.ts"), "const matcher = /old/;\n");
     await writeFile(path.join(cwd, "src/template.ts"), "const text = `${old}`;\n");
 
-    assert.deepEqual(
-      await guard(
-        event(cwd, "edit", {
-          path: "src/comment.ts",
-          old_str: "/* start\n",
-          new_str: "/* start\ntype Json = unknown;\n",
-        }),
-      ),
-      {},
-    );
+    assert.deepEqual(await guard(event(cwd, "edit", {
+      path: "src/comment.ts", old_str: "/* start\n",
+      new_str: "/* start\ntype Json = unknown;\n",
+    })), {});
 
-    assert.deepEqual(
-      await guard(
-        event(cwd, "edit", {
-          path: "src/regex.ts",
-          old_str: "/old/",
-          new_str: "/as unknown as Result/",
-        }),
-      ),
-      {},
-    );
+    assert.deepEqual(await guard(event(cwd, "edit", {
+      path: "src/regex.ts", old_str: "/old/", new_str: "/as unknown as Result/",
+    })), {});
 
-    assert.deepEqual(
-      await guard(
-        event(cwd, "create", {
-          path: "src/mixed.ts",
-          content: "const emoji = '🎃';\nconst regex = /[as unknown as Result]/;\n",
-        }),
-      ),
-      {},
-    );
+    assert.deepEqual(await guard(event(cwd, "create", {
+      path: "src/mixed.ts",
+      content: "const emoji = '🎃';\nconst regex = /[as unknown as Result]/;\n",
+    })), {});
 
-    const result = await guard(
-      event(cwd, "edit", {
-        path: "src/template.ts",
-        old_str: "${old}",
-        new_str: "${value as unknown as Result}",
-      }),
-    );
+    const result = await guard(event(cwd, "edit", {
+      path: "src/template.ts", old_str: "${old}", new_str: "${value as unknown as Result}",
+    }));
 
     assert.equal(result.permissionDecision, "deny");
   });
@@ -298,41 +244,27 @@ describe("anti-slop preToolUse guard", () => {
       "</section>;",
     ].join("\n");
 
-    assert.deepEqual(
-      await guard(
-        event(cwd, "create", {
-          path: "src/view.tsx",
-          content: display,
-        }),
-      ),
-      {},
-    );
+    assert.deepEqual(await guard(event(cwd, "create", {
+      path: "src/view.tsx", content: display,
+    })), {});
 
-    const expression = await guard(
-      event(cwd, "create", {
-        path: "src/view.tsx",
-        content: `${display}\nexport const bad = <code>{value as unknown\n  as Result}</code>;`,
-      }),
-    );
+    const expression = await guard(event(cwd, "create", {
+      path: "src/view.tsx", content: `${display}\nexport const bad = <code>{value as unknown\n  as Result}</code>;`,
+    }));
 
     assert.match(expression.permissionDecisionReason, /chained-assertion/);
 
-    const multiline = await guard(
-      event(cwd, "create", {
-        path: "src/types.ts",
-        content: "type Json =\n  unknown;\nconst value = input as unknown\n  as Result;",
-      }),
-    );
+    const multiline = await guard(event(cwd, "create", {
+      path: "src/types.ts", content: "type Json =\n  unknown;\nconst value = input as unknown\n  as Result;",
+    }));
 
     assert.match(multiline.permissionDecisionReason, /unknown-type-alias/);
     assert.match(multiline.permissionDecisionReason, /chained-assertion/);
 
-    const generic = await guard(
-      event(cwd, "create", {
-        path: "src/generic.tsx",
-        content: "export const adapt = <T,>(value: T) => value as unknown as Result;",
-      }),
-    );
+    const generic = await guard(event(cwd, "create", {
+      path: "src/generic.tsx",
+      content: "export const adapt = <T,>(value: T) => value as unknown as Result;",
+    }));
 
     assert.match(generic.permissionDecisionReason, /chained-assertion/);
   });
@@ -343,13 +275,11 @@ describe("anti-slop preToolUse guard", () => {
     await mkdir(path.join(cwd, "src"), { recursive: true });
     await writeFile(path.join(cwd, "src/types.ts"), original);
 
-    const result = await guard(
-      event(cwd, "edit", {
-        path: "src/types.ts",
-        old_str: original,
-        new_str: `${original}const fresh = input as unknown as Fresh;\n`,
-      }),
-    );
+    const result = await guard(event(cwd, "edit", {
+      path: "src/types.ts",
+      old_str: original,
+      new_str: `${original}const fresh = input as unknown as Fresh;\n`,
+    }));
 
     assert.match(result.permissionDecisionReason, /chained-assertion/);
   });
@@ -360,24 +290,20 @@ describe("anti-slop preToolUse guard", () => {
     await mkdir(path.join(cwd, "src"), { recursive: true });
     await writeFile(path.join(cwd, "src/types.ts"), `${before}\n`);
 
-    const result = await guard(
-      event(cwd, "edit", {
-        path: "src/types.ts",
-        old_str: before,
-        new_str: `${before}\ntype Json = unknown;`,
-      }),
-    );
+    const result = await guard(event(cwd, "edit", {
+      path: "src/types.ts",
+      old_str: before,
+      new_str: `${before}\ntype Json = unknown;`,
+    }));
 
     assert.equal(result.permissionDecision, "deny");
     assert.match(result.permissionDecisionReason, /unknown-type-alias/);
 
-    const moved = await guard(
-      event(cwd, "edit", {
-        path: "src/types.ts",
-        old_str: before,
-        new_str: "type Json = unknown;",
-      }),
-    );
+    const moved = await guard(event(cwd, "edit", {
+      path: "src/types.ts",
+      old_str: before,
+      new_str: "type Json = unknown;",
+    }));
 
     assert.equal(moved.permissionDecision, "deny");
   });
@@ -388,25 +314,14 @@ describe("anti-slop preToolUse guard", () => {
     await symlink(outside, path.join(cwd, "link"), "dir");
     await writeFile(path.join(outside, "file.ts"), "const value = 1;");
 
-    assert.deepEqual(
-      await guard(
-        event(cwd, "edit", {
-          path: "link/file.ts",
-          old_str: "const value = 1;",
-          new_str: "const value = x as unknown as Result;",
-        }),
-      ),
-      {},
-    );
-    assert.deepEqual(
-      await guard(
-        event(cwd, "create", {
-          path: "link/new.ts",
-          file_text: "const value = x as unknown as Result;",
-        }),
-      ),
-      {},
-    );
+    assert.deepEqual(await guard(event(cwd, "edit", {
+      path: "link/file.ts", old_str: "const value = 1;",
+      new_str: "const value = x as unknown as Result;",
+    })), {});
+    assert.deepEqual(await guard(event(cwd, "create", {
+      path: "link/new.ts",
+      file_text: "const value = x as unknown as Result;",
+    })), {});
   });
 
   it("emits CLI decision JSON and fails explicitly on unsupported payloads", async () => {
@@ -415,24 +330,18 @@ describe("anti-slop preToolUse guard", () => {
     assert.equal(hooks.hooks.preToolUse[0].cwd, "${PLUGIN_ROOT}");
     assert.match(hooks.hooks.preToolUse[0].matcher, /apply_patch/);
     const matcher = new RegExp(hooks.hooks.preToolUse[0].matcher);
-    assert.deepEqual(
-      ["apply_patch", "create", "edit", "str_replace_editor"].map((name) => matcher.test(name)),
-      [true, true, true, true],
-    );
-    assert.deepEqual(
-      ["edit_issue", "create_pull_request", "batch_edit", "my_apply_patch"].map((name) =>
-        matcher.test(name),
-      ),
-      [false, false, false, false],
-    );
+    assert.deepEqual(["apply_patch", "create", "edit", "str_replace_editor"].map((name) =>
+      matcher.test(name)
+    ), [true, true, true, true]);
+    assert.deepEqual(["edit_issue", "create_pull_request", "batch_edit", "my_apply_patch"].map((name) =>
+      matcher.test(name)
+    ), [false, false, false, false]);
 
     const denied = spawnSync(process.execPath, [hookScript], {
-      input: JSON.stringify(
-        event(cwd, "create", {
-          path: "src/test.ts",
-          content: "const x = value as unknown as Result;",
-        }),
-      ),
+      input: JSON.stringify(event(cwd, "create", {
+        path: "src/test.ts",
+        content: "const x = value as unknown as Result;",
+      })),
       encoding: "utf8",
     });
 

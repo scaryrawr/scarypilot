@@ -62,16 +62,14 @@ interface PersistedRuntime {
 
 const PersistedRuntimeSchema = Type.Object({
   autoresearchMode: Type.Optional(Type.Boolean()),
-  lastRunChecks: Type.Optional(
-    Type.Union([
-      Type.Null(),
-      Type.Object({
-        pass: Type.Boolean(),
-        output: Type.String(),
-        durationSeconds: Type.Number(),
-      }),
-    ]),
-  ),
+  lastRunChecks: Type.Optional(Type.Union([
+    Type.Null(),
+    Type.Object({
+      pass: Type.Boolean(),
+      output: Type.String(),
+      durationSeconds: Type.Number(),
+    }),
+  ])),
   lastRunDurationSeconds: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
 });
 
@@ -81,7 +79,10 @@ const PersistedRuntimeSchema = Type.Object({
  * `run_experiment` and `log_experiment` calls. Auto-resume counters stay in
  * memory because they are session-scoped, not iteration-scoped.
  */
-export function loadPersistedRuntime(workDir: string, sessionId: string): PersistedRuntime | null {
+export function loadPersistedRuntime(
+  workDir: string,
+  sessionId: string,
+): PersistedRuntime | null {
   try {
     const p = autoresearchRuntimePath(workDir, sessionId);
 
@@ -118,7 +119,10 @@ export function savePersistedRuntime(
 export function clearPersistedRuntime(workDir: string, sessionId: string): void {
   const legacyPaths = Object.values(sessionFileCandidates(workDir, "runtime"));
 
-  for (const runtimePath of [autoresearchRuntimePath(workDir, sessionId), ...legacyPaths]) {
+  for (const runtimePath of [
+    autoresearchRuntimePath(workDir, sessionId),
+    ...legacyPaths,
+  ]) {
     try {
       if (fs.existsSync(runtimePath)) fs.unlinkSync(runtimePath);
     } catch {

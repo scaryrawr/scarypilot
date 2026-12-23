@@ -32,10 +32,7 @@ async function expectedResources(artifactsDirectory, directoryKey = "directory")
 
 export async function verifyInstalledResources({ prebuildsDirectory, installedDirectory } = {}) {
   const descriptor = await resources();
-  installedDirectory ??= path.join(
-    packageRoot,
-    path.dirname(descriptor.targets[0].installedDirectory),
-  );
+  installedDirectory ??= path.join(packageRoot, path.dirname(descriptor.targets[0].installedDirectory));
   const expected = await expectedResources(installedDirectory, "installedDirectory");
 
   if (prebuildsDirectory !== undefined) {
@@ -47,27 +44,20 @@ export async function verifyInstalledResources({ prebuildsDirectory, installedDi
 
       for (const file of target.files) {
         const [sourceBytes, installedBytes] = await Promise.all([
-          readFile(path.join(source, file)),
-          readFile(path.join(installed, file)),
+          readFile(path.join(source, file)), readFile(path.join(installed, file)),
         ]);
 
         if (!sourceBytes.equals(installedBytes)) {
-          throw new Error(
-            `Installed native resource differs from its verified prebuild: ${target.arch}/${file}`,
-          );
+          throw new Error(`Installed native resource differs from its verified prebuild: ${target.arch}/${file}`);
         }
       }
     }
   }
 
-  const manifest = JSON.parse(
-    await readFile(path.join(installedDirectory, "resources.json"), "utf8"),
-  );
+  const manifest = JSON.parse(await readFile(path.join(installedDirectory, "resources.json"), "utf8"));
 
   if (!isDeepStrictEqual(manifest, expected.manifest)) {
-    throw new Error(
-      "Installed native resources manifest does not match the current inventory, protocol, source fingerprint or binary hashes",
-    );
+    throw new Error("Installed native resources manifest does not match the current inventory, protocol, source fingerprint or binary hashes");
   }
 
   return expected.manifest;
@@ -76,19 +66,12 @@ export async function verifyInstalledResources({ prebuildsDirectory, installedDi
 export async function preparePrebuilds({ prebuildsDirectory, installedDirectory } = {}) {
   const descriptor = await resources();
   prebuildsDirectory ??= path.join(packageRoot, path.dirname(descriptor.targets[0].directory));
-  installedDirectory ??= path.join(
-    packageRoot,
-    path.dirname(descriptor.targets[0].installedDirectory),
-  );
+  installedDirectory ??= path.join(packageRoot, path.dirname(descriptor.targets[0].installedDirectory));
 
   try {
     const expected = await expectedResources(prebuildsDirectory);
 
-    return {
-      prepared: true,
-      hydrated: false,
-      sourceFingerprint: expected.manifest.sourceFingerprint,
-    };
+    return { prepared: true, hydrated: false, sourceFingerprint: expected.manifest.sourceFingerprint };
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
@@ -100,8 +83,7 @@ export async function preparePrebuilds({ prebuildsDirectory, installedDirectory 
     const destination = path.join(prebuildsDirectory, path.basename(target.directory));
     await mkdir(destination, { recursive: true });
 
-    for (const file of target.files)
-      await cp(path.join(source, file), path.join(destination, file));
+    for (const file of target.files) await cp(path.join(source, file), path.join(destination, file));
   }
 
   await expectedResources(prebuildsDirectory);
@@ -119,32 +101,21 @@ async function assemble() {
     const destination = path.join(packageRoot, target.installedDirectory);
     await mkdir(destination, { recursive: true });
 
-    for (const file of target.files)
-      await cp(path.join(source, file), path.join(destination, file));
+    for (const file of target.files) await cp(path.join(source, file), path.join(destination, file));
   }
 
-  await writeFile(
-    path.join(packageRoot, "dist/native/resources.json"),
-    `${JSON.stringify(expected.manifest, null, 2)}\n`,
-  );
+  await writeFile(path.join(packageRoot, "dist/native/resources.json"),
+    `${JSON.stringify(expected.manifest, null, 2)}\n`);
 
   await verifyInstalledResources({ prebuildsDirectory });
 
-  return {
-    assembled: expected.descriptor.outputs,
-    sourceFingerprint: expected.manifest.sourceFingerprint,
-  };
+  return { assembled: expected.descriptor.outputs, sourceFingerprint: expected.manifest.sourceFingerprint };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  if (
-    process.argv.length > 3 ||
-    (process.argv[2] !== undefined && process.argv[2] !== "--prepare")
-  ) {
+  if (process.argv.length > 3 || (process.argv[2] !== undefined && process.argv[2] !== "--prepare")) {
     throw new Error("Usage: node native/assemble.mjs [--prepare]");
   }
 
-  console.log(
-    JSON.stringify(await (process.argv[2] === "--prepare" ? preparePrebuilds() : assemble())),
-  );
+  console.log(JSON.stringify(await (process.argv[2] === "--prepare" ? preparePrebuilds() : assemble())));
 }

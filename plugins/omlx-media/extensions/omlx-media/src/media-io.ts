@@ -13,11 +13,7 @@ export interface MediaDependencies {
   processRunner?: ProcessRunner;
 }
 
-export type ProcessRunner = (
-  command: "ffmpeg" | "ffprobe",
-  args: string[],
-  signal: AbortSignal,
-) => Promise<string>;
+export type ProcessRunner = (command: "ffmpeg" | "ffprobe", args: string[], signal: AbortSignal) => Promise<string>;
 
 export const MAX_DURATION_SECONDS = 7200;
 
@@ -39,16 +35,8 @@ export async function boundedOperation<T>(
   operation: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   const controller = new AbortController();
-  const signal = invocationSignal
-    ? AbortSignal.any([controller.signal, invocationSignal])
-    : controller.signal;
-  const timer = setTimeout(
-    () =>
-      controller.abort(
-        new OmlxToolError("OPERATION_TIMEOUT", "Media preparation exceeded its total deadline"),
-      ),
-    (timeoutSeconds ?? 600) * 1000,
-  );
+  const signal = invocationSignal ? AbortSignal.any([controller.signal, invocationSignal]) : controller.signal;
+  const timer = setTimeout(() => controller.abort(new OmlxToolError("OPERATION_TIMEOUT", "Media preparation exceeded its total deadline")), (timeoutSeconds ?? 600) * 1000);
 
   try {
     signal.throwIfAborted();
@@ -86,12 +74,7 @@ export const runMediaProcess: ProcessRunner = async (command, args, signal) => {
       bytes += data.length;
 
       if (bytes > MAX_PROCESS_BYTES) {
-        stop(
-          new OmlxToolError(
-            "MEDIA_DIAGNOSTICS_LIMIT",
-            `${command} exceeded its 64 KiB diagnostic limit`,
-          ),
-        );
+        stop(new OmlxToolError("MEDIA_DIAGNOSTICS_LIMIT", `${command} exceeded its 64 KiB diagnostic limit`));
       } else {
         target.push(data);
       }
@@ -101,43 +84,25 @@ export const runMediaProcess: ProcessRunner = async (command, args, signal) => {
     child.stderr.on("data", (data: Buffer) => collect(stderr, data));
     child.once("error", (error: NodeJS.ErrnoException) => {
       signal.removeEventListener("abort", abort);
-      reject(
-        error.code === "ENOENT"
-          ? new OmlxToolError(
-              command === "ffmpeg" ? "FFMPEG_NOT_FOUND" : "FFPROBE_NOT_FOUND",
-              `Install ffmpeg (including ffprobe) and make ${command} available on PATH`,
-            )
-          : new OmlxToolError(
-              "MEDIA_PROCESS_FAILED",
-              `Could not start ${command}: ${error.message}`,
-            ),
-      );
+      reject(error.code === "ENOENT"
+        ? new OmlxToolError(command === "ffmpeg" ? "FFMPEG_NOT_FOUND" : "FFPROBE_NOT_FOUND", `Install ffmpeg (including ffprobe) and make ${command} available on PATH`)
+        : new OmlxToolError("MEDIA_PROCESS_FAILED", `Could not start ${command}: ${error.message}`));
     });
     child.once("close", (code) => {
       signal.removeEventListener("abort", abort);
 
       if (failure) reject(failure);
-      else if (code !== 0)
-        reject(
-          new OmlxToolError(
-            "MEDIA_PROCESS_FAILED",
-            `${command} exited with ${code}: ${Buffer.concat(stderr).toString("utf8")}`,
-          ),
-        );
+      else if (code !== 0) reject(new OmlxToolError("MEDIA_PROCESS_FAILED", `${command} exited with ${code}: ${Buffer.concat(stderr).toString("utf8")}`));
       else resolve(Buffer.concat(stdout).toString("utf8"));
     });
   });
 };
 
 export function mediaPath(value: string): string {
-  if (!path.isAbsolute(value))
-    throw new OmlxToolError("ABSOLUTE_PATH_REQUIRED", `Path must be absolute: ${value}`);
+  if (!path.isAbsolute(value)) throw new OmlxToolError("ABSOLUTE_PATH_REQUIRED", `Path must be absolute: ${value}`);
 
   if (value.includes("\0") || value.split(/[\\/]/).includes("..")) {
-    throw new OmlxToolError(
-      "INVALID_PATH",
-      "Media paths must not contain NUL or parent traversal segments",
-    );
+    throw new OmlxToolError("INVALID_PATH", "Media paths must not contain NUL or parent traversal segments");
   }
 
   return path.resolve(value);
@@ -161,14 +126,8 @@ export async function guardPluginOutput(candidate: string): Promise<void> {
   const root = await realpath(PLUGIN_ROOT);
   const relative = path.relative(root, target);
 
-  if (
-    relative === "" ||
-    (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))
-  ) {
-    throw new OmlxToolError(
-      "PLUGIN_OUTPUT_FORBIDDEN",
-      "Outputs must be outside the installed omlx-media plugin tree",
-    );
+  if (relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) {
+    throw new OmlxToolError("PLUGIN_OUTPUT_FORBIDDEN", "Outputs must be outside the installed omlx-media plugin tree");
   }
 }
 
@@ -189,10 +148,7 @@ export async function sourceFile(value: string): Promise<string> {
   const info = await stat(source);
 
   if (!info.isFile() || info.size === 0 || info.size > MAX_SOURCE_BYTES) {
-    throw new OmlxToolError(
-      "INVALID_INPUT",
-      "Media source must be a nonempty file no larger than 4 GiB",
-    );
+    throw new OmlxToolError("INVALID_INPUT", "Media source must be a nonempty file no larger than 4 GiB");
   }
 
   return source;
@@ -204,10 +160,7 @@ export async function freshDirectory(value: string): Promise<string> {
 
   try {
     await lstat(candidate);
-    throw new OmlxToolError(
-      "OUTPUT_CONFLICT",
-      `Output directory already exists (including symlinks): ${candidate}`,
-    );
+    throw new OmlxToolError("OUTPUT_CONFLICT", `Output directory already exists (including symlinks): ${candidate}`);
   } catch (error) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
   }
@@ -230,11 +183,9 @@ export async function reserveDirectory(candidate: string): Promise<string> {
       throw new OmlxToolError("OUTPUT_CONFLICT", `Output directory already exists: ${candidate}`);
     }
 
-    throw new OmlxToolError(
-      "INVALID_OUTPUT",
-      `Cannot create fresh output directory; its parent must exist: ${candidate}. ${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new OmlxToolError("INVALID_OUTPUT", `Cannot create fresh output directory; its parent must exist: ${candidate}. ${error instanceof Error ? error.message : String(error)}`);
   }
+
 }
 
 export function retainedArtifacts(error: OmlxToolError, directory: string): OmlxToolError {
@@ -247,34 +198,21 @@ export function retainedArtifacts(error: OmlxToolError, directory: string): Omlx
 export async function retainFailure(
   error: OmlxToolError,
   directory: string,
-  preparation:
-    | { kind: "recording"; source: string; chunks: AudioChunk[] }
-    | { kind: "frames"; source: string; frames: PreparedFrame[] },
+  preparation: { kind: "recording"; source: string; chunks: AudioChunk[] } |
+    { kind: "frames"; source: string; frames: PreparedFrame[] },
 ): Promise<OmlxToolError> {
   try {
     const artifacts = (await readdir(directory)).sort().map((file) => path.join(directory, file));
-    await writeArtifact(
-      path.join(directory, "failure.json"),
-      JSON.stringify(
-        {
-          status: "incomplete",
-          ...preparation,
-          artifacts,
-          error: { code: error.code, message: error.message },
-          retry: "Use a new output_dir; retained files are not a complete preparation.",
-        },
-        null,
-        2,
-      ),
-    );
+    await writeArtifact(path.join(directory, "failure.json"), JSON.stringify({
+      status: "incomplete", ...preparation, artifacts,
+      error: { code: error.code, message: error.message },
+      retry: "Use a new output_dir; retained files are not a complete preparation.",
+    }, null, 2));
   } catch (failure) {
-    return retainedArtifacts(
-      new OmlxToolError(
-        "FAILURE_ARTIFACT_WRITE_FAILED",
-        `${error.code}: ${error.message}. Could not record failure details: ${failure instanceof Error ? failure.message : String(failure)}`,
-      ),
-      directory,
-    );
+    return retainedArtifacts(new OmlxToolError(
+      "FAILURE_ARTIFACT_WRITE_FAILED",
+      `${error.code}: ${error.message}. Could not record failure details: ${failure instanceof Error ? failure.message : String(failure)}`,
+    ), directory);
   }
 
   return retainedArtifacts(error, directory);
@@ -284,11 +222,7 @@ export async function writeArtifact(file: string, content: string): Promise<void
   await writeFile(file, content, { flag: "wx" });
 }
 
-export async function publishManifest(
-  file: string,
-  content: string,
-  signal: AbortSignal,
-): Promise<void> {
+export async function publishManifest(file: string, content: string, signal: AbortSignal): Promise<void> {
   const pending = `${file}.incomplete`;
   await writeArtifact(pending, content);
   signal.throwIfAborted();
@@ -297,25 +231,20 @@ export async function publishManifest(
 }
 
 const ProbeSchema = Type.Object({
-  format: Type.Optional(
-    Type.Object({
-      duration: Type.Optional(Type.String({ minLength: 1 })),
-      start_time: Type.Optional(Type.String()),
-    }),
-  ),
-  streams: Type.Array(
-    Type.Object({
-      index: Type.Integer({ minimum: 0 }),
-      codec_type: Type.String(),
-      width: Type.Optional(Type.Integer({ minimum: 1, maximum: 16384 })),
-      height: Type.Optional(Type.Integer({ minimum: 1, maximum: 16384 })),
-      sample_rate: Type.Optional(Type.String()),
-      channels: Type.Optional(Type.Integer({ minimum: 1 })),
-      start_time: Type.Optional(Type.String()),
-      duration: Type.Optional(Type.String()),
-    }),
-    { maxItems: 128 },
-  ),
+  format: Type.Optional(Type.Object({
+    duration: Type.Optional(Type.String({ minLength: 1 })),
+    start_time: Type.Optional(Type.String()),
+  })),
+  streams: Type.Array(Type.Object({
+    index: Type.Integer({ minimum: 0 }),
+    codec_type: Type.String(),
+    width: Type.Optional(Type.Integer({ minimum: 1, maximum: 16384 })),
+    height: Type.Optional(Type.Integer({ minimum: 1, maximum: 16384 })),
+    sample_rate: Type.Optional(Type.String()),
+    channels: Type.Optional(Type.Integer({ minimum: 1 })),
+    start_time: Type.Optional(Type.String()),
+    duration: Type.Optional(Type.String()),
+  }), { maxItems: 128 }),
 });
 
 export type MediaStream = Static<typeof ProbeSchema>["streams"][number];
@@ -327,95 +256,33 @@ export interface MediaProbe {
   videoRange?: { start: number; end?: number };
 }
 
-export async function probeStreamDuration(
-  source: string,
-  index: number,
-  kind: "audio" | "video",
-  runner: ProcessRunner,
-  signal: AbortSignal,
-): Promise<number> {
-  const progress = await runner(
-    "ffmpeg",
-    [
-      "-nostdin",
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-threads",
-      "1",
-      "-filter_threads",
-      "1",
-      "-stats_period",
-      "86400",
-      "-progress",
-      "pipe:1",
-      "-protocol_whitelist",
-      "file,pipe",
-      "-noautorotate",
-      "-i",
-      source,
-      "-map",
-      `0:${index}`,
-      ...(kind === "audio"
-        ? ["-vn", "-af", "asetpts=PTS-STARTPTS", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"]
-        : [
-            "-an",
-            "-vf",
-            "setpts=PTS-STARTPTS",
-            "-fps_mode",
-            "passthrough",
-            "-c:v",
-            "wrapped_avframe",
-          ]),
-      "-t",
-      String(MAX_DURATION_SECONDS),
-      "-threads",
-      "1",
-      "-f",
-      "null",
-      "-",
-    ],
-    signal,
-  );
+export async function probeStreamDuration(source: string, index: number, kind: "audio" | "video", runner: ProcessRunner, signal: AbortSignal): Promise<number> {
+  const progress = await runner("ffmpeg", [
+    "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "1",
+    "-filter_threads", "1", "-stats_period", "86400", "-progress", "pipe:1",
+    "-protocol_whitelist", "file,pipe", "-noautorotate", "-i", source, "-map", `0:${index}`,
+    ...(kind === "audio"
+      ? ["-vn", "-af", "asetpts=PTS-STARTPTS", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"]
+      : ["-an", "-vf", "setpts=PTS-STARTPTS", "-fps_mode", "passthrough", "-c:v", "wrapped_avframe"]),
+    "-t", String(MAX_DURATION_SECONDS), "-threads", "1", "-f", "null", "-",
+  ], signal);
 
   const finalTime = [...progress.matchAll(/^out_time_us=(\d+)\r?$/gm)].at(-1);
   const duration = finalTime ? Number(finalTime[1]) / 1_000_000 : NaN;
 
-  if (
-    !/^progress=end\r?$/m.test(progress) ||
-    !Number.isFinite(duration) ||
-    duration <= 0 ||
-    duration > MAX_DURATION_SECONDS
-  ) {
-    throw new OmlxToolError(
-      "INVALID_MEDIA",
-      `Could not determine the selected ${kind} stream's finite positive extent`,
-    );
+  if (!/^progress=end\r?$/m.test(progress) || !Number.isFinite(duration) || duration <= 0 || duration > MAX_DURATION_SECONDS) {
+    throw new OmlxToolError("INVALID_MEDIA", `Could not determine the selected ${kind} stream's finite positive extent`);
   }
 
   return duration;
 }
 
-async function probe(
-  source: string,
-  runner: ProcessRunner,
-  signal: AbortSignal,
-): Promise<Static<typeof ProbeSchema>> {
-  const raw = await runner(
-    "ffprobe",
-    [
-      "-v",
-      "error",
-      "-protocol_whitelist",
-      "file,pipe",
-      "-show_entries",
-      "format=duration,start_time:stream=index,codec_type,width,height,sample_rate,channels,start_time,duration",
-      "-of",
-      "json",
-      source,
-    ],
-    signal,
-  );
+async function probe(source: string, runner: ProcessRunner, signal: AbortSignal): Promise<Static<typeof ProbeSchema>> {
+  const raw = await runner("ffprobe", [
+    "-v", "error", "-protocol_whitelist", "file,pipe",
+    "-show_entries", "format=duration,start_time:stream=index,codec_type,width,height,sample_rate,channels,start_time,duration",
+    "-of", "json", source,
+  ], signal);
 
   let payload: unknown;
 
@@ -425,46 +292,26 @@ async function probe(
     throw new OmlxToolError("INVALID_MEDIA", "ffprobe returned malformed JSON");
   }
 
-  if (!Value.Check(ProbeSchema, payload))
-    throw new OmlxToolError(
-      "INVALID_MEDIA",
-      "ffprobe returned invalid duration or stream metadata",
-    );
+  if (!Value.Check(ProbeSchema, payload)) throw new OmlxToolError("INVALID_MEDIA", "ffprobe returned invalid duration or stream metadata");
 
   return payload;
 }
 
-export async function probeFrame(
-  source: string,
-  runner: ProcessRunner,
-  signal: AbortSignal,
-): Promise<MediaStream[]> {
+export async function probeFrame(source: string, runner: ProcessRunner, signal: AbortSignal): Promise<MediaStream[]> {
   return (await probe(source, runner, signal)).streams;
 }
 
-export async function probeMedia(
-  source: string,
-  runner: ProcessRunner,
-  signal: AbortSignal,
-): Promise<MediaProbe> {
+export async function probeMedia(source: string, runner: ProcessRunner, signal: AbortSignal): Promise<MediaProbe> {
   const payload = await probe(source, runner, signal);
   const duration = Number(payload.format?.duration);
 
-  if (!Number.isFinite(duration) || duration <= 0)
-    throw new OmlxToolError("INVALID_MEDIA", "Media must have a finite positive duration");
+  if (!Number.isFinite(duration) || duration <= 0) throw new OmlxToolError("INVALID_MEDIA", "Media must have a finite positive duration");
 
-  if (duration > MAX_DURATION_SECONDS)
-    throw new OmlxToolError("MEDIA_DURATION_LIMIT", "Media must be no longer than 2 hours");
+  if (duration > MAX_DURATION_SECONDS) throw new OmlxToolError("MEDIA_DURATION_LIMIT", "Media must be no longer than 2 hours");
 
   for (const stream of payload.streams) {
-    if (
-      stream.codec_type === "video" &&
-      (!stream.width || !stream.height || stream.width * stream.height > 33_554_432)
-    ) {
-      throw new OmlxToolError(
-        "MEDIA_DIMENSION_LIMIT",
-        "Video streams must have valid dimensions and at most 32 megapixels",
-      );
+    if (stream.codec_type === "video" && (!stream.width || !stream.height || stream.width * stream.height > 33_554_432)) {
+      throw new OmlxToolError("MEDIA_DIMENSION_LIMIT", "Video streams must have valid dimensions and at most 32 megapixels");
     }
   }
 
@@ -479,28 +326,16 @@ export async function probeMedia(
     const streamDuration = stream.duration === undefined ? undefined : Number(stream.duration);
     const label = kind === "audio" ? "Audio" : "Video";
 
-    if (
-      !Number.isFinite(origin) ||
-      !Number.isFinite(streamStart) ||
-      (streamDuration !== undefined && (!Number.isFinite(streamDuration) || streamDuration <= 0))
-    ) {
-      throw new OmlxToolError(
-        "INVALID_MEDIA",
-        `${label} stream timing metadata must be finite with positive duration`,
-      );
+    if (!Number.isFinite(origin) || !Number.isFinite(streamStart) ||
+        (streamDuration !== undefined && (!Number.isFinite(streamDuration) || streamDuration <= 0))) {
+      throw new OmlxToolError("INVALID_MEDIA", `${label} stream timing metadata must be finite with positive duration`);
     }
 
     const start = Math.max(0, streamStart - origin);
-    const end =
-      streamDuration === undefined
-        ? undefined
-        : Math.min(duration, streamStart - origin + streamDuration);
+    const end = streamDuration === undefined ? undefined : Math.min(duration, streamStart - origin + streamDuration);
 
     if (start >= duration || (end !== undefined && start >= end)) {
-      throw new OmlxToolError(
-        "INVALID_MEDIA",
-        `${label} stream does not overlap the source duration`,
-      );
+      throw new OmlxToolError("INVALID_MEDIA", `${label} stream does not overlap the source duration`);
     }
 
     ranges[kind === "audio" ? "audioRange" : "videoRange"] = { start, end };

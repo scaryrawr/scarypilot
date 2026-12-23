@@ -46,12 +46,6 @@ try {
     process.exit(2);
   }, 15_000).unref();
 } catch (error) {
-  console.error(
-    JSON.stringify({
-      stage: error.stage,
-      win32Code: error.win32Code,
-      nodeApiStatus: error.nodeApiStatus,
-    }),
-  );
+  console.error(JSON.stringify({ stage: error.stage, win32Code: error.win32Code, nodeApiStatus: error.nodeApiStatus }));
   process.exitCode = 1;
 }

@@ -124,7 +124,9 @@ function stringsFrom(value: JsonValue | undefined): string[] {
 
   if (!Array.isArray(value)) return [];
 
-  return value.flatMap((item) => (Value.Check(StringSchema, item) ? [item.toLowerCase()] : []));
+  return value.flatMap((item) =>
+    Value.Check(StringSchema, item) ? [item.toLowerCase()] : [],
+  );
 }
 
 function parseLoaded(model: ModelPayload): boolean {
@@ -140,7 +142,10 @@ function parseLoaded(model: ModelPayload): boolean {
 function parseModel(value: JsonValue): ModelInfo | null {
   if (!Value.Check(ModelPayloadSchema, value)) return null;
 
-  const capabilities = new Set([...stringsFrom(value.capabilities), ...stringsFrom(value.tasks)]);
+  const capabilities = new Set([
+    ...stringsFrom(value.capabilities),
+    ...stringsFrom(value.tasks),
+  ]);
 
   const image =
     value.engine_type?.toLowerCase() === "image" ||
@@ -181,7 +186,9 @@ function responseErrorMessage(payload: JsonValue): string | null {
 }
 
 function requestErrorCode(status: number): string {
-  return status === 401 || status === 403 ? "AUTHENTICATION_FAILED" : "OMLX_REQUEST_FAILED";
+  return status === 401 || status === 403
+    ? "AUTHENTICATION_FAILED"
+    : "OMLX_REQUEST_FAILED";
 }
 
 export class OmlxClient {
@@ -206,33 +213,17 @@ export class OmlxClient {
       try {
         endpoint = new URL(this.baseUrl);
       } catch {
-        throw new OmlxToolError(
-          "INVALID_ENDPOINT",
-          "OMLX_BASE_URL must be an absolute HTTP(S) URL",
-        );
+        throw new OmlxToolError("INVALID_ENDPOINT", "OMLX_BASE_URL must be an absolute HTTP(S) URL");
       }
 
-      if (
-        !["http:", "https:"].includes(endpoint.protocol) ||
-        endpoint.username ||
-        endpoint.password ||
-        endpoint.search ||
-        endpoint.hash
-      ) {
-        throw new OmlxToolError(
-          "INVALID_ENDPOINT",
-          "OMLX_BASE_URL must be HTTP(S) without credentials, query or fragment",
-        );
+      if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+        throw new OmlxToolError("INVALID_ENDPOINT", "OMLX_BASE_URL must be HTTP(S) without credentials, query or fragment");
       }
 
-      const loopback =
-        endpoint.hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(endpoint.hostname);
+      const loopback = endpoint.hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(endpoint.hostname);
 
       if (!loopback && !options.recording.allowRemote) {
-        throw new OmlxToolError(
-          "REMOTE_ENDPOINT_FORBIDDEN",
-          "Recording preparation requires a literal loopback OMLX endpoint (127.0.0.0/8 or ::1). Set allow_remote=true only with explicit consent to send audio remotely.",
-        );
+        throw new OmlxToolError("REMOTE_ENDPOINT_FORBIDDEN", "Recording preparation requires a literal loopback OMLX endpoint (127.0.0.0/8 or ::1). Set allow_remote=true only with explicit consent to send audio remotely.");
       }
     }
   }
@@ -304,10 +295,7 @@ export class OmlxClient {
     try {
       payload = text ? Value.Parse(JsonValueSchema, JSON.parse(text)) : {};
     } catch {
-      throw new OmlxToolError(
-        "INVALID_RESPONSE",
-        `OMLX returned invalid JSON (${response.status})`,
-      );
+      throw new OmlxToolError("INVALID_RESPONSE", `OMLX returned invalid JSON (${response.status})`);
     }
 
     const apiError = responseErrorMessage(payload);
@@ -341,9 +329,7 @@ export class OmlxClient {
     const chunks: Uint8Array[] = [];
     let size = 0;
     let cancellation: Promise<void> | undefined;
-    const abort = () => {
-      cancellation = reader.cancel();
-    };
+    const abort = () => { cancellation = reader.cancel(); };
 
     signal?.addEventListener("abort", abort, { once: true });
 
@@ -360,10 +346,7 @@ export class OmlxClient {
 
         if (size > this.options.maxResponseBytes) {
           await reader.cancel();
-          throw new OmlxToolError(
-            "RESPONSE_SIZE_LIMIT",
-            "OMLX JSON response exceeded its 1 MiB limit",
-          );
+          throw new OmlxToolError("RESPONSE_SIZE_LIMIT", "OMLX JSON response exceeded its 1 MiB limit");
         }
 
         chunks.push(part.value);
@@ -376,13 +359,10 @@ export class OmlxClient {
         throw new OmlxToolError("CANCELLED", "Media preparation was cancelled");
       }
 
-      if (
-        this.options.recording &&
-        ((signal?.aborted &&
-          signal.reason instanceof Error &&
-          signal.reason.name === "TimeoutError") ||
-          (error instanceof Error && error.name === "TimeoutError"))
-      ) {
+      if (this.options.recording && (
+        (signal?.aborted && signal.reason instanceof Error && signal.reason.name === "TimeoutError") ||
+        (error instanceof Error && error.name === "TimeoutError")
+      )) {
         throw new OmlxToolError("REQUEST_TIMEOUT", "OMLX response exceeded its deadline");
       }
 
@@ -405,20 +385,14 @@ export class OmlxClient {
     });
 
     if (!Value.Check(ModelStatusSchema, payload)) {
-      throw new OmlxToolError(
-        "INVALID_MODEL_STATUS",
-        "OMLX model status did not contain a models array",
-      );
+      throw new OmlxToolError("INVALID_MODEL_STATUS", "OMLX model status did not contain a models array");
     }
 
     return payload.models.flatMap((model) => {
       const parsed = parseModel(model);
 
       if (this.options.recording && (!parsed || !parsed.id.trim())) {
-        throw new OmlxToolError(
-          "INVALID_MODEL_STATUS",
-          "OMLX model status contained malformed model metadata",
-        );
+        throw new OmlxToolError("INVALID_MODEL_STATUS", "OMLX model status contained malformed model metadata");
       }
 
       return parsed ? [parsed] : [];
@@ -504,37 +478,31 @@ export class OmlxClient {
     const matches = (model: ModelInfo) => {
       const kind = operation === "speech" ? "audio_tts" : "audio_stt";
 
-      return (
-        model.modelType === kind ||
+      return model.modelType === kind ||
         model.engineType === kind ||
         (operation === "speech"
           ? model.configModelType?.includes("tts") === true
           : model.configModelType?.includes("asr") === true ||
             model.configModelType?.includes("stt") === true ||
-            model.configModelType?.includes("whisper") === true)
-      );
+            model.configModelType?.includes("whisper") === true);
     };
 
     if (requested) {
       const model = models.find((item) => item.id === requested);
 
-      if (!model)
-        throw new OmlxToolError("MODEL_NOT_FOUND", `OMLX model was not found: ${requested}`);
+      if (!model) throw new OmlxToolError("MODEL_NOT_FOUND", `OMLX model was not found: ${requested}`);
 
       if (!matches(model)) {
-        throw new OmlxToolError(
-          "MODEL_CAPABILITY_MISMATCH",
-          `OMLX model does not support audio ${operation}: ${requested}`,
-        );
+        throw new OmlxToolError("MODEL_CAPABILITY_MISMATCH", `OMLX model does not support audio ${operation}: ${requested}`);
       }
 
       return model.id;
     }
 
-    const model = models.find((item) => item.loaded && matches(item)) ?? models.find(matches);
+    const model = models.find((item) => item.loaded && matches(item))
+      ?? models.find(matches);
 
-    if (!model)
-      throw new OmlxToolError("NO_CAPABLE_MODEL", `No OMLX model supports audio ${operation}`);
+    if (!model) throw new OmlxToolError("NO_CAPABLE_MODEL", `No OMLX model supports audio ${operation}`);
 
     return model.id;
   }
@@ -557,16 +525,12 @@ export class OmlxClient {
     const contentType = response.headers.get("content-type") ?? "";
 
     if (!contentType.startsWith("audio/") && contentType !== "application/octet-stream") {
-      throw new OmlxToolError(
-        "INVALID_RESPONSE",
-        `OMLX speech response was not audio: ${contentType || "missing content type"}`,
-      );
+      throw new OmlxToolError("INVALID_RESPONSE", `OMLX speech response was not audio: ${contentType || "missing content type"}`);
     }
 
     const audio = Buffer.from(await response.arrayBuffer());
 
-    if (!audio.length)
-      throw new OmlxToolError("INVALID_RESPONSE", "OMLX returned empty speech audio");
+    if (!audio.length) throw new OmlxToolError("INVALID_RESPONSE", "OMLX returned empty speech audio");
 
     return audio;
   }
@@ -588,10 +552,7 @@ export class OmlxClient {
     });
 
     if (!Value.Check(TranscriptionResponseSchema, payload)) {
-      throw new OmlxToolError(
-        "INVALID_RESPONSE",
-        "OMLX transcription response did not contain text",
-      );
+      throw new OmlxToolError("INVALID_RESPONSE", "OMLX transcription response did not contain text");
     }
 
     return payload.text;
@@ -612,9 +573,7 @@ export class OmlxClient {
       body.style = request.advanced?.style ?? "vivid";
     } else {
       body.images = await Promise.all(
-        request.sourcePaths.map(async (sourcePath) => ({
-          image_url: await readImageDataUri(sourcePath),
-        })),
+        request.sourcePaths.map(async (sourcePath) => ({ image_url: await readImageDataUri(sourcePath) })),
       );
 
       if (request.maskPath) {

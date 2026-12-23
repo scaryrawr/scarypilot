@@ -33,10 +33,7 @@ for (const parent of ["plugins", "external_plugins"]) {
     if (!existsSync(extensionRoot)) continue;
 
     for (const entry of await readdir(extensionRoot, { withFileTypes: true })) {
-      if (
-        entry.isDirectory() &&
-        existsSync(path.join(extensionRoot, entry.name, "extension.mjs"))
-      ) {
+      if (entry.isDirectory() && existsSync(path.join(extensionRoot, entry.name, "extension.mjs"))) {
         discovered.push(relativePath(root, path.join(extensionRoot, entry.name)));
       }
     }
@@ -83,12 +80,8 @@ for (const extension of selected ? [selected] : extensions) {
   }
 
   if (extension === "plugins/copilot-autoresearch/extensions/copilot-autoresearch") {
-    const { resources } = await import(
-      pathToFileURL(path.join(directory, "native", "resources.mjs"))
-    );
-    const { verifyInstalledResources } = await import(
-      pathToFileURL(path.join(directory, "native", "assemble.mjs"))
-    );
+    const { resources } = await import(pathToFileURL(path.join(directory, "native", "resources.mjs")));
+    const { verifyInstalledResources } = await import(pathToFileURL(path.join(directory, "native", "assemble.mjs")));
 
     const native = await resources();
 
@@ -96,9 +89,7 @@ for (const extension of selected ? [selected] : extensions) {
 
     for (const file of native.outputs) {
       if (!existsSync(path.join(directory, file))) {
-        throw new Error(
-          `${extension}: missing native resource ${file}; restore verified Windows artifacts and run npm run build`,
-        );
+        throw new Error(`${extension}: missing native resource ${file}; restore verified Windows artifacts and run npm run build`);
       }
     }
 
@@ -130,10 +121,7 @@ for (const extension of selected ? [selected] : extensions) {
 
   const manifest = {
     version: 1,
-    inputs: await digest(
-      inputs.map((file) => path.resolve(directory, file)),
-      directory,
-    ),
+    inputs: await digest(inputs.map((file) => path.resolve(directory, file)), directory),
     outputs: await digest(outputs, directory),
   };
 
@@ -143,9 +131,7 @@ for (const extension of selected ? [selected] : extensions) {
   if (mode === "write") {
     await writeManifest(manifestPath, serialized);
   } else if ((await readFile(manifestPath, "utf8")).replace(/\r\n/g, "\n") !== serialized) {
-    throw new Error(
-      `${extension}: stale bundle; run npm run build and commit dist/ and bundle-manifest.json`,
-    );
+    throw new Error(`${extension}: stale bundle; run npm run build and commit dist/ and bundle-manifest.json`);
   }
 
   console.log(`${extension}: bundle ${mode === "write" ? "recorded" : "verified"}`);
@@ -154,22 +140,21 @@ for (const extension of selected ? [selected] : extensions) {
 async function walk(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
 
-  const children = await Promise.all(
-    entries.map((entry) => {
-      const file = path.join(directory, entry.name);
+  const children = await Promise.all(entries.map((entry) => {
+    const file = path.join(directory, entry.name);
 
-      return entry.isDirectory() ? walk(file) : [file];
-    }),
-  );
+    return entry.isDirectory() ? walk(file) : [file];
+  }));
 
   return children.flat().sort();
 }
 
 async function digest(files, directory) {
   return Object.fromEntries(
-    await Promise.all(
-      files.sort().map(async (file) => [relativePath(directory, file), await hashBundleFile(file)]),
-    ),
+    await Promise.all(files.sort().map(async (file) => [
+      relativePath(directory, file),
+      await hashBundleFile(file),
+    ])),
   );
 }
 

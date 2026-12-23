@@ -112,7 +112,10 @@ describe("reconstructJsonlState", () => {
 
     const state = reconstructJsonlState(content);
     expect(state.results).toHaveLength(2);
-    expect(state.secondaryMetrics.map((m) => m.name)).toEqual(["compile_µs", "render_µs"]);
+    expect(state.secondaryMetrics.map((m) => m.name)).toEqual([
+      "compile_µs",
+      "render_µs",
+    ]);
     expect(state.secondaryMetrics[0].unit).toBe("µs");
   });
 

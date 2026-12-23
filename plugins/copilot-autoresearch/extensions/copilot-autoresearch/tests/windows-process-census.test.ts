@@ -2,19 +2,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import {
-  runShell,
-  runShellStreaming,
-  type ProcessControl,
-  type SpawnOptions,
-  type SpawnResult,
-} from "../src/spawn.ts";
-import {
-  censusCommand,
-  observeCommand,
-  ownedCensus,
-  type OwnedPids,
-} from "./owned-process-census.ts";
+import { runShell, runShellStreaming, type ProcessControl, type SpawnOptions, type SpawnResult } from "../src/spawn.ts";
+import { censusCommand, observeCommand, ownedCensus, type OwnedPids } from "./owned-process-census.ts";
 
 const quote = (text: string) => `'${text.replace(/'/g, "'\\''")}'`;
 
@@ -25,10 +14,7 @@ async function within<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
     return await Promise.race([
       promise,
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("Owned-process census phase timed out")),
-          timeoutMs,
-        );
+        timer = setTimeout(() => reject(new Error("Owned-process census phase timed out")), timeoutMs);
       }),
     ]);
   } finally {
@@ -45,16 +31,10 @@ describe("owned Windows process census scope", () => {
   });
 
   it("bounds both captured streams and records the real subprocess result", async () => {
-    const result = await observeCommand(
-      spawn(
-        process.execPath,
-        [
-          "-e",
-          "process.stdout.write('o'.repeat(10000)); process.stderr.write('e'.repeat(10000)); process.exitCode = 7",
-        ],
-        { shell: false, timeout: 3000, stdio: ["ignore", "pipe", "pipe"] },
-      ),
-    );
+    const result = await observeCommand(spawn(process.execPath, [
+      "-e",
+      "process.stdout.write('o'.repeat(10000)); process.stderr.write('e'.repeat(10000)); process.exitCode = 7",
+    ], { shell: false, timeout: 3000, stdio: ["ignore", "pipe", "pipe"] }));
 
     expect(result.exitCode).toBe(7);
     expect(result.signal).toBeNull();
@@ -65,13 +45,9 @@ describe("owned Windows process census scope", () => {
   });
 
   it("does not invent a script-start observation when stderr is empty", async () => {
-    const result = await observeCommand(
-      spawn(process.execPath, ["-e", "process.stdout.write('[]')"], {
-        shell: false,
-        timeout: 3000,
-        stdio: ["ignore", "pipe", "pipe"],
-      }),
-    );
+    const result = await observeCommand(spawn(process.execPath, ["-e", "process.stdout.write('[]')"], {
+      shell: false, timeout: 3000, stdio: ["ignore", "pipe", "pipe"],
+    }));
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toBe("[]");
@@ -135,12 +111,11 @@ describe.each(scenarios)("$name native Windows ownership census", ({ name, run, 
       writeFileSync(path.join(directory, ".auto", "measure.sh"), `${nodeCommand}\n`);
       writeFileSync(path.join(directory, ".auto", "checks.sh"), `${nodeCommand}\n`);
 
-      const command =
-        name === "benchmark-script"
-          ? "bash .auto/measure.sh"
-          : name === "checks-script"
-            ? path.join(directory, ".auto", "checks.sh")
-            : nodeCommand;
+      const command = name === "benchmark-script"
+        ? "bash .auto/measure.sh"
+        : name === "checks-script"
+          ? path.join(directory, ".auto", "checks.sh")
+          : nodeCommand;
 
       let root: number | undefined;
       const controller = new AbortController();
@@ -149,9 +124,7 @@ describe.each(scenarios)("$name native Windows ownership census", ({ name, run, 
         platform: process.platform,
         kill: process.kill.bind(process),
         spawn,
-        onWindowsStarted: (pid) => {
-          root = pid;
-        },
+        onWindowsStarted: (pid) => { root = pid; },
       };
 
       const pending = run(command, {
@@ -175,8 +148,7 @@ describe.each(scenarios)("$name native Windows ownership census", ({ name, run, 
       try {
         await vi.waitFor(() => expect(existsSync(ready)).toBe(true), { timeout: 1500 });
 
-        if (root === undefined)
-          throw new Error("Owned execution did not report its native root PID");
+        if (root === undefined) throw new Error("Owned execution did not report its native root PID");
 
         pids = {
           root,
@@ -191,16 +163,13 @@ describe.each(scenarios)("$name native Windows ownership census", ({ name, run, 
 
         if ("error" in outcome) throw outcome.error;
         after = await ownedCensus(pids);
-        console.info(
-          "OWNED_PROCESS_CENSUS",
-          JSON.stringify({
-            runner: name,
-            cancellation: reason,
-            before,
-            completion: outcome.result,
-            after,
-          }),
-        );
+        console.info("OWNED_PROCESS_CENSUS", JSON.stringify({
+          runner: name,
+          cancellation: reason,
+          before,
+          completion: outcome.result,
+          after,
+        }));
         writeFileSync(release, "");
         expect(before.probeError).toBeUndefined();
         expect(after.probeError).toBeUndefined();
@@ -227,8 +196,7 @@ describe.each(scenarios)("$name native Windows ownership census", ({ name, run, 
         }
       }
 
-      if (failures.length > 0)
-        throw new AggregateError(failures, "Owned census assertion or fixture cleanup failed");
+      if (failures.length > 0) throw new AggregateError(failures, "Owned census assertion or fixture cleanup failed");
     },
     45_000,
   );

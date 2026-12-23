@@ -2,7 +2,11 @@ import * as fs from "node:fs";
 import type { CopilotSession } from "@github/copilot-sdk";
 import type { CwdRef } from "./extension-context.ts";
 import type { RuntimeState } from "./state.ts";
-import { autoresearchJsonlPath, resolveWorkDir, validateWorkDir } from "./paths.ts";
+import {
+  autoresearchJsonlPath,
+  resolveWorkDir,
+  validateWorkDir,
+} from "./paths.ts";
 import { buildRehydrationSummary, BENCHMARK_GUARDRAIL } from "./system-prompt.ts";
 import { reconstructJsonlState, type ReconstructedRun } from "./jsonl.ts";
 
@@ -12,7 +16,10 @@ export const MAX_AUTO_RESUME_TURNS = 200;
 
 export const CONSECUTIVE_FAILURE_LIMIT = 20;
 
-export function countConsecutiveFailures(results: ReconstructedRun[], segment: number): number {
+export function countConsecutiveFailures(
+  results: ReconstructedRun[],
+  segment: number,
+): number {
   let count = 0;
 
   for (let i = results.length - 1; i >= 0; i--) {

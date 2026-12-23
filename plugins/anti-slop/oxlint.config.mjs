@@ -1,5 +1,7 @@
 export default {
-  jsPlugins: [{ name: "anti-slop", specifier: "./dist/anti-slop.mjs" }],
+  jsPlugins: [
+    { name: "anti-slop", specifier: "./dist/anti-slop.mjs" },
+  ],
   rules: {
     "oxc/no-accumulating-spread": "error",
     "anti-slop/no-array-filter-map": "error",
@@ -19,6 +21,6 @@ export default {
     "anti-slop/no-unsafe-dictionary-type": "error",
     "anti-slop/no-widen-then-assert": "error",
     "anti-slop/require-readable-spacing": "error",
-    "anti-slop/require-safety-comment-for-type-assertion": "error",
-  },
+    "anti-slop/require-safety-comment-for-type-assertion": "error"
+  }
 };

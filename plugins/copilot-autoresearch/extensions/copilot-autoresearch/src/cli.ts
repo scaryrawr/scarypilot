@@ -14,16 +14,8 @@ import { runExperiment } from "./operation-run.ts";
 import { logExperiment } from "./operation-log.ts";
 import { requireIgnoredCliControls } from "./cli-git.ts";
 import {
-  acquireCliLock,
-  cliBaseline,
-  completeCliRun,
-  journal,
-  persistCliRuntime,
-  readCliState,
-  reconcileCliOutput,
-  recoverCliState,
-  writeCliState,
-  type CliState,
+  acquireCliLock, cliBaseline, completeCliRun, journal, persistCliRuntime,
+  readCliState, reconcileCliOutput, recoverCliState, writeCliState, type CliState,
 } from "./cli-state.ts";
 
 const help = `Autoresearch experiment CLI (Node 22+, Bash on PATH)
@@ -45,30 +37,21 @@ No host sessions, dashboard, scheduling, agent wake-up, or dependency installati
 Exit codes: 0 success, 1 rejected/error, 2 failed benchmark/checks/timeout, 130 cancelled.
 `;
 
-const RecoverySchema = Type.Object(
-  {
-    confirm_stopped: Type.Literal(true),
-  },
-  { additionalProperties: false },
-);
+const RecoverySchema = Type.Object({
+  confirm_stopped: Type.Literal(true),
+}, { additionalProperties: false });
 
-const ConfigSchema = Type.Object(
-  {
-    workingDir: Type.Optional(Type.String()),
-    maxIterations: Type.Optional(Type.Integer({ minimum: 1 })),
-  },
-  { additionalProperties: false },
-);
+const ConfigSchema = Type.Object({
+  workingDir: Type.Optional(Type.String()),
+  maxIterations: Type.Optional(Type.Integer({ minimum: 1 })),
+}, { additionalProperties: false });
 
-const CliRunSchema = Type.Object(
-  {
-    ...RunSchema.properties,
-    command: Type.String({ minLength: 1 }),
-    timeout_seconds: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 86400 })),
-    checks_timeout_seconds: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 86400 })),
-  },
-  { additionalProperties: false },
-);
+const CliRunSchema = Type.Object({
+  ...RunSchema.properties,
+  command: Type.String({ minLength: 1 }),
+  timeout_seconds: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 86400 })),
+  checks_timeout_seconds: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 86400 })),
+}, { additionalProperties: false });
 
 const CommandSchema = Type.Union([
   Type.Object({ action: Type.Literal("init"), args: InitSchema }),
@@ -104,16 +87,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (!["init", "run", "log", "status", "recover"].includes(action))
-    throw new Error(`Unknown action ${action}.`);
+  if (!["init", "run", "log", "status", "recover"].includes(action)) throw new Error(`Unknown action ${action}.`);
 
-  if (values.git !== undefined && action !== "init")
-    throw new Error("--git is only valid for init.");
+  if (values.git !== undefined && action !== "init") throw new Error("--git is only valid for init.");
 
   if (values.baseline && action !== "run") throw new Error("--baseline is only valid for run.");
 
-  if (!values.workspace || !path.isAbsolute(values.workspace))
-    throw new Error("--workspace must be an explicit absolute directory.");
+  if (!values.workspace || !path.isAbsolute(values.workspace)) throw new Error("--workspace must be an explicit absolute directory.");
   const workspace = fs.realpathSync(values.workspace);
 
   if (!fs.statSync(workspace).isDirectory()) throw new Error("--workspace must be a directory.");
@@ -123,8 +103,7 @@ async function main(): Promise<void> {
   if (fs.existsSync(configPath)) {
     const config: unknown = JSON.parse(fs.readFileSync(configPath, "utf8"));
 
-    if (!Value.Check(ConfigSchema, config))
-      throw new Error(`Invalid experiment config at ${configPath}.`);
+    if (!Value.Check(ConfigSchema, config)) throw new Error(`Invalid experiment config at ${configPath}.`);
   }
 
   const workDirError = validateWorkDir(workspace);
@@ -132,8 +111,7 @@ async function main(): Promise<void> {
   if (workDirError) throw new Error(workDirError);
   const workDir = fs.realpathSync(resolveWorkDir(workspace));
 
-  if (values.json && Buffer.byteLength(values.json) > 65536)
-    throw new Error("--json is limited to 64 KiB.");
+  if (values.json && Buffer.byteLength(values.json) > 65536) throw new Error("--json is limited to 64 KiB.");
   const input: unknown = values.json === undefined ? undefined : JSON.parse(values.json);
 
   if (action === "status") {
@@ -143,32 +121,22 @@ async function main(): Promise<void> {
 
     if (diagnostic) console.error(diagnostic);
     const current = journal(workDir);
-    console.log(
-      JSON.stringify({
-        ok: true,
-        workspace,
-        workDir,
-        cli: saved,
-        journalChanged: saved !== null && saved.journalHash !== current.hash,
-        name: current.state.name,
-        metricName: current.state.metricName,
-        baseline: findBaselineMetric(current.state.results, current.state.currentSegment),
-        baselineState: cliBaseline(current.state),
-        totalRuns: current.state.results.length,
-        segment: current.state.currentSegment,
-        recentRuns: current.state.results.slice(-10),
-      }),
-    );
+    console.log(JSON.stringify({
+      ok: true, workspace, workDir, cli: saved,
+      journalChanged: saved !== null && saved.journalHash !== current.hash,
+      name: current.state.name, metricName: current.state.metricName,
+      baseline: findBaselineMetric(current.state.results, current.state.currentSegment),
+      baselineState: cliBaseline(current.state),
+      totalRuns: current.state.results.length, segment: current.state.currentSegment,
+      recentRuns: current.state.results.slice(-10),
+    }));
 
     return;
   }
 
   const command = { action, args: input };
 
-  if (!Value.Check(CommandSchema, command))
-    throw new Error(
-      'Invalid action JSON. Use schema. Recovery requires {"confirm_stopped":true} after inspecting and stopping interrupted commands.',
-    );
+  if (!Value.Check(CommandSchema, command)) throw new Error("Invalid action JSON. Use schema. Recovery requires {\"confirm_stopped\":true} after inspecting and stopping interrupted commands.");
 
   const release = acquireCliLock(workDir, action === "recover");
   const controller = new AbortController();
@@ -179,8 +147,7 @@ async function main(): Promise<void> {
   try {
     let saved = readCliState(workDir);
 
-    if (saved && (saved.workspace !== workspace || saved.workDir !== workDir))
-      throw new Error("CLI state belongs to another workspace/workdir.");
+    if (saved && (saved.workspace !== workspace || saved.workDir !== workDir)) throw new Error("CLI state belongs to another workspace/workdir.");
     const diagnostic = saved && reconcileCliOutput(saved);
 
     if (diagnostic) console.error(diagnostic);
@@ -195,37 +162,24 @@ async function main(): Promise<void> {
     if (action === "init") {
       if (saved?.pending) throw new Error("A run is pending. Log it or recover it before init.");
 
-      if (values.git !== "manual" && values.git !== "automatic")
-        throw new Error(
-          "init requires --git manual or --git automatic. Automatic commits/reverts files.",
-        );
+      if (values.git !== "manual" && values.git !== "automatic") throw new Error("init requires --git manual or --git automatic. Automatic commits/reverts files.");
 
-      if (values.git === "automatic" && !(await isGitRepo(workDir)))
-        throw new Error("Automatic Git policy requires an accessible Git worktree.");
+      if (values.git === "automatic" && !(await isGitRepo(workDir))) throw new Error("Automatic Git policy requires an accessible Git worktree.");
 
       if (values.git === "automatic") requireIgnoredCliControls(workDir);
       saved = {
-        version: 1,
-        workspace,
-        workDir,
-        git: values.git,
-        journalHash: journal(workDir).hash,
-        mode: true,
-        lastRunChecks: null,
-        lastRunDurationSeconds: null,
+        version: 1, workspace, workDir, git: values.git,
+        journalHash: journal(workDir).hash, mode: true,
+        lastRunChecks: null, lastRunDurationSeconds: null,
         lastOutputPath: saved?.lastOutputPath ?? null,
-        lastOutputIdentity: saved?.lastOutputIdentity ?? null,
-        pending: null,
+        lastOutputIdentity: saved?.lastOutputIdentity ?? null, pending: null,
       };
     }
 
     if (!saved) throw new Error("CLI mode is off. Run init with explicit --git policy first.");
     const state: CliState = saved;
 
-    if (journal(workDir).hash !== state.journalHash)
-      throw new Error(
-        "Journal changed outside this CLI. Inspect it and use init for a new segment, or recover an interrupted log.",
-      );
+    if (journal(workDir).hash !== state.journalHash) throw new Error("Journal changed outside this CLI. Inspect it and use init for a new segment, or recover an interrupted log.");
 
     const runtime: ExperimentRuntime = {
       autoresearchMode: state.mode,
@@ -235,9 +189,7 @@ async function main(): Promise<void> {
     };
 
     const ctx: OperationContext = {
-      cwdRef: createCwdRef(workspace),
-      runtime,
-      git: state.git,
+      cwdRef: createCwdRef(workspace), runtime, git: state.git,
       log: () => {},
       persist: () => persistCliRuntime(state, runtime),
       onRunCompleted: (outcome) => completeCliRun(state, outcome, runtime),
@@ -245,12 +197,8 @@ async function main(): Promise<void> {
         state.pending = { phase: "running", id: randomUUID(), command: benchmarkCommand };
         writeCliState(state);
       },
-      onLogged: () => {
-        state.pending = null;
-      },
-      onGitFailure: (message) => {
-        throw new Error(message);
-      },
+      onLogged: () => { state.pending = null; },
+      onGitFailure: (message) => { throw new Error(message); },
     };
 
     let message: string;
@@ -262,18 +210,11 @@ async function main(): Promise<void> {
       const current = journal(workDir).state;
       const baseline = cliBaseline(current);
 
-      if (baseline.kind === "failed")
-        throw new Error(
-          "No baseline that passed and was kept. Use init for a fresh segment before rerunning the baseline.",
-        );
+      if (baseline.kind === "failed") throw new Error("No baseline that passed and was kept. Use init for a fresh segment before rerunning the baseline.");
 
-      if (baseline.kind === "missing" && !values.baseline)
-        throw new Error(
-          "No baseline. Use run --baseline, then log a passing keep before candidates.",
-        );
+      if (baseline.kind === "missing" && !values.baseline) throw new Error("No baseline. Use run --baseline, then log a passing keep before candidates.");
 
-      if (!runtime.autoresearchMode)
-        throw new Error("CLI mode is off. Use init for a new segment.");
+      if (!runtime.autoresearchMode) throw new Error("CLI mode is off. Use init for a new segment.");
       message = await runExperiment(ctx, command.args, controller.signal);
       const pending = readCliState(workDir)?.pending;
 
@@ -284,35 +225,20 @@ async function main(): Promise<void> {
       const input = command.args;
       const receipt = state.pending;
 
-      if (state.git === "automatic" && !(await isGitRepo(workDir)))
-        throw new Error("Automatic Git policy requires an accessible Git worktree.");
+      if (state.git === "automatic" && !(await isGitRepo(workDir))) throw new Error("Automatic Git policy requires an accessible Git worktree.");
 
       if (state.git === "automatic") requireIgnoredCliControls(workDir);
 
-      if (receipt?.phase !== "completed")
-        throw new Error(
-          "No completed run. Run a benchmark first, or recover an interrupted operation.",
-        );
+      if (receipt?.phase !== "completed") throw new Error("No completed run. Run a benchmark first, or recover an interrupted operation.");
 
-      if (receipt.outcome === "checks_failed" && input.status !== "checks_failed")
-        throw new Error("Failed checks must be logged as checks_failed.");
+      if (receipt.outcome === "checks_failed" && input.status !== "checks_failed") throw new Error("Failed checks must be logged as checks_failed.");
 
-      if (
-        ["failed", "timeout", "aborted"].includes(receipt.outcome) &&
-        (input.status !== "crash" || input.metric !== 0)
-      )
-        throw new Error("Failed, timed out or aborted runs must be logged as crash with metric 0.");
+      if (["failed", "timeout", "aborted"].includes(receipt.outcome) && (input.status !== "crash" || input.metric !== 0)) throw new Error("Failed, timed out or aborted runs must be logged as crash with metric 0.");
 
-      if (receipt.outcome === "passed" && input.status !== "keep" && input.status !== "discard")
-        throw new Error("A passing run must be logged as keep or discard.");
+      if (receipt.outcome === "passed" && input.status !== "keep" && input.status !== "discard") throw new Error("A passing run must be logged as keep or discard.");
       const current = journal(workDir).state;
 
-      if (
-        receipt.outcome === "passed" &&
-        cliBaseline(current).kind === "missing" &&
-        (input.status !== "keep" || input.metric <= 0)
-      )
-        throw new Error("The first passing run must establish a positive kept baseline.");
+      if (receipt.outcome === "passed" && cliBaseline(current).kind === "missing" && (input.status !== "keep" || input.metric <= 0)) throw new Error("The first passing run must establish a positive kept baseline.");
 
       const args = {
         ...input,
@@ -334,9 +260,7 @@ async function main(): Promise<void> {
       throw new Error("Invalid action arguments. Use schema.");
     }
 
-    console.log(
-      JSON.stringify({ ok: process.exitCode === undefined || process.exitCode === 0, message }),
-    );
+    console.log(JSON.stringify({ ok: process.exitCode === undefined || process.exitCode === 0, message }));
   } finally {
     process.off("SIGINT", abort);
     process.off("SIGTERM", abort);
@@ -347,8 +271,6 @@ async function main(): Promise<void> {
 try {
   await main();
 } catch (error) {
-  console.error(
-    JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }),
-  );
+  console.error(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }));
   process.exitCode = 1;
 }

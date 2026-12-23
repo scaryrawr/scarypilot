@@ -15,9 +15,7 @@ async function workspace(): Promise<string> {
 }
 
 afterEach(async () => {
-  await Promise.all(
-    workspaces.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
+  await Promise.all(workspaces.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 async function rejectsWithCode<Result>(promise: Promise<Result>, code: string): Promise<void> {
@@ -224,7 +222,10 @@ describe("executeImage", () => {
     };
 
     await rejectsWithCode(
-      executeImage({ prompt: "a fox", output: "../fox.png" }, { fetchImplementation: unusedFetch }),
+      executeImage(
+        { prompt: "a fox", output: "../fox.png" },
+        { fetchImplementation: unusedFetch },
+      ),
       "ABSOLUTE_PATH_REQUIRED",
     );
 

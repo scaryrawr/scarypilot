@@ -36,13 +36,9 @@ test("session guidance names uv commands and missing prerequisite", () => {
 
 test("shell events give guidance for direct Python and pip commands", () => {
   for (const command of [
-    "python script.py",
-    "python3 -m pip install pytest",
-    "pip install pytest",
-    "cd src && python3.12 -m pytest",
-    "FOO=bar pip3 install requests",
-    "echo ok | python -m json.tool",
-    "python -c 'print(1)'",
+    "python script.py", "python3 -m pip install pytest", "pip install pytest",
+    "cd src && python3.12 -m pytest", "FOO=bar pip3 install requests",
+    "echo ok | python -m json.tool", "python -c 'print(1)'",
     "python <<'PY'\nprint('hello')\nPY",
     "python3 - <<EOF\nprint('hello')\nEOF",
   ]) {
@@ -50,21 +46,14 @@ test("shell events give guidance for direct Python and pip commands", () => {
   }
 
   assert.match(shell("python script.py", "powershell").additionalContext, /uv run/);
-  const result = run(
-    "shell",
-    JSON.stringify({ toolName: "bash", toolArgs: JSON.stringify({ command: "pip install x" }) }),
-  );
+  const result = run("shell", JSON.stringify({ toolName: "bash", toolArgs: JSON.stringify({ command: "pip install x" }) }));
   assert.match(result.additionalContext, /uv pip install/);
 });
 
 test("shell events guide pipx and project tools without matching uv invocations", () => {
   for (const command of [
-    "pipx run ruff check .",
-    "pipx install black",
-    "pytest -q",
-    "ruff check .",
-    "cd src && pytest",
-    "FOO=bar ruff format .",
+    "pipx run ruff check .", "pipx install black", "pytest -q", "ruff check .",
+    "cd src && pytest", "FOO=bar ruff format .",
   ]) {
     const result = shell(command);
     assert.match(result.additionalContext, /uvx tool/, command);
@@ -77,25 +66,13 @@ test("shell events guide pipx and project tools without matching uv invocations"
 
 test("unrelated shell commands and unsupported tools get no feedback", () => {
   for (const command of [
-    "uv run python script.py",
-    "echo python",
-    "echo 'x; python file.py'",
-    "printf 'pip install x'",
-    "grep python README.md",
-    "pythonista test",
-    "# python x\necho ok",
-    "cat <<EOF\npython x\nEOF",
-    "my-python script.py",
+    "uv run python script.py", "echo python", "echo 'x; python file.py'",
+    "printf 'pip install x'", "grep python README.md", "pythonista test",
+    "# python x\necho ok", "cat <<EOF\npython x\nEOF", "my-python script.py",
     "cat <<EOF\npython x\nEOF\npython x",
-    "uvx ruff check .",
-    "uv tool run pytest",
-    "uv tool install black",
-    "uv run pytest -q",
-    "uv run ruff check .",
-    "echo pipx pytest ruff",
-    "ruffian check .",
-    "pytest-helper",
-    "pipx-wrapper",
+    "uvx ruff check .", "uv tool run pytest", "uv tool install black",
+    "uv run pytest -q", "uv run ruff check .", "echo pipx pytest ruff",
+    "ruffian check .", "pytest-helper", "pipx-wrapper",
   ]) {
     assert.deepEqual(shell(command), {}, command);
   }
@@ -115,8 +92,7 @@ test("hook matcher is anchored to supported shell tools", () => {
 
   for (const name of ["bash", "powershell"]) assert.equal(matcher.test(name), true);
 
-  for (const name of ["bash_extra", "my_powershell", "edit"])
-    assert.equal(matcher.test(name), false);
+  for (const name of ["bash_extra", "my_powershell", "edit"]) assert.equal(matcher.test(name), false);
   assert.equal(config.hooks.sessionStart[0].cwd, "${PLUGIN_ROOT}");
   assert.equal(config.hooks.postToolUse[0].cwd, "${PLUGIN_ROOT}");
 });
@@ -130,12 +106,7 @@ test("configured commands execute from the plugin root", () => {
     [config.hooks.postToolUse[0], { toolName: "bash", toolArgs: { command: "python example.py" } }],
   ]) {
     const command = process.platform === "win32" ? hook.powershell : hook.bash;
-    const result = spawnSync(command, {
-      cwd,
-      shell: true,
-      input: JSON.stringify(input),
-      encoding: "utf8",
-    });
+    const result = spawnSync(command, { cwd, shell: true, input: JSON.stringify(input), encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
     assert.match(JSON.parse(result.stdout).additionalContext, /Use uv for Python work/);
   }
@@ -147,11 +118,7 @@ test("failed shell commands receive recovery guidance through the failure hook",
   const command = process.platform === "win32" ? hook.powershell : hook.bash;
 
   for (const attempted of ["python example.py", "pipx run ruff", "pytest", "ruff check ."]) {
-    const input = JSON.stringify({
-      toolName: "bash",
-      toolArgs: { command: attempted },
-      error: "command not found",
-    });
+    const input = JSON.stringify({ toolName: "bash", toolArgs: { command: attempted }, error: "command not found" });
     const result = spawnSync(command, { cwd, shell: true, input, encoding: "utf8" });
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stdout, /uvx tool/);
