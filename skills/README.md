@@ -11,6 +11,7 @@ There are no generated copies or cross-package symlinks.
 | `kokoro` | Local speech synthesis | [Kokoro](kokoro/README.md) |
 | `pixel-art` | Create and polish playable pixel-art games and assets | [Pixel art](pixel-art/README.md) |
 | `skill-creator` | Create, validate, package, and evaluate skills | [Skill Creator](skill-creator/README.md) |
+| `tutorial-mode` | Learn libraries, frameworks, tools, and builds through incremental guided steps | [Tutorial mode](tutorial-mode/README.md) |
 
 Install a selected skill by name:
 
