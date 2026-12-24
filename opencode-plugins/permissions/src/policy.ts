@@ -189,13 +189,15 @@ function executable(words: string[]) {
   while (i < words.length) {
     const word = words[i++];
 
-    if (/^\w+=/u.test(word)) continue;
+    if (/^\w+=/u.test(word) || word === "&" || word === ".") continue;
 
     const name = word
+      .replace(/^&/u, "")
       .split(/[/\\]/u)
       .at(-1)
-      ?.replace(/\.(?:cmd|exe)$/iu, "")
-      .toLowerCase();
+      ?.replace(/\.(?:cmd|exe|ps1|bat)$/iu, "")
+      .toLowerCase()
+      .replace(/^(python|pip)\d+(?:\.\d+)*$/u, "$1");
 
     if (!name) return;
 
@@ -354,12 +356,11 @@ function installVerb(manager: string, args: string[], index: number, globalInsta
       return verb === "require" || (globalInstall && verb === "install");
     case "brew":
     case "pip":
-    case "pip3":
     case "pipx":
     case "gem":
       return verb === "install";
     case "python":
-    case "python3":
+    case "py":
       return verb === "pip" && next === "install";
     case "poetry":
     case "bundle":
