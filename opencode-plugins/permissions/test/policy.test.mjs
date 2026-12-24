@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluate, grepTargets } from "../src/policy.ts";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { grepTargets } from "../src/grep.ts";
+import { evaluate } from "../src/policy.ts";
 
 function check(action, resources, expected, effect = "allow", askManifests = true) {
   const event = { action, resources, effect };
@@ -11,14 +15,39 @@ function check(action, resources, expected, effect = "allow", askManifests = tru
   if (effect !== expected) assert.ok(event.message);
 }
 
-test("dotenv reads follow host policy, including explicit grep targets", () => {
-  for (const path of [".env", "app/.env.local", "C:\\app\\.ENV.PRODUCTION", ".env.example.bak"]) {
-    for (const effect of ["allow", "ask", "deny"]) check("read", [path], effect, effect);
-    assert.deepEqual(grepTargets({ path }), [path]);
+test("dotenv reads follow host policy", () => {
+  for (const file of [".env", "app/.env.local", "C:\\app\\.ENV.PRODUCTION", ".env.example.bak"]) {
+    for (const effect of ["allow", "ask", "deny"]) check("read", [file], effect, effect);
   }
+});
 
-  assert.deepEqual(grepTargets({ include: "**/.env.*" }), ["**/.env.*"]);
-  assert.deepEqual(grepTargets({ pattern: ".env", include: ".env.example" }), []);
+test("explicit grep includes check concrete paths under the search root", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "permissions-"));
+  const targets = (input) => grepTargets(input, root, assert.fail);
+
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "config/sub"), { recursive: true });
+
+  for (const file of [
+    ".env.production",
+    "config/.env.production",
+    "config/.env.example",
+    "config/sub/.env.local",
+  ])
+    await writeFile(path.join(root, file), "");
+
+  assert.deepEqual(await targets({ path: "config", include: ".env.production" }), [
+    "config/.env.production",
+  ]);
+  assert.deepEqual(await targets({ path: "config", include: "**/.env.*" }), [
+    "config/.env.production",
+    "config/sub/.env.local",
+  ]);
+  assert.deepEqual(await targets({ path: "config/sub/../.env.production" }), [
+    "config/.env.production",
+  ]);
+  assert.deepEqual(await targets({ include: "config/sub/.env.*" }), ["config/sub/.env.local"]);
+  assert.deepEqual(await targets({ pattern: ".env", include: ".env.example" }), []);
 });
 
 test("explicit shell references to private dotenv files ask", () => {
@@ -40,6 +69,14 @@ test("package additions prompt across managers and workspace flags", () => {
     "bun add -d typescript",
     "bun install foo",
     "npm i @scope/pkg@latest",
+    "sudo -H npm install -g typescript",
+    "sudo -u root npm install -g typescript",
+    "env -i npm install -g typescript",
+    "/usr/bin/env -u CI sudo --user root -- npm install -g typescript",
+    "npm --loglevel error install lodash",
+    "npm --userconfig 'user config' install lodash",
+    'npm --prefix "web app" install demo',
+    "npm --prefix web\\ app install demo",
     "npm install -g foo",
     "npm -w app install foo",
     "npm install --save-dev foo",
@@ -101,6 +138,11 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     "pnpm install",
     "npm ci",
     "npm install --prefix app",
+    "npm install --loglevel error",
+    "npm install --userconfig 'user config'",
+    'npm install --prefix "web app"',
+    "npm install --prefix web\\ app",
+    "sudo -u root env -i npm install",
     "npm i",
     "yarn install --immutable",
     "npm run install",

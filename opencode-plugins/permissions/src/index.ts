@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin";
 import { configureReview } from "./decisions.ts";
-import { evaluate, grepTargets } from "./policy.ts";
+import { grepTargets } from "./grep.ts";
+import { evaluate } from "./policy.ts";
 
 export default Plugin.define({
   id: "scarypilot-permissions",
@@ -22,7 +23,17 @@ export default Plugin.define({
       async ({ tool, input, sessionID, agent, messageID, id }) => {
         if (tool !== "grep") return;
 
-        const resources = grepTargets(input);
+        const source = { type: "tool" as const, messageID, id };
+
+        const resources = await grepTargets(input, ctx.location.directory, (directory) =>
+          ctx.permission.assert({
+            action: "external_directory",
+            resources: [`${directory}/*`],
+            sessionID,
+            agent,
+            source,
+          }),
+        );
 
         if (!resources.length) return;
 
@@ -31,7 +42,7 @@ export default Plugin.define({
           resources,
           sessionID,
           agent,
-          source: { type: "tool", messageID, id },
+          source,
         });
       },
     );

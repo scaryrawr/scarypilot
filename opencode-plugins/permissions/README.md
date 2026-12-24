@@ -92,4 +92,6 @@ Both modes wait up to the configured timeout. Invalid settings, missing models, 
 
 OpenCode supplies scanned shell commands and file paths. Matching is best effort: scripts, computed paths, aliases, indirect searches, package runners such as `npx`, and tools that bypass those checks can escape detection. A quoted mention of `.env` can also trigger a prompt. Use OS isolation for untrusted code.
 
+For explicit dotenv includes such as `**/.env.*`, the plugin enumerates filenames under the requested grep directory and checks concrete paths together. It skips `.git` and directory symlinks, stops at 10,000 directories, and can include ignored files. Broad searches without an explicit dotenv target keep the host’s grep policy.
+
 See [OpenCode permissions](https://opencode.ai/docs/permissions/) and [server hooks](https://opencode.ai/docs/build/plugins/server). Run `bun run test` inside this package to check the policy offline.

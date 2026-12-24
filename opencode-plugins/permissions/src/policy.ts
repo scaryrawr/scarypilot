@@ -1,24 +1,9 @@
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
-import type { ToolHooks } from "@opencode/plugin/promise/tool";
 
-function isDotenv(path: string) {
+export function isDotenv(path: string) {
   const name = path.split(/[/\\]/u).at(-1)?.toLowerCase() ?? "";
 
   return name === ".env" || (name !== ".env.example" && name.startsWith(".env."));
-}
-
-export function grepTargets(input: ToolHooks["execute.before"]["input"]) {
-  if (!input || typeof input !== "object") return [];
-
-  const targets: string[] = [];
-
-  if ("path" in input && typeof input.path === "string" && isDotenv(input.path))
-    targets.push(input.path);
-
-  if ("include" in input && typeof input.include === "string" && isDotenv(input.include))
-    targets.push(input.include);
-
-  return targets;
 }
 
 const manifests =
@@ -41,25 +26,146 @@ const takesValue = new Set([
   "--manifest-path",
 ]);
 
-function addsPackage(command: string) {
-  const words = command.split(/\s+/u);
+const npmValues = new Set([
+  "--loglevel",
+  "--userconfig",
+  "--globalconfig",
+  "--workspace",
+  "-w",
+  "--tag",
+  "--scope",
+  "--access",
+  "--save-prefix",
+  "--install-strategy",
+  "--before",
+  "--logs-dir",
+  "--otp",
+  "--script-shell",
+  "--fetch-retries",
+  "--fetch-timeout",
+  "--cpu",
+  "--os",
+  "--libc",
+  "--proxy",
+  "--https-proxy",
+  "--cafile",
+  "--node-options",
+  "--audit-level",
+  "--depth",
+]);
+
+// Tokenize only the scanner's individual command, without evaluating expansions.
+function shellWords(command: string) {
+  const words: string[] = [];
+  let quote = "";
+  let word = "";
+  let started = false;
+
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i];
+    const next = command[i + 1];
+
+    if (!quote && /\s/u.test(char)) {
+      if (started) words.push(word);
+
+      word = "";
+      started = false;
+      continue;
+    }
+
+    started = true;
+
+    if (char === quote) quote = "";
+    else if (!quote && (char === "'" || char === '"')) quote = char;
+    else if (
+      char === "\\" &&
+      quote !== "'" &&
+      next &&
+      (/["`$\\]/u.test(next) || (!quote && /[\s']/u.test(next)))
+    )
+      word += command[++i];
+    else word += char;
+  }
+
+  if (started) words.push(word);
+
+  return words;
+}
+
+const wrapperValues = new Map([
+  [
+    "sudo",
+    new Set([
+      "-u",
+      "--user",
+      "-g",
+      "--group",
+      "-h",
+      "--host",
+      "-p",
+      "--prompt",
+      "-C",
+      "--close-from",
+      "-D",
+      "--chdir",
+      "-R",
+      "--chroot",
+      "-T",
+      "--command-timeout",
+      "-r",
+      "--role",
+      "-t",
+      "--type",
+    ]),
+  ],
+  ["env", new Set(["-u", "--unset", "-C", "--chdir", "-P", "--argv0", "-a"])],
+  ["exec", new Set(["-a"])],
+  ["command", new Set<string>()],
+]);
+
+function executable(words: string[]) {
   let i = 0;
 
-  while (/^(?:[\w]+=.*|env|sudo|command|exec)$/u.test(words[i])) i++;
+  while (i < words.length) {
+    const word = words[i++];
 
-  if (words[i] === "corepack" && words[i + 1] !== "install") i++;
+    if (/^\w+=/u.test(word)) continue;
 
-  const manager = words[i++]
-    ?.split(/[/\\]/u)
-    .at(-1)
-    ?.replace(/\.(?:cmd|exe)$/iu, "");
+    const name = word
+      .split(/[/\\]/u)
+      .at(-1)
+      ?.replace(/\.(?:cmd|exe)$/iu, "")
+      .toLowerCase();
 
-  if (!manager) return false;
+    if (!name) return;
+
+    if (name === "corepack" && words[i] !== "install") continue;
+
+    const values = wrapperValues.get(name);
+
+    if (!values) return { manager: name, start: i };
+
+    while (words[i]?.startsWith("-")) {
+      const flag = words[i++];
+
+      if (flag === "--") break;
+
+      if (values.has(flag)) i++;
+    }
+  }
+}
+
+function addsPackage(words: string[]) {
+  const program = executable(words);
+
+  if (!program) return false;
+
+  const { manager, start } = program;
 
   const args: string[] = [];
   let globalInstall = false;
 
-  for (; i < words.length; i++) {
+  for (let i = start; i < words.length; i++) {
     const word = words[i];
 
     if (
@@ -77,8 +183,7 @@ function addsPackage(command: string) {
     }
 
     if (word.startsWith("-")) {
-      if (takesValue.has(word) || (manager === "npm" && (word === "-w" || word === "--workspace")))
-        i++;
+      if (takesValue.has(word) || (manager === "npm" && npmValues.has(word))) i++;
     } else if (manager !== "cargo" || !word.startsWith("+")) args.push(word);
   }
 
@@ -146,9 +251,11 @@ export function evaluate(event: Evaluation, askManifests = true) {
 
   if (action !== "shell") return;
 
-  const commands = resources.map((command) => command.trim().replaceAll(/["'`]/gu, ""));
+  const commands = resources.map(shellWords);
 
-  if (commands.some((command) => command.split(/[\s=<>|;&()]+/u).some(isDotenv))) {
+  if (
+    commands.some((words) => words.some((word) => word.split(/[\s=<>|;&()`"']+/u).some(isDotenv)))
+  ) {
     event.effect = "ask";
     event.message ??= "This command references a private .env file.";
   } else if (commands.some(addsPackage)) {
