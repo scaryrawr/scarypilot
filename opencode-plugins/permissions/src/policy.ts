@@ -343,7 +343,7 @@ export function evaluate(
 
   if (
     commands.some(({ words, targets }) =>
-      [...words, ...targets].some((word) => word.split(/[\s=<>|;&()`"']+/u).some(isDotenv)),
+      [...words, ...targets].some((word) => word.split(/[\s=@<>|;&()`"']+/u).some(isDotenv)),
     )
   ) {
     event.effect = "ask";

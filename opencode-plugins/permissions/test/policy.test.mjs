@@ -147,6 +147,9 @@ test("explicit shell references to private dotenv files ask", () => {
     "source ./app/.env.local",
     "node --env-file=.env main.js",
     "cat <.env",
+    "@.env",
+    "-d@.env.local",
+    "-F file=@.env.production",
     "npm install > '.env.local'",
     "2>>.env.test npm ci",
   ]) {
@@ -154,7 +157,7 @@ test("explicit shell references to private dotenv files ask", () => {
   }
 
   check("read", ["app/.env.example", ".envrc", "dir.env", "app/.environment"], "allow");
-  check("shell", ["cat .env.example", "rg process.env"], "allow");
+  check("shell", ["cat .env.example", "rg process.env", "@.env.example"], "allow");
 });
 
 test("package additions prompt across managers and workspace flags", () => {
