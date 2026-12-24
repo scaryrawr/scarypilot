@@ -65,11 +65,17 @@ test("explicit grep includes check concrete paths under the search root", async 
 
   await writeFile(path.join(root, "config/.env"), "");
 
-  const denied = path.join(root, "config/.env");
+  for (const include of [".en[v]", ".[e]nv", "[.]env", ".e[n-o]v", ".en?"]) {
+    assert.deepEqual(await targets({ include }), aliases(root, "config/.env"));
+    await assert.rejects(grepTargets({ include }, undefined, assert.fail), /native read/u);
+  }
+
   assert.deepEqual(
     await targets({ include: "**/.{env,env.local}" }),
     aliases(root, "config/.env", local),
   );
+
+  const denied = path.join(root, "config/.env");
   const resources = await targets({ include: "config/.env" });
 
   assert.ok(resources.includes(denied), "absolute read deny must match an in-project grep");
@@ -185,6 +191,10 @@ test("explicit shell references to private dotenv files ask", () => {
     "cat app/.env[.]local",
     "cat .env{,.local}",
     "cat .{env,env.local}",
+    "cat .en[v]",
+    "cat .[e]nv",
+    "cat .e[n-o]v.local",
+    "cat .e?v.production",
     "cat <config/.env?prod",
     "@.env",
     "-d@.env.local",
@@ -229,6 +239,9 @@ test("package additions prompt across managers and workspace flags", () => {
     "uv --project app add requests",
     "uv --project=app add requests",
     "sudo -H npm install -g typescript",
+    "sudo -Hu root npm install -g typescript",
+    "sudo -Huroot npm install -g typescript",
+    "sudo -nEg staff npm install -g typescript",
     "sudo -u root npm install -g typescript",
     "env -i npm install -g typescript",
     "/usr/bin/env -u CI sudo --user root -- npm install -g typescript",
@@ -372,6 +385,8 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     'npm install --prefix "web app"',
     "npm install --prefix web\\ app",
     "sudo -u root env -i npm install",
+    "sudo -Hu root npm install",
+    "sudo -Huroot npm list -g",
     "npm i",
     "yarn install --immutable",
     "npm run install",

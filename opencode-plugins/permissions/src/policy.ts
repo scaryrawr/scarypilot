@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { braceExpand } from "minimatch";
+import { braceExpand, minimatch } from "minimatch";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 
 export function isDotenv(path: string) {
@@ -25,6 +25,18 @@ export function targetsDotenv(pattern: string) {
 
 function dotenvPattern(pattern: string) {
   const basename = pattern.split(/[/\\]/u).at(-1)?.toLowerCase();
+
+  if (basename && /[\[?]/u.test(basename)) {
+    const options = { dot: true, noext: true, nobrace: true, nonegate: true };
+
+    if (minimatch(".env", basename, options)) return true;
+
+    // Match the private prefix independently of arbitrary suffixes such as
+    // .local. A bracket expression counts as one filename character.
+    const prefix = /^(?:\[(?:!|\^)?\]?[^\]]+\]|[^[]){5}/u.exec(basename)?.[0];
+
+    if (prefix && minimatch(".env.", prefix, options)) return true;
+  }
 
   return basename !== ".env.example" && /(?:^|[/\\{,*?])\.env(?:$|[.*?{[},])/iu.test(pattern);
 }
@@ -351,7 +363,21 @@ function executable(words: string[]) {
 
       if (flag === "--") break;
 
-      if (values.has(flag)) i++;
+      if (flag.startsWith("--")) {
+        if (values.has(flag)) i++;
+
+        continue;
+      }
+
+      // The first value-taking short option consumes the rest of its
+      // bundle, or the following word when it ends the bundle.
+      for (let j = 1; j < flag.length; j++) {
+        if (!values.has(`-${flag[j]}`)) continue;
+
+        if (j === flag.length - 1) i++;
+
+        break;
+      }
     }
   }
 }
