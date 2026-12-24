@@ -315,12 +315,18 @@ function addsPackage(words: string[]) {
 
   const args: string[] = [];
   let globalInstall = false;
+  let cargoList = false;
+  let optionsEnded = false;
   let possibleValues = 0;
   let mayTakeValue = false;
 
   for (let i = start; i < words.length; i++) {
     const word = words[i];
     const npmBundle = manager === "npm" && npmShortFlags.test(word);
+
+    if (word === "--") optionsEnded = true;
+
+    if (manager === "cargo" && !optionsEnded && word === "--list") cargoList = true;
 
     if (
       word === "-g" ||
@@ -371,6 +377,8 @@ function addsPackage(words: string[]) {
   }
 
   for (let index = 0; index <= possibleValues; index++) {
+    if (cargoList && args[index] === "install") continue;
+
     if (installVerb(manager, args, index, globalInstall)) return true;
   }
 
