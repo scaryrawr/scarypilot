@@ -1,3 +1,4 @@
+import { lstatSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
@@ -156,6 +157,32 @@ function shellWords(command: string, shell: "posix" | "windows" | "powershell") 
     }
 
     started = true;
+
+    if (shell === "posix" && !quote && char === "$" && (next === "'" || next === '"')) {
+      quote = next === "'" ? "$'" : next;
+      quoted = true;
+      i++;
+      continue;
+    }
+
+    if (quote === "$'") {
+      if (char === "'") quote = "";
+      else if (char === "\\" && next) {
+        const code =
+          /^(?:x([\da-fA-F]{1,2})|([0-7]{1,3})|u([\da-fA-F]{1,4})|U([\da-fA-F]{1,8}))/u.exec(
+            command.slice(i + 1),
+          );
+
+        if (code) {
+          const value = Number.parseInt(code[1] ?? code[2] ?? code[3] ?? code[4], code[2] ? 8 : 16);
+
+          word += String.fromCodePoint(Math.min(value, 0x10ffff));
+          i += code[0].length;
+        } else word += command[++i];
+      } else word += char;
+
+      continue;
+    }
 
     if (char === quote) quote = "";
     else if (!quote && (char === "'" || char === '"')) {
@@ -320,6 +347,19 @@ function addsPackage(words: string[]) {
 
   const args: string[] = [];
   let globalInstall = false;
+  let globalLocation = false;
+
+  if (manager === "npm") {
+    for (const assignment of words.slice(0, start - 1)) {
+      const option = assignment.toLowerCase();
+
+      if (option.startsWith("npm_config_global=")) globalInstall = !/=(?:false|0|)$/u.test(option);
+
+      if (option.startsWith("npm_config_location="))
+        globalLocation = option === "npm_config_location=global";
+    }
+  }
+
   let cargoList = false;
   let optionsEnded = false;
   let possibleValues = 0;
@@ -331,22 +371,33 @@ function addsPackage(words: string[]) {
 
     if (word === "--") optionsEnded = true;
 
-    if (manager === "cargo" && !optionsEnded && word === "--list") cargoList = true;
+    if (optionsEnded) {
+      if (word !== "--") args.push(word);
+
+      continue;
+    }
+
+    if (manager === "cargo" && word === "--list") cargoList = true;
+
+    if (manager === "npm" && ["--no-global", "--global=false", "--local"].includes(word))
+      globalInstall = false;
+
+    if (manager === "npm" && /^(?:-L|--location)=/u.test(word))
+      globalLocation = word.endsWith("=global");
 
     if (
       word === "-g" ||
       (npmBundle && word.includes("g")) ||
-      (manager === "npm" && word === "-L=global") ||
       word === "--global" ||
       word === "--global=true" ||
-      word === "--location=global"
+      (manager !== "npm" && word === "--location=global")
     )
       globalInstall = true;
 
     if (manager === "npm" && (word === "--location" || (npmBundle && word.endsWith("L")))) {
       mayTakeValue = false;
 
-      if (words[++i] === "global") globalInstall = true;
+      globalLocation = words[++i] === "global";
 
       continue;
     }
@@ -384,7 +435,7 @@ function addsPackage(words: string[]) {
   for (let index = 0; index <= possibleValues; index++) {
     if (cargoList && args[index] === "install") continue;
 
-    if (installVerb(manager, args, index, globalInstall)) return true;
+    if (installVerb(manager, args, index, globalInstall || globalLocation)) return true;
   }
 
   return false;
@@ -444,6 +495,7 @@ interface EditPolicy {
   directory: string;
   project: string;
   askManifests?: boolean;
+  remote?: boolean;
 }
 
 const temporary = [tmpdir()];
@@ -452,18 +504,42 @@ if (process.platform !== "win32") temporary.push("/tmp");
 
 if (process.platform === "darwin") temporary.push("/private/tmp", `/private${tmpdir()}`);
 
+// Resolve existing ancestors of new files. A dangling link or inaccessible
+// parent is ambiguous, so leave that edit for the user to review.
+function canonical(file: string) {
+  let parent = path.resolve(file);
+
+  try {
+    while (!lstatSync(parent, { throwIfNoEntry: false })) {
+      const next = path.dirname(parent);
+
+      if (next === parent) return;
+
+      parent = next;
+    }
+
+    return path.resolve(realpathSync.native(parent), path.relative(parent, path.resolve(file)));
+  } catch {
+    return;
+  }
+}
+
 function reviewManifest(file: string, policy: EditPolicy) {
   if (!manifests.test(file)) return false;
 
   if (policy.askManifests !== undefined) return policy.askManifests;
 
   // Machine-qualified resources cannot be checked against local directories.
-  if (/^[^/\\:]+:/u.test(file) && !path.isAbsolute(file)) return true;
+  if (policy.remote || (/^[^/\\:]+:/u.test(file) && !path.isAbsolute(file))) return true;
 
-  const absolute = path.resolve(policy.directory, file);
+  const absolute = canonical(path.resolve(policy.directory, file));
 
-  return ![policy.directory, policy.project, ...temporary].some((root) => {
-    if (!root || path.resolve(root) === path.parse(path.resolve(root)).root) return false;
+  if (!absolute) return true;
+
+  return ![policy.directory, policy.project, ...temporary].some((directory) => {
+    const root = directory && canonical(directory);
+
+    if (!root || root === path.parse(root).root) return false;
 
     const relative = path.relative(root, absolute);
 

@@ -126,6 +126,10 @@ test("sibling grep paths retain relative deny resources and external authorizati
   });
 
   assert.deepEqual(boundaries, [shared]);
+  assert.deepEqual(
+    await grepTargets({ path: "../private/.env" }, app, assert.fail, undefined, root),
+    files,
+  );
   assert.deepEqual(files, [
     path.join(root, "private/.env"),
     "../private/.env",
@@ -158,6 +162,10 @@ test("explicit shell references to private dotenv files ask", () => {
 
   for (const command of [
     "cat '.env'",
+    "cat $'.env'",
+    'cat $".env"',
+    "cat $'\\x2eenv'",
+    "cat $'\\056env'",
     "source ./app/.env.local",
     "node --env-file=.env main.js",
     "cat <.env",
@@ -260,6 +268,10 @@ test("global and user-wide installs ask even with manifest checks disabled", () 
   for (const command of [
     "npm install -g",
     "npm install -gf",
+    "npm_config_global=true npm install",
+    "env NPM_CONFIG_GLOBAL=true npm install",
+    "npm_config_location=global npm install",
+    "npm_config_global=false npm install -g",
     "npm -fg install",
     "npm i -sgf",
     "npm install -L global",
@@ -292,6 +304,10 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     "npm list -g",
     "npm list -gf",
     "npm install -sf",
+    "npm_config_global=true npm install --no-global",
+    "npm_config_global=true npm install --global=false",
+    "npm_config_location=global npm install --location=project",
+    "npm_config_global=true npm list",
     "npm install -reg https://registry.npmjs.org",
     "npm install -fC app",
     "npm -sf run add",
@@ -350,6 +366,22 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
   check("shell", ["bun add demo"], "deny", "deny");
   check("read", [".env.example"], "ask", "ask");
   check("grep", [".env"], "allow");
+});
+
+test("manifest checks resolve symlinks before allowing new files", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "permissions-"));
+
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await symlink(path.parse(root).root, path.join(root, "linked"), "junction");
+
+  const event = {
+    action: "edit",
+    resources: ["linked/new-directory/package.json"],
+    effect: "allow",
+  };
+
+  evaluate(event, { directory: root, project: root });
+  assert.equal(event.effect, "ask");
 });
 
 test("manifest approval is optional and independent of shell checks", () => {

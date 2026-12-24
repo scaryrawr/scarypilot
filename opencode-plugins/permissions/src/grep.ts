@@ -21,6 +21,7 @@ export async function grepTargets(
   directory: string | undefined,
   authorizeExternal: (directory: string) => Promise<void>,
   home = homedir(),
+  project = directory,
 ) {
   if (!input || typeof input !== "object") return [];
 
@@ -52,8 +53,17 @@ export async function grepTargets(
   const absolute = await realpath(requestedPath);
   const file = (await stat(absolute)).isFile();
 
-  if (path.isAbsolute(resource(root, absolute)))
-    await authorizeExternal(file ? path.dirname(absolute) : absolute);
+  const outside = path.isAbsolute(resource(root, absolute));
+
+  if (outside) {
+    const projectRoot = project && project !== directory ? await realpath(project) : root;
+
+    if (
+      projectRoot === path.parse(projectRoot).root ||
+      path.isAbsolute(resource(projectRoot, absolute))
+    )
+      await authorizeExternal(file ? path.dirname(absolute) : absolute);
+  }
 
   const files = new Set<string>();
 

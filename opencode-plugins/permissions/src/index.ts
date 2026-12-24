@@ -9,6 +9,7 @@ export default Plugin.define({
     const policy = {
       directory: ctx.location.directory,
       project: ctx.location.project.directory,
+      remote: Boolean(ctx.location.workspaceID),
       askManifests:
         typeof ctx.options.askManifests === "boolean" ? ctx.options.askManifests : undefined,
     };
@@ -40,14 +41,19 @@ export default Plugin.define({
 
         const root = machines || ctx.location.workspaceID ? undefined : ctx.location.directory;
 
-        const resources = await grepTargets(input, root, (directory) =>
-          ctx.permission.assert({
-            action: "external_directory",
-            resources: [`${directory}/*`],
-            sessionID,
-            agent,
-            source,
-          }),
+        const resources = await grepTargets(
+          input,
+          root,
+          (directory) =>
+            ctx.permission.assert({
+              action: "external_directory",
+              resources: [`${directory}/*`],
+              sessionID,
+              agent,
+              source,
+            }),
+          undefined,
+          policy.project,
         );
 
         if (!resources.length) return;
