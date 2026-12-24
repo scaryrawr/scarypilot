@@ -25,6 +25,10 @@ test("dotenv reads follow host policy", () => {
   }
 });
 
+function aliases(root, ...names) {
+  return names.flatMap((name) => [path.join(root, name), name]);
+}
+
 test("explicit grep includes check concrete paths under the search root", async (t) => {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "permissions-"));
   const targets = (input) => grepTargets(input, root, assert.fail);
@@ -40,42 +44,49 @@ test("explicit grep includes check concrete paths under the search root", async 
   ])
     await writeFile(path.join(root, file), "");
 
-  assert.deepEqual(await targets({ path: "config", include: ".env.production" }), [
-    "config/.env.production",
-  ]);
-  assert.deepEqual(await targets({ path: "config", include: "**/.env.*" }), [
-    "config/.env.production",
-    "config/sub/.env.local",
-  ]);
-  assert.deepEqual(await targets({ path: "config/sub/../.env.production" }), [
-    "config/.env.production",
-  ]);
-  assert.deepEqual(await targets({ include: "config/sub/.env.*" }), ["config/sub/.env.local"]);
-  assert.deepEqual(await targets({ include: "{config,other}/sub/.env.*" }), [
-    "config/sub/.env.local",
-  ]);
+  const production = "config/.env.production";
+  const local = "config/sub/.env.local";
+
+  assert.deepEqual(
+    await targets({ path: "config", include: ".env.production" }),
+    aliases(root, production),
+  );
+  assert.deepEqual(
+    await targets({ path: "config", include: "**/.env.*" }),
+    aliases(root, production, local),
+  );
+  assert.deepEqual(
+    await targets({ path: "config/sub/../.env.production" }),
+    aliases(root, production),
+  );
+  assert.deepEqual(await targets({ include: "config/sub/.env.*" }), aliases(root, local));
+  assert.deepEqual(await targets({ include: "{config,other}/sub/.env.*" }), aliases(root, local));
   assert.deepEqual(await targets({ pattern: ".env", include: ".env.example" }), []);
 
   await writeFile(path.join(root, "config/.env"), "");
 
+  const denied = path.join(root, "config/.env");
+  const resources = await targets({ include: "config/.env" });
+
+  assert.ok(resources.includes(denied), "absolute read deny must match an in-project grep");
+
   for (const suffix of ["/", "/.", "/nested/..", "//./"]) {
     const input = { path: `config/.env${suffix}` };
 
-    assert.deepEqual(await targets(input), ["config/.env"]);
+    assert.deepEqual(await targets(input), aliases(root, "config/.env"));
     await assert.rejects(grepTargets(input, undefined, assert.fail), /native read/u);
   }
 
   for (const include of [".env*", "**/.env*"]) {
-    assert.deepEqual((await targets({ path: "config", include })).sort(), [
-      "config/.env",
-      "config/.env.production",
-      "config/sub/.env.local",
-    ]);
+    assert.deepEqual(
+      (await targets({ path: "config", include })).sort(),
+      aliases(root, "config/.env", production, local).sort(),
+    );
   }
 
   assert.deepEqual(
     await grepTargets({ path: "~/.env" }, root, assert.fail, path.join(root, "config")),
-    ["config/.env"],
+    aliases(root, "config/.env"),
   );
 });
 
@@ -88,13 +99,13 @@ test("grep checks hidden paths under both the directory alias and its destinatio
   await writeFile(path.join(shared, "config/.hidden/.env.local"), "");
   await writeFile(path.join(shared, ".env"), "");
   await symlink(shared, path.join(root, "private"), "junction");
-  assert.deepEqual(await grepTargets({ path: "private", include: ".env" }, root, assert.fail), [
-    "private/.env",
-    "shared/.env",
-  ]);
+  assert.deepEqual(
+    await grepTargets({ path: "private", include: ".env" }, root, assert.fail),
+    aliases(root, "private/.env", "shared/.env"),
+  );
   assert.deepEqual(
     await grepTargets({ path: "private", include: "config/**/.env*" }, root, assert.fail),
-    ["private/config/.hidden/.env.local", "shared/config/.hidden/.env.local"],
+    aliases(root, "private/config/.hidden/.env.local", "shared/config/.hidden/.env.local"),
   );
 });
 
@@ -188,6 +199,9 @@ test("package additions prompt across managers and workspace flags", () => {
     "npm in\\stall demo",
     "C:\\tools\\npm.cmd install demo",
     "& npm.cmd install demo",
+    "npm `\n install lodash",
+    "npm `\r\n install lodash",
+    'npm "in`\r\nstall" lodash',
     "& 'C:\\Program Files\\nodejs\\npm.ps1' install demo",
     '&"npm.cmd" install demo',
     ". ./npm.ps1 install demo",
@@ -301,6 +315,7 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     "npm install --fetch-retry-factor 2",
     "npm --silent run install demo",
     "& npm.ps1 list",
+    "npm 'in`\nstall' lodash",
     "python3.12 -m pip list",
     "python -m pip --log install list",
     "python script.py -m pip install demo",

@@ -48,7 +48,7 @@ export async function grepTargets(
       ? path.join(home, target.slice(2))
       : target;
 
-  const requestedPath = path.resolve(root, expanded);
+  const requestedPath = path.resolve(directory, expanded);
   const absolute = await realpath(requestedPath);
   const file = (await stat(absolute)).isFile();
 
@@ -57,13 +57,18 @@ export async function grepTargets(
 
   const files = new Set<string>();
 
+  const paths = [
+    { base: requestedPath, location: directory },
+    { base: absolute, location: root },
+  ];
+
   function authorizeBothPaths(relative: string) {
-    for (const base of [requestedPath, absolute]) {
+    for (const { base, location } of paths) {
       const full = path.join(base, relative);
 
       // Siblings within a worktree can have location-relative deny rules.
-      files.add(resource(root, full));
-      files.add(path.relative(root, full).split(path.sep).join("/"));
+      files.add(full);
+      files.add(path.relative(location, full).split(path.sep).join("/"));
     }
   }
 

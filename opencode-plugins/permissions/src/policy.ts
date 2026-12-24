@@ -100,7 +100,7 @@ const uvValues = new Set([
 ]);
 
 // Tokenize only the scanner's individual command, without evaluating expansions.
-function shellWords(command: string, posix: boolean) {
+function shellWords(command: string, shell: "posix" | "windows" | "powershell") {
   const words: string[] = [];
   const targets: string[] = [];
   const redirect = /&>>?|>>|>\||>&|<<<|<<-?|<>|<&|[<>]/uy;
@@ -127,8 +127,12 @@ function shellWords(command: string, posix: boolean) {
     const next = command[i + 1];
 
     // A continued line neither ends the current word nor starts a new one.
-    if (char === "\\" && quote !== "'" && next === "\n") {
-      i++;
+    const powershell = shell === "powershell";
+    const escape = char === (powershell ? "`" : "\\") && quote !== "'";
+    const crlf = powershell && next === "\r" && command[i + 2] === "\n";
+
+    if (escape && (next === "\n" || crlf)) {
+      i += crlf ? 2 : 1;
       continue;
     }
 
@@ -158,10 +162,11 @@ function shellWords(command: string, posix: boolean) {
       quote = char;
       quoted = true;
     } else if (
-      char === "\\" &&
-      quote !== "'" &&
+      escape &&
       next &&
-      (/["`$\\]/u.test(next) || (!quote && (posix || /[\s'<>&]/u.test(next))))
+      (powershell ||
+        /["`$\\]/u.test(next) ||
+        (!quote && (shell === "posix" || /[\s'<>&]/u.test(next))))
     )
       word += command[++i];
     else word += char;
@@ -483,11 +488,15 @@ export function evaluate(
 
   // Permission resources don't identify the shell. Also check the spelling
   // with Windows path separators when POSIX would consume a backslash.
-  const commands = resources.flatMap((command) =>
-    command.includes("\\")
-      ? [shellWords(command, true), shellWords(command, false)]
-      : [shellWords(command, true)],
-  );
+  const commands = resources.flatMap((command) => {
+    const variants = [shellWords(command, "posix")];
+
+    if (command.includes("\\")) variants.push(shellWords(command, "windows"));
+
+    if (command.includes("`")) variants.push(shellWords(command, "powershell"));
+
+    return variants;
+  });
 
   if (
     commands.some(({ words, targets }) =>
