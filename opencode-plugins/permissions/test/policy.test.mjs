@@ -238,6 +238,13 @@ test("manifest approval is optional and independent of shell checks", () => {
   );
   check("edit", ["../package.json", "/workspace/repo-other/package.json"], "ask");
   check("edit", ["../../other/Cargo.toml"], "ask");
+
+  for (const file of ["gpu:/etc/service/package.json", "wrk_demo:~/app/Cargo.toml"]) {
+    check("edit", [file], "ask");
+    check("edit", [file], "allow", "allow", false);
+    check("edit", [file], "ask", "allow", true);
+  }
+
   check("edit", ["../../other/Cargo.toml"], "allow", "allow", false);
   check("edit", ["package.json"], "ask", "ask");
   check("edit", ["package.json"], "deny", "deny");

@@ -258,6 +258,9 @@ function reviewManifest(file: string, policy: EditPolicy) {
 
   if (policy.askManifests !== undefined) return policy.askManifests;
 
+  // Machine-qualified resources cannot be checked against local directories.
+  if (/^[^/\\:]+:/u.test(file) && !path.isAbsolute(file)) return true;
+
   const absolute = path.resolve(policy.directory, file);
 
   return ![policy.directory, policy.project, ...temporary].some((root) => {
