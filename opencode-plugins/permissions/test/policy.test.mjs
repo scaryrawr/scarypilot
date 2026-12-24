@@ -205,6 +205,8 @@ test("explicit shell references to private dotenv files ask", () => {
     "cat ./.env*",
     "cat app/.env[.]local",
     "cat .env{,.local}",
+    "cat .env.{1..1025}",
+    "cat {1..1025}/.env",
     "cat .{env,env.local}",
     "cat .en[v]",
     "cat .en*",
@@ -416,6 +418,8 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     "uv sync",
     "git add package.json",
     "echo npm install foo",
+    "echo {1..1025}",
+    "echo file{1..1025}.txt",
     "yarn run add",
     "npm view foo",
   ])

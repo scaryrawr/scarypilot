@@ -12,6 +12,10 @@ export function isDotenv(path: string) {
 
 // Keep the literal file test separate: glob characters are valid in filenames.
 export function targetsDotenv(pattern: string) {
+  // A numeric range alone cannot spell a dotenv name. Avoid expanding it
+  // even when it appears in an unrelated path or command argument.
+  if (!/[env*?\[]/iu.test(pattern) && !/\{[a-z]\.\.[a-z]/iu.test(pattern)) return false;
+
   if (!pattern.includes("{")) return dotenvPattern(pattern);
 
   // Never decide from a truncated list of alternatives.
@@ -21,6 +25,16 @@ export function targetsDotenv(pattern: string) {
     throw new Error("Narrow the brace pattern before checking permissions.");
 
   return alternatives.some(dotenvPattern);
+}
+
+function shellTargetsDotenv(pattern: string) {
+  try {
+    return targetsDotenv(pattern);
+  } catch {
+    // An oversized or unsupported glob must not abort shell evaluation.
+    // Request review only when it could reference a private file.
+    return /\.(?:\{|[e*?\[])/iu.test(pattern) || /\[\.\]/u.test(pattern);
+  }
 }
 
 function dotenvPattern(pattern: string) {
@@ -727,7 +741,9 @@ export function evaluate(
 
   if (
     commands.some(({ words, targets }) =>
-      [...words, ...targets].some((word) => word.split(/[\s=@<>|;&()`"']+/u).some(targetsDotenv)),
+      [...words, ...targets].some((word) =>
+        word.split(/[\s=@<>|;&()`"']+/u).some(shellTargetsDotenv),
+      ),
     )
   ) {
     event.effect = "ask";
