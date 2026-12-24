@@ -37,6 +37,11 @@ const takesValue = new Set([
 ]);
 
 const npmValues = new Set([
+  "--logs-max",
+  "--replace-registry-host",
+  "--noproxy",
+  "--umask",
+  "--min-release-age",
   "-reg",
   "-c",
   "-m",
@@ -69,6 +74,51 @@ const npmValues = new Set([
   "--node-options",
   "--audit-level",
   "--depth",
+]);
+
+const restoreOptions = new Map([
+  [
+    "pnpm",
+    new Set([
+      "--store-dir",
+      "--virtual-store-dir",
+      "--modules-dir",
+      "--lockfile-dir",
+      "--reporter",
+      "--network-concurrency",
+      "--child-concurrency",
+      "--package-import-method",
+      "--filter-prod",
+      "--config-dir",
+      "--loglevel",
+    ]),
+  ],
+  [
+    "bun",
+    new Set([
+      "--backend",
+      "--cache-dir",
+      "--linker",
+      "--concurrent-scripts",
+      "--network-concurrency",
+      "--minimum-release-age",
+      "--cpu",
+      "--os",
+      "--cafile",
+      "--env-file",
+    ]),
+  ],
+  [
+    "yarn",
+    new Set([
+      "--mode",
+      "--cache-folder",
+      "--modules-folder",
+      "--network-timeout",
+      "--network-concurrency",
+      "--mutex",
+    ]),
+  ],
 ]);
 
 const pipValues = new Set([
@@ -429,6 +479,7 @@ function addsPackage(words: string[]) {
 
       if (
         takesValue.has(word) ||
+        restoreOptions.get(manager)?.has(word) ||
         (npmBundle && /[Ccmw]$/u.test(word)) ||
         (manager === "npm" && npmValues.has(word)) ||
         (manager === "pip" && pipValues.has(word)) ||
@@ -554,7 +605,33 @@ function reviewManifest(file: string, policy: EditPolicy) {
   if (policy.askManifests !== undefined) return policy.askManifests;
 
   // Machine-qualified resources cannot be checked against local directories.
-  if (policy.remote || (/^[^/\\:]+:/u.test(file) && !path.isAbsolute(file))) return true;
+  if (/^[^/\\:]+:/u.test(file) && !path.win32.isAbsolute(file)) return true;
+
+  // Workspace paths belong to another filesystem. Only use the location
+  // roots supplied by the host; local realpath and tmpdir do not apply.
+  if (policy.remote) {
+    const paths = /^[A-Za-z]:[/\\]|^\\\\/u.test(policy.directory) ? path.win32 : path.posix;
+
+    if (
+      !paths.isAbsolute(policy.directory) ||
+      (paths === path.posix && path.win32.isAbsolute(file) && !file.startsWith("/"))
+    )
+      return true;
+
+    const target = paths.resolve(policy.directory, file);
+
+    return ![policy.directory, policy.project].some((root) => {
+      if (!paths.isAbsolute(root) || paths.resolve(root) === paths.parse(root).root) return false;
+
+      const relative = paths.relative(root, target);
+
+      return (
+        relative !== ".." && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative)
+      );
+    });
+  }
+
+  if (path.win32.isAbsolute(file) && !path.isAbsolute(file)) return true;
 
   const absolute = canonical(path.resolve(policy.directory, file));
 

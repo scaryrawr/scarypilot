@@ -272,6 +272,9 @@ test("global and user-wide installs ask even with manifest checks disabled", () 
     "npm --audit false install demo",
     "npm --ignore-scripts true install demo",
     "pnpm recursive add demo",
+    "pnpm install --store-dir cache demo",
+    "bun install --backend copyfile demo",
+    "yarn install --mode skip-build demo",
     "pnpm r install demo",
     "pnpm -r add demo",
     "npm_config_global=true npm install",
@@ -313,6 +316,9 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     "npm --global false install",
     "npm install --audit false",
     "pnpm recursive install",
+    "pnpm install --store-dir cache --reporter append-only",
+    "bun install --backend copyfile",
+    "yarn install --mode skip-build",
     "pnpm r run add",
     "npm_config_global=true npm install --no-global",
     "npm_config_global=true npm install --global=false",
@@ -392,6 +398,24 @@ test("manifest checks resolve symlinks before allowing new files", async (t) => 
 
   evaluate(event, { directory: root, project: root });
   assert.equal(event.effect, "ask");
+});
+
+test("workspace manifests use the workspace roots without local filesystem access", () => {
+  for (const project of ["/repo", "C:/repo"]) {
+    const policy = { project, directory: `${project}/app`, remote: true };
+
+    for (const [file, expected] of [
+      ["package.json", "allow"],
+      ["../package.json", "allow"],
+      ["../../other/package.json", "ask"],
+      ["gpu:/repo/package.json", "ask"],
+    ]) {
+      const event = { action: "edit", resources: [file], effect: "allow" };
+
+      evaluate(event, policy);
+      assert.equal(event.effect, expected, file);
+    }
+  }
 });
 
 test("manifest approval is optional and independent of shell checks", () => {

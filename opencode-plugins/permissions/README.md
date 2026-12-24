@@ -27,7 +27,7 @@ Use an interactive client without `--auto` if you want to review prompts yoursel
 | Read `.env` or `.env.local` | Keep OpenCode’s native read policy (normally ask). `.env.example` is normally allowed. Explicit private dotenv `grep` paths and include patterns are checked against the same read policy. |
 | `cat .env`, `source app/.env.local` | Ask. Shell permissions are separate from file reads. |
 
-By default the plugin adds no prompts to edits within the project, working directory or system temp directory. This also lets a direct manifest edit followed by a restore add dependencies without a plugin prompt. Set `askManifests` to `true` to review every manifest edit or `false` to disable even external manifest prompts:
+Local manifest checks follow symlinks and exempt the project, working directory and system temp directory. In a remote workspace the plugin compares paths against the reported project and working directories without resolving symlinks or assuming a remote temp directory. Machine-qualified manifest paths prompt by default. A direct manifest edit in an exempt directory followed by a restore can add dependencies without a plugin prompt. Unrecognized restore options with separate values may prompt if the value looks like a package. Set `askManifests` to `true` to review every manifest edit or `false` to disable even external manifest prompts:
 
 ```jsonc
 {
