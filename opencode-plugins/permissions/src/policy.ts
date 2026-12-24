@@ -8,6 +8,13 @@ export function isDotenv(path: string) {
   return name === ".env" || (name !== ".env.example" && name.startsWith(".env."));
 }
 
+// Keep the literal file test separate: glob characters are valid in filenames.
+export function targetsDotenv(pattern: string) {
+  const basename = pattern.split(/[/\\]/u).at(-1)?.toLowerCase();
+
+  return basename !== ".env.example" && /(?:^|[/\\{,*?])\.env(?:$|[.*?{[},])/iu.test(pattern);
+}
+
 const manifests =
   /(?:^|[/\\])(?:package\.json|Cargo\.toml|pyproject\.toml|requirements(?:-[\w.-]+)?\.txt|go\.mod|Gemfile|composer\.json|deno\.jsonc?)$/iu;
 
@@ -343,7 +350,7 @@ export function evaluate(
 
   if (
     commands.some(({ words, targets }) =>
-      [...words, ...targets].some((word) => word.split(/[\s=@<>|;&()`"']+/u).some(isDotenv)),
+      [...words, ...targets].some((word) => word.split(/[\s=@<>|;&()`"']+/u).some(targetsDotenv)),
     )
   ) {
     event.effect = "ask";

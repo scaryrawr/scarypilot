@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { ToolHooks } from "@opencode/plugin/promise/tool";
 import { Minimatch } from "minimatch";
-import { isDotenv } from "./policy.ts";
+import { isDotenv, targetsDotenv } from "./policy.ts";
 
 function resource(root: string, target: string) {
   const relative = path.relative(root, target);
@@ -27,12 +27,7 @@ export async function grepTargets(
   const target = "path" in input && typeof input.path === "string" ? input.path : ".";
   const include = "include" in input && typeof input.include === "string" ? input.include : "";
 
-  const basename = path.posix.basename(include);
-
-  const dotenvInclude =
-    !include.startsWith("!") &&
-    basename.toLowerCase() !== ".env.example" &&
-    /(?:^|[/{,*?])\.env(?:$|[.*?{[},])/iu.test(include);
+  const dotenvInclude = !include.startsWith("!") && targetsDotenv(include);
 
   // Check lexical normalization before any filesystem access, including for
   // machine paths whose separator may differ from the server's.
