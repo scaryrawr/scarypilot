@@ -70,6 +70,23 @@ const npmValues = new Set([
   "--depth",
 ]);
 
+const pipValues = new Set([
+  "--python",
+  "--log",
+  "--proxy",
+  "--retries",
+  "--timeout",
+  "--exists-action",
+  "--trusted-host",
+  "--cert",
+  "--client-cert",
+  "--cache-dir",
+  "--keyring-provider",
+  "--use-feature",
+  "--use-deprecated",
+  "--resume-retries",
+]);
+
 const uvValues = new Set([
   "--project",
   "--directory",
@@ -204,6 +221,30 @@ function executable(words: string[]) {
 
     if (!name) return;
 
+    if (name === "python" || name === "py") {
+      // Only the interpreter's module argument delegates to pip. Stop at
+      // scripts, inline code and other modules before inspecting their args.
+      while (words[i]?.startsWith("-")) {
+        const flag = words[i++];
+
+        const module = /^-[bBdEhiIOPqRsStuvVx]*m(.*)$/u.exec(flag);
+
+        if (module) {
+          const target = module[1] || words[i++];
+
+          if (target === "pip") return { manager: "pip", start: i };
+
+          return;
+        }
+
+        if (flag === "--" || flag.startsWith("-c")) return;
+
+        if (flag === "-X" || flag === "-W" || flag === "--check-hash-based-pycs") i++;
+      }
+
+      return;
+    }
+
     if (name === "corepack" && words[i] !== "install") continue;
 
     const values = wrapperValues.get(name);
@@ -306,6 +347,7 @@ function addsPackage(words: string[]) {
         takesValue.has(word) ||
         (npmBundle && /[Ccmw]$/u.test(word)) ||
         (manager === "npm" && npmValues.has(word)) ||
+        (manager === "pip" && pipValues.has(word)) ||
         (manager === "uv" && uvValues.has(word))
       ) {
         i++;
@@ -371,9 +413,6 @@ function installVerb(manager: string, args: string[], index: number, globalInsta
     case "pipx":
     case "gem":
       return verb === "install";
-    case "python":
-    case "py":
-      return verb === "pip" && next === "install";
     case "poetry":
     case "bundle":
       return verb === "add";
