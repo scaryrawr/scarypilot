@@ -136,6 +136,12 @@ test("unverified grep environments reject private targets before touching the ho
 });
 
 test("explicit shell references to private dotenv files ask", () => {
+  const continuation = "\\\n";
+
+  check("shell", [`cat .e${continuation}nv`], "ask");
+  check("shell", [`cat ".e${continuation}nv.local"`], "ask");
+  check("shell", [`cat '.e${continuation}nv'`], "allow");
+
   for (const command of [
     "cat '.env'",
     "source ./app/.env.local",
@@ -152,6 +158,12 @@ test("explicit shell references to private dotenv files ask", () => {
 });
 
 test("package additions prompt across managers and workspace flags", () => {
+  const continuation = "\\\n";
+
+  check("shell", [`npm ${continuation}  install lodash`], "ask");
+  check("shell", [`np${continuation}m ins${continuation}tall lodash`], "ask");
+  check("shell", [`npm install ${continuation} --frozen-lockfile`], "allow");
+
   for (const command of [
     "bun add -d typescript",
     "bun install foo",

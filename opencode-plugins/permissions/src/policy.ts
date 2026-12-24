@@ -95,6 +95,12 @@ function shellWords(command: string) {
     const char = command[i];
     const next = command[i + 1];
 
+    // A continued line neither ends the current word nor starts a new one.
+    if (char === "\\" && quote !== "'" && next === "\n") {
+      i++;
+      continue;
+    }
+
     if (!quote && /\s/u.test(char)) {
       finish();
       continue;
