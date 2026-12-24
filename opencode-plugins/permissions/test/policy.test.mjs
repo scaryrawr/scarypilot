@@ -55,6 +55,13 @@ test("explicit grep includes check concrete paths under the search root", async 
 
   await writeFile(path.join(root, "config/.env"), "");
 
+  for (const suffix of ["/", "/.", "/nested/..", "//./"]) {
+    const input = { path: `config/.env${suffix}` };
+
+    assert.deepEqual(await targets(input), ["config/.env"]);
+    await assert.rejects(grepTargets(input, undefined, assert.fail), /native read/u);
+  }
+
   for (const include of [".env*", "**/.env*"]) {
     assert.deepEqual((await targets({ path: "config", include })).sort(), [
       "config/.env",

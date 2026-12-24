@@ -34,7 +34,11 @@ export async function grepTargets(
     basename.toLowerCase() !== ".env.example" &&
     /(?:^|[/{,*?])\.env(?:$|[.*?{[},])/iu.test(include);
 
-  if (!isDotenv(target) && !dotenvInclude) return [];
+  // Check lexical normalization before any filesystem access, including for
+  // machine paths whose separator may differ from the server's.
+  const targetName = path.posix.basename(path.posix.normalize(target.replaceAll("\\", "/")));
+
+  if (!isDotenv(targetName) && !dotenvInclude) return [];
 
   if (!directory || (/^[^/\\:]+:/u.test(target) && !path.isAbsolute(target))) {
     throw new Error(
