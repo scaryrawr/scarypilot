@@ -16,7 +16,7 @@ export function targetsDotenv(pattern: string) {
 }
 
 const manifests =
-  /(?:^|[/\\])(?:package\.json|Cargo\.toml|pyproject\.toml|requirements(?:-[\w.-]+)?\.txt|go\.mod|Gemfile|composer\.json|deno\.jsonc?)$/iu;
+  /(?:^|[/\\])(?:package\.json|Cargo\.toml|pyproject\.toml|requirements[^/\\]*\.txt|go\.mod|Gemfile|composer\.json|deno\.jsonc?)$/iu;
 
 // OpenCode supplies a resource per scanned command. Keep flags with their
 // values so `npm install --prefix app` remains a restore.

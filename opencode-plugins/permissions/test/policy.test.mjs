@@ -292,7 +292,11 @@ test("manifest approval is optional and independent of shell checks", () => {
     "pyproject.toml",
     "go.mod",
     "requirements-dev.txt",
+    "requirements_dev.txt",
+    "requirements.prod.txt",
+    "requirements.txt",
   ]) {
+    check("edit", [`/external/${path}`], "ask");
     check("edit", ["README.md", path], "allow");
     check("edit", [path], "ask", "allow", true);
     check("edit", [path], "allow", "allow", false);
