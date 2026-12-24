@@ -1,4 +1,5 @@
 import { readdir, realpath, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import type { ToolHooks } from "@opencode/plugin/promise/tool";
 import { isDotenv } from "./policy.ts";
@@ -16,31 +17,48 @@ function resource(root: string, target: string) {
 // following directory symlinks or using the supplied glob as a filesystem path.
 export async function grepTargets(
   input: ToolHooks["execute.before"]["input"],
-  directory: string,
+  directory: string | undefined,
   authorizeExternal: (directory: string) => Promise<void>,
+  home = homedir(),
 ) {
   if (!input || typeof input !== "object") return [];
 
   const target = "path" in input && typeof input.path === "string" ? input.path : ".";
   const include = "include" in input && typeof input.include === "string" ? input.include : "";
 
-  if (!isDotenv(target) && !isDotenv(include)) return [];
+  const dotenvInclude =
+    include.toLowerCase().includes(".env") && path.posix.basename(include) !== ".env.example";
+
+  if (!isDotenv(target) && !dotenvInclude) return [];
+
+  if (!directory || (/^[^/\\:]+:/u.test(target) && !path.isAbsolute(target))) {
+    throw new Error(
+      "Cannot verify dotenv grep paths in this environment. Use the native read tool for a specific file.",
+    );
+  }
 
   const root = await realpath(directory);
-  const absolute = await realpath(path.resolve(root, target));
+
+  const expanded =
+    target === "~" || target.startsWith("~/") || target.startsWith(`~${path.sep}`)
+      ? path.join(home, target.slice(2))
+      : target;
+
+  const requestedPath = path.resolve(root, expanded);
+  const absolute = await realpath(requestedPath);
   const file = (await stat(absolute)).isFile();
 
   if (path.isAbsolute(resource(root, absolute)))
     await authorizeExternal(file ? path.dirname(absolute) : absolute);
 
   if (file) {
-    const requested = resource(root, path.resolve(root, target));
+    const requested = resource(root, requestedPath);
     const canonical = resource(root, absolute);
 
     return requested === canonical ? [canonical] : [requested, canonical];
   }
 
-  if (!isDotenv(include)) return [];
+  if (!dotenvInclude) return [];
 
   const pattern = include.replace(/^\.?\//u, "");
   const basenameOnly = !include.includes("/") || /^\*\*\/[^/]+$/u.test(pattern);

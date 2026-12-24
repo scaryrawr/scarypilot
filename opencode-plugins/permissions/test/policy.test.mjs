@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { grepTargets } from "../src/grep.ts";
@@ -22,7 +22,7 @@ test("dotenv reads follow host policy", () => {
 });
 
 test("explicit grep includes check concrete paths under the search root", async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), "permissions-"));
+  const root = await mkdtemp(path.join(await realpath(tmpdir()), "permissions-"));
   const targets = (input) => grepTargets(input, root, assert.fail);
 
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -48,6 +48,33 @@ test("explicit grep includes check concrete paths under the search root", async 
   ]);
   assert.deepEqual(await targets({ include: "config/sub/.env.*" }), ["config/sub/.env.local"]);
   assert.deepEqual(await targets({ pattern: ".env", include: ".env.example" }), []);
+
+  await writeFile(path.join(root, "config/.env"), "");
+
+  for (const include of [".env*", "**/.env*"]) {
+    assert.deepEqual((await targets({ path: "config", include })).sort(), [
+      "config/.env",
+      "config/.env.production",
+      "config/sub/.env.local",
+    ]);
+  }
+
+  assert.deepEqual(
+    await grepTargets({ path: "~/.env" }, root, assert.fail, path.join(root, "config")),
+    ["config/.env"],
+  );
+});
+
+test("unverified grep environments reject private targets before touching the host filesystem", async () => {
+  await assert.rejects(
+    grepTargets({ include: "config/.env.local" }, undefined, assert.fail),
+    /native read/u,
+  );
+  await assert.rejects(
+    grepTargets({ path: "remote:~/project", include: "**/.env*" }, ".", assert.fail),
+    /native read/u,
+  );
+  assert.deepEqual(await grepTargets({ include: "*.ts" }, undefined, assert.fail), []);
 });
 
 test("explicit shell references to private dotenv files ask", () => {

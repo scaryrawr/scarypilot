@@ -17,6 +17,14 @@ export default Plugin.define({
       await review?.(event);
     });
 
+    // Machines can change the tool cwd independently of the plugin location.
+    // The server SDK exposes the cd tool but not its per-step working directory.
+    let machines = true;
+
+    await ctx.tool.transform((editor) => {
+      machines = editor.get("cd") !== undefined;
+    });
+
     // The grep permission resource is the query, not the file being searched.
     await ctx.tool.hook(
       "execute.before",
@@ -25,7 +33,9 @@ export default Plugin.define({
 
         const source = { type: "tool" as const, messageID, id };
 
-        const resources = await grepTargets(input, ctx.location.directory, (directory) =>
+        const root = machines || ctx.location.workspaceID ? undefined : ctx.location.directory;
+
+        const resources = await grepTargets(input, root, (directory) =>
           ctx.permission.assert({
             action: "external_directory",
             resources: [`${directory}/*`],
