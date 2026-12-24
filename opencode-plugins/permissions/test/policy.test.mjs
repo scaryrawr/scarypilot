@@ -65,10 +65,16 @@ test("explicit grep includes check concrete paths under the search root", async 
 
   await writeFile(path.join(root, "config/.env"), "");
 
-  for (const include of [".en[v]", ".[e]nv", "[.]env", ".e[n-o]v", ".en?"]) {
+  for (const include of [".en[v]", ".[e]nv", "[.]env", ".e[n-o]v", ".en?", ".e*nv"]) {
     assert.deepEqual(await targets({ include }), aliases(root, "config/.env"));
     await assert.rejects(grepTargets({ include }, undefined, assert.fail), /native read/u);
   }
+
+  assert.deepEqual(await targets({ include: ".e*nv.local" }), aliases(root, local));
+  assert.deepEqual(
+    (await targets({ include: ".en*" })).sort(),
+    aliases(root, "config/.env", production, local, ".env.production").sort(),
+  );
 
   assert.deepEqual(
     await targets({ include: "**/.{env,env.local}" }),
@@ -163,7 +169,16 @@ test("unverified grep environments reject private targets before touching the ho
     /native read/u,
   );
 
-  for (const include of ["*.ts", ".envrc", "vite.env.d.ts", "config/.env.example", "**/.envrc"]) {
+  for (const include of [
+    "*",
+    "**/*",
+    ".*",
+    "*.ts",
+    ".envrc",
+    "vite.env.d.ts",
+    "config/.env.example",
+    "**/.envrc",
+  ]) {
     assert.deepEqual(await grepTargets({ include }, undefined, assert.fail), []);
   }
 });
@@ -192,6 +207,9 @@ test("explicit shell references to private dotenv files ask", () => {
     "cat .env{,.local}",
     "cat .{env,env.local}",
     "cat .en[v]",
+    "cat .en*",
+    "cat .e*nv",
+    "cat .e*nv.local",
     "cat .[e]nv",
     "cat .e[n-o]v.local",
     "cat .e?v.production",

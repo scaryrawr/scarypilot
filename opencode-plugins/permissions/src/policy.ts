@@ -26,16 +26,27 @@ export function targetsDotenv(pattern: string) {
 function dotenvPattern(pattern: string) {
   const basename = pattern.split(/[/\\]/u).at(-1)?.toLowerCase();
 
-  if (basename && /[\[?]/u.test(basename)) {
+  if (basename && /[\[?*]/u.test(basename) && /[env\[?]/u.test(basename)) {
     const options = { dot: true, noext: true, nobrace: true, nonegate: true };
 
     if (minimatch(".env", basename, options)) return true;
 
-    // Match the private prefix independently of arbitrary suffixes such as
-    // .local. A bracket expression counts as one filename character.
-    const prefix = /^(?:\[(?:!|\^)?\]?[^\]]+\]|[^[]){5}/u.exec(basename)?.[0];
+    // A star can consume any part of `.env.`. Try each token boundary
+    // until five non-star characters have consumed the entire prefix.
+    let prefix = "";
+    let fixed = 0;
 
-    if (prefix && minimatch(".env.", prefix, options)) return true;
+    for (const [token] of basename.matchAll(/\[(?:!|\^)?\]?[^\]]+\]|\*+|./gu)) {
+      const star = token.startsWith("*");
+
+      prefix += star ? "*" : token;
+
+      if (!star) fixed++;
+
+      if ((fixed >= 2 || /[env]/u.test(prefix)) && minimatch(".env.", prefix, options)) return true;
+
+      if (fixed === 5) break;
+    }
   }
 
   return basename !== ".env.example" && /(?:^|[/\\{,*?])\.env(?:$|[.*?{[},])/iu.test(pattern);
