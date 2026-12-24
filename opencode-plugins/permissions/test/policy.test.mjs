@@ -237,6 +237,11 @@ test("package additions prompt across managers and workspace flags", () => {
 test("global and user-wide installs ask even with manifest checks disabled", () => {
   for (const command of [
     "npm install -g",
+    "npm install -gf",
+    "npm -fg install",
+    "npm i -sgf",
+    "npm install -L global",
+    "npm install -L=global",
     "npm --global i",
     "sudo npm i -g typescript",
     "npm --location global install",
@@ -263,6 +268,11 @@ test("global and user-wide installs ask even with manifest checks disabled", () 
 test("restores, tests, and unrelated commands preserve host decisions", () => {
   for (const command of [
     "npm list -g",
+    "npm list -gf",
+    "npm install -sf",
+    "npm install -reg https://registry.npmjs.org",
+    "npm install -fC app",
+    "npm -sf run add",
     "npm --location project install",
     "npm install --global=false",
     "yarn global list",

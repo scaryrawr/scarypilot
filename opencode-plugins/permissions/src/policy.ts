@@ -36,6 +36,9 @@ const takesValue = new Set([
 ]);
 
 const npmValues = new Set([
+  "-reg",
+  "-c",
+  "-m",
   "--loglevel",
   "--userconfig",
   "--globalconfig",
@@ -258,6 +261,10 @@ const npmSwitches = new Set([
   "--save-prod",
 ]);
 
+// npm expands a bundle only when every letter is a known shorthand.
+// In particular, -reg is a registry option, not a global install.
+const npmShortFlags = /^-[dqsnacfgLlmpCSBDEOP?Hhvwy]+$/u;
+
 function addsPackage(words: string[]) {
   const program = executable(words);
 
@@ -272,16 +279,19 @@ function addsPackage(words: string[]) {
 
   for (let i = start; i < words.length; i++) {
     const word = words[i];
+    const npmBundle = manager === "npm" && npmShortFlags.test(word);
 
     if (
       word === "-g" ||
+      (npmBundle && word.includes("g")) ||
+      (manager === "npm" && word === "-L=global") ||
       word === "--global" ||
       word === "--global=true" ||
       word === "--location=global"
     )
       globalInstall = true;
 
-    if (manager === "npm" && word === "--location") {
+    if (manager === "npm" && (word === "--location" || (npmBundle && word.endsWith("L")))) {
       mayTakeValue = false;
 
       if (words[++i] === "global") globalInstall = true;
@@ -294,6 +304,7 @@ function addsPackage(words: string[]) {
 
       if (
         takesValue.has(word) ||
+        (npmBundle && /[Ccmw]$/u.test(word)) ||
         (manager === "npm" && npmValues.has(word)) ||
         (manager === "uv" && uvValues.has(word))
       ) {
@@ -301,6 +312,7 @@ function addsPackage(words: string[]) {
       } else if (
         word !== "--" &&
         !word.includes("=") &&
+        !npmBundle &&
         !switches.has(word) &&
         !(manager === "npm" && (word.startsWith("--no-") || npmSwitches.has(word)))
       ) {
