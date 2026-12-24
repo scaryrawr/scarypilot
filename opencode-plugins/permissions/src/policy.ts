@@ -80,7 +80,7 @@ const uvValues = new Set([
 ]);
 
 // Tokenize only the scanner's individual command, without evaluating expansions.
-function shellWords(command: string) {
+function shellWords(command: string, posix: boolean) {
   const words: string[] = [];
   const targets: string[] = [];
   const redirect = /&>>?|>>|>\||>&|<<<|<<-?|<>|<&|[<>]/uy;
@@ -141,7 +141,7 @@ function shellWords(command: string) {
       char === "\\" &&
       quote !== "'" &&
       next &&
-      (/["`$\\]/u.test(next) || (!quote && /[\s'<>&]/u.test(next)))
+      (/["`$\\]/u.test(next) || (!quote && (posix || /[\s'<>&]/u.test(next))))
     )
       word += command[++i];
     else word += char;
@@ -233,6 +233,29 @@ const switches = new Set([
   "-r",
 ]);
 
+const npmSwitches = new Set([
+  "--audit",
+  "--fund",
+  "--force",
+  "-f",
+  "--dry-run",
+  "--json",
+  "--workspaces",
+  "--include-workspace-root",
+  "--foreground-scripts",
+  "--legacy-peer-deps",
+  "--strict-peer-deps",
+  "--prefer-offline",
+  "--prefer-online",
+  "--progress",
+  "--save",
+  "--save-dev",
+  "--save-exact",
+  "--save-optional",
+  "--save-peer",
+  "--save-prod",
+]);
+
 function addsPackage(words: string[]) {
   const program = executable(words);
 
@@ -273,7 +296,12 @@ function addsPackage(words: string[]) {
         (manager === "uv" && uvValues.has(word))
       ) {
         i++;
-      } else if (word !== "--" && !word.includes("=") && !switches.has(word)) {
+      } else if (
+        word !== "--" &&
+        !word.includes("=") &&
+        !switches.has(word) &&
+        !(manager === "npm" && (word.startsWith("--no-") || npmSwitches.has(word)))
+      ) {
         mayTakeValue = true;
       }
     } else if (manager !== "cargo" || !word.startsWith("+")) {
@@ -393,7 +421,13 @@ export function evaluate(
 
   if (action !== "shell") return;
 
-  const commands = resources.map(shellWords);
+  // Permission resources don't identify the shell. Also check the spelling
+  // with Windows path separators when POSIX would consume a backslash.
+  const commands = resources.flatMap((command) =>
+    command.includes("\\")
+      ? [shellWords(command, true), shellWords(command, false)]
+      : [shellWords(command, true)],
+  );
 
   if (
     commands.some(({ words, targets }) =>
