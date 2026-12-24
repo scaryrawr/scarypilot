@@ -51,6 +51,9 @@ test("explicit grep includes check concrete paths under the search root", async 
     "config/.env.production",
   ]);
   assert.deepEqual(await targets({ include: "config/sub/.env.*" }), ["config/sub/.env.local"]);
+  assert.deepEqual(await targets({ include: "{config,other}/sub/.env.*" }), [
+    "config/sub/.env.local",
+  ]);
   assert.deepEqual(await targets({ pattern: ".env", include: ".env.example" }), []);
 
   await writeFile(path.join(root, "config/.env"), "");
@@ -190,6 +193,10 @@ test("package additions prompt across managers and workspace flags", () => {
     "env -i npm install -g typescript",
     "/usr/bin/env -u CI sudo --user root -- npm install -g typescript",
     "npm --loglevel error install lodash",
+    "npm --fetch-retry-factor 2 install lodash",
+    "bun --backend copyfile add demo",
+    "uv --link-mode copy --resolution lowest add demo",
+    "cargo --color always add serde",
     "npm --userconfig 'user config' install lodash",
     'npm --prefix "web app" install demo',
     "npm --prefix web\\ app install demo",
@@ -261,6 +268,8 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     "npm --prefix a\\>b install",
     "uv --project app sync",
     "npm install --loglevel error",
+    "npm install --fetch-retry-factor 2",
+    "npm --silent run install demo",
     "npm install --userconfig 'user config'",
     'npm install --prefix "web app"',
     "npm install --prefix web\\ app",

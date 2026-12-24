@@ -51,6 +51,10 @@ const npmValues = new Set([
   "--otp",
   "--script-shell",
   "--fetch-retries",
+  "--fetch-retry-factor",
+  "--fetch-retry-mintimeout",
+  "--fetch-retry-maxtimeout",
+  "--maxsockets",
   "--fetch-timeout",
   "--cpu",
   "--os",
@@ -211,6 +215,24 @@ function executable(words: string[]) {
   }
 }
 
+const switches = new Set([
+  "--global",
+  "-g",
+  "--verbose",
+  "-v",
+  "--silent",
+  "--quiet",
+  "-q",
+  "--offline",
+  "--frozen-lockfile",
+  "--ignore-scripts",
+  "--no-save",
+  "--yes",
+  "-y",
+  "--recursive",
+  "-r",
+]);
+
 function addsPackage(words: string[]) {
   const program = executable(words);
 
@@ -220,6 +242,8 @@ function addsPackage(words: string[]) {
 
   const args: string[] = [];
   let globalInstall = false;
+  let possibleValues = 0;
+  let mayTakeValue = false;
 
   for (let i = start; i < words.length; i++) {
     const word = words[i];
@@ -233,28 +257,51 @@ function addsPackage(words: string[]) {
       globalInstall = true;
 
     if (manager === "npm" && word === "--location") {
+      mayTakeValue = false;
+
       if (words[++i] === "global") globalInstall = true;
 
       continue;
     }
 
     if (word.startsWith("-")) {
+      mayTakeValue = false;
+
       if (
         takesValue.has(word) ||
         (manager === "npm" && npmValues.has(word)) ||
         (manager === "uv" && uvValues.has(word))
-      )
+      ) {
         i++;
-    } else if (manager !== "cargo" || !word.startsWith("+")) args.push(word);
+      } else if (word !== "--" && !word.includes("=") && !switches.has(word)) {
+        mayTakeValue = true;
+      }
+    } else if (manager !== "cargo" || !word.startsWith("+")) {
+      // Unknown leading flags may be switches or take one value. Check both
+      // interpretations, stopping at the first unambiguous positional word.
+      if (mayTakeValue && args.length === possibleValues) possibleValues++;
+
+      mayTakeValue = false;
+      args.push(word);
+    }
   }
 
-  let [verb, next] = args;
+  for (let index = 0; index <= possibleValues; index++) {
+    if (installVerb(manager, args, index, globalInstall)) return true;
+  }
 
-  if (manager === "yarn" && verb === "workspace") [verb, next] = args.slice(2);
+  return false;
+}
+
+function installVerb(manager: string, args: string[], index: number, globalInstall: boolean) {
+  let verb = args[index];
+  let next = args[index + 1];
+
+  if (manager === "yarn" && verb === "workspace") [verb, next] = args.slice(index + 2, index + 4);
 
   if ((manager === "pnpm" || manager === "yarn" || manager === "composer") && verb === "global") {
     globalInstall = true;
-    [verb, next] = args.slice(1);
+    [verb, next] = args.slice(index + 1, index + 3);
   }
 
   switch (manager) {

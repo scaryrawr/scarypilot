@@ -75,9 +75,11 @@ export async function grepTargets(
 
   if (!dotenvInclude) return [];
 
+  const basenameOnly = !include.includes("/");
+
   const matcher = new Minimatch(include.replace(/^\.?\//u, ""), {
     dot: true,
-    matchBase: !include.includes("/"),
+    matchBase: basenameOnly,
     noext: true,
     nocomment: true,
     nonegate: true,
@@ -93,7 +95,11 @@ export async function grepTargets(
     for (const entry of await readdir(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name);
 
-      if (entry.isDirectory() && entry.name !== ".git") directories.push(full);
+      if (entry.isDirectory() && entry.name !== ".git") {
+        // Basename filters apply everywhere. For path globs, only descend
+        // when the directory matches a possible prefix of the pattern.
+        if (basenameOnly || matcher.match(resource(absolute, full), true)) directories.push(full);
+      }
 
       if (!entry.isFile() || !isDotenv(entry.name)) continue;
 
