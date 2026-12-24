@@ -1,6 +1,6 @@
 # @scarypilot/opencode-permissions
 
-Adds native OpenCode approval prompts for package additions, dependency manifest edits and explicit shell references to private dotenv files. Routine builds and tests keep their existing permissions.
+Adds native OpenCode approval prompts for package additions, external dependency manifest edits and explicit shell references to private dotenv files. Routine project and temporary file edits keep their existing permissions.
 
 ## Install
 
@@ -23,16 +23,16 @@ Use an interactive client without `--auto` if you want to review prompts yoursel
 | `npm install -g` (including the current project), `bun add -g`, `pnpm add --global`, `yarn global add`, `corepack install -g`, `pipx install`, `uv tool install`, `composer global require`, `dotnet tool install`, `brew install` | Ask for global and user-wide installs even when `askManifests` is off. Listing installed packages stays quiet. |
 | `cargo install`, `pip install`, `uv add`, `go get`, `deno add`, `composer require`, `bundle add` | Ask, including installs that could already be present. |
 | `npm ci`, `npm install` without a package, `bun install --frozen-lockfile`, `pnpm install`, `yarn install`, `cargo build`, `bun test` | Keep existing permissions. Restores can still download packages and run scripts. |
-| Direct edits to `package.json`, `Cargo.toml`, `pyproject.toml`, `requirements*.txt`, `go.mod`, `Gemfile`, `composer.json` or `deno.json(c)` | Ask once per permission check, including version and script changes. Lockfiles alone do not trigger this check. |
+| Direct edits to `package.json`, `Cargo.toml`, `pyproject.toml`, `requirements*.txt`, `go.mod`, `Gemfile`, `composer.json` or `deno.json(c)` | Ask only outside the project, working directory and temporary directories. Lockfiles alone do not trigger this check. |
 | Read `.env` or `.env.local` | Keep OpenCode’s native read policy (normally ask). `.env.example` is normally allowed. Explicit private dotenv `grep` paths and include patterns are checked against the same read policy. |
 | `cat .env`, `source app/.env.local` | Ask. Shell permissions are separate from file reads. |
 
-For fewer prompts on manifest edits, replace the plugin string with this entry:
+By default the plugin adds no prompts to edits within the project, working directory or system temp directory. This also lets a direct manifest edit followed by a restore add dependencies without a plugin prompt. Set `askManifests` to `true` to review every manifest edit or `false` to disable even external manifest prompts:
 
 ```jsonc
 {
   "package": "/absolute/path/to/scarypilot/opencode-plugins/permissions",
-  "options": { "askManifests": false }
+  "options": { "askManifests": true }
 }
 ```
 

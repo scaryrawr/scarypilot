@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 
 export function isDotenv(path: string) {
@@ -239,12 +241,43 @@ function addsPackage(words: string[]) {
 
 type Evaluation = Pick<PermissionEvaluation, "action" | "resources" | "effect" | "message">;
 
-export function evaluate(event: Evaluation, askManifests = true) {
+interface EditPolicy {
+  directory: string;
+  project: string;
+  askManifests?: boolean;
+}
+
+const temporary = [tmpdir()];
+
+if (process.platform !== "win32") temporary.push("/tmp");
+
+if (process.platform === "darwin") temporary.push("/private/tmp", `/private${tmpdir()}`);
+
+function reviewManifest(file: string, policy: EditPolicy) {
+  if (!manifests.test(file)) return false;
+
+  if (policy.askManifests !== undefined) return policy.askManifests;
+
+  const absolute = path.resolve(policy.directory, file);
+
+  return ![policy.directory, policy.project, ...temporary].some((root) => {
+    if (!root || path.resolve(root) === path.parse(path.resolve(root)).root) return false;
+
+    const relative = path.relative(root, absolute);
+
+    return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+  });
+}
+
+export function evaluate(
+  event: Evaluation,
+  policy: EditPolicy = { directory: process.cwd(), project: process.cwd() },
+) {
   if (event.effect !== "allow") return;
 
   const { action, resources } = event;
 
-  if (action === "edit" && askManifests && resources.some((path) => manifests.test(path))) {
+  if (action === "edit" && resources.some((file) => reviewManifest(file, policy))) {
     event.effect = "ask";
     event.message ??= "Review this dependency manifest change.";
   }

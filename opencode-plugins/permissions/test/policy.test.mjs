@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { grepTargets } from "../src/grep.ts";
 import { evaluate } from "../src/policy.ts";
 
-function check(action, resources, expected, effect = "allow", askManifests = true) {
+function check(action, resources, expected, effect = "allow", askManifests) {
   const event = { action, resources, effect };
 
-  evaluate(event, askManifests);
+  evaluate(event, {
+    directory: path.resolve("/workspace/repo/app"),
+    project: path.resolve("/workspace/repo"),
+    askManifests,
+  });
   assert.equal(event.effect, expected, `${action}: ${resources.join(", ")}`);
 
   if (effect !== expected) assert.ok(event.message);
@@ -65,6 +69,25 @@ test("explicit grep includes check concrete paths under the search root", async 
   );
 });
 
+test("grep checks hidden paths under both the directory alias and its destination", async (t) => {
+  const root = await mkdtemp(path.join(await realpath(tmpdir()), "permissions-"));
+  const shared = path.join(root, "shared");
+
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(shared, "config/.hidden"), { recursive: true });
+  await writeFile(path.join(shared, "config/.hidden/.env.local"), "");
+  await writeFile(path.join(shared, ".env"), "");
+  await symlink(shared, path.join(root, "private"), "junction");
+  assert.deepEqual(await grepTargets({ path: "private", include: ".env" }, root, assert.fail), [
+    "private/.env",
+    "shared/.env",
+  ]);
+  assert.deepEqual(
+    await grepTargets({ path: "private", include: "config/**/.env*" }, root, assert.fail),
+    ["private/config/.hidden/.env.local", "shared/config/.hidden/.env.local"],
+  );
+});
+
 test("unverified grep environments reject private targets before touching the host filesystem", async () => {
   await assert.rejects(
     grepTargets({ include: "config/.env.local" }, undefined, assert.fail),
@@ -74,7 +97,10 @@ test("unverified grep environments reject private targets before touching the ho
     grepTargets({ path: "remote:~/project", include: "**/.env*" }, ".", assert.fail),
     /native read/u,
   );
-  assert.deepEqual(await grepTargets({ include: "*.ts" }, undefined, assert.fail), []);
+
+  for (const include of ["*.ts", ".envrc", "vite.env.d.ts", "config/.env.example", "**/.envrc"]) {
+    assert.deepEqual(await grepTargets({ include }, undefined, assert.fail), []);
+  }
 });
 
 test("explicit shell references to private dotenv files ask", () => {
@@ -198,11 +224,22 @@ test("manifest approval is optional and independent of shell checks", () => {
     "go.mod",
     "requirements-dev.txt",
   ]) {
-    check("edit", ["README.md", path], "ask");
+    check("edit", ["README.md", path], "allow");
+    check("edit", [path], "ask", "allow", true);
     check("edit", [path], "allow", "allow", false);
     check("read", [path], "allow");
   }
 
   check("edit", ["bun.lock", "package-lock.json", "notpackage.json"], "allow");
+  check(
+    "edit",
+    ["../package.json", "/workspace/repo/sub/Cargo.toml", path.join(tmpdir(), "app/package.json")],
+    "allow",
+  );
+  check("edit", ["../package.json", "/workspace/repo-other/package.json"], "ask");
+  check("edit", ["../../other/Cargo.toml"], "ask");
+  check("edit", ["../../other/Cargo.toml"], "allow", "allow", false);
+  check("edit", ["package.json"], "ask", "ask");
+  check("edit", ["package.json"], "deny", "deny");
   check("shell", ["bun add demo"], "ask", "allow", false);
 });

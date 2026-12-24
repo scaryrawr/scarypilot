@@ -2,6 +2,7 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { ToolHooks } from "@opencode/plugin/promise/tool";
+import { Minimatch } from "minimatch";
 import { isDotenv } from "./policy.ts";
 
 function resource(root: string, target: string) {
@@ -26,8 +27,12 @@ export async function grepTargets(
   const target = "path" in input && typeof input.path === "string" ? input.path : ".";
   const include = "include" in input && typeof input.include === "string" ? input.include : "";
 
+  const basename = path.posix.basename(include);
+
   const dotenvInclude =
-    include.toLowerCase().includes(".env") && path.posix.basename(include) !== ".env.example";
+    !include.startsWith("!") &&
+    basename.toLowerCase() !== ".env.example" &&
+    /(?:^|[/{,*?])\.env(?:$|[.*?{[},])/iu.test(include);
 
   if (!isDotenv(target) && !dotenvInclude) return [];
 
@@ -51,19 +56,31 @@ export async function grepTargets(
   if (path.isAbsolute(resource(root, absolute)))
     await authorizeExternal(file ? path.dirname(absolute) : absolute);
 
-  if (file) {
-    const requested = resource(root, requestedPath);
-    const canonical = resource(root, absolute);
+  const files = new Set<string>();
 
-    return requested === canonical ? [canonical] : [requested, canonical];
+  function authorizeBothPaths(relative: string) {
+    files.add(resource(root, path.join(requestedPath, relative)));
+    files.add(resource(root, path.join(absolute, relative)));
+  }
+
+  if (file) {
+    authorizeBothPaths("");
+
+    return [...files];
   }
 
   if (!dotenvInclude) return [];
 
-  const pattern = include.replace(/^\.?\//u, "");
-  const basenameOnly = !include.includes("/") || /^\*\*\/[^/]+$/u.test(pattern);
+  const matcher = new Minimatch(include.replace(/^\.?\//u, ""), {
+    dot: true,
+    matchBase: !include.includes("/"),
+    noext: true,
+    nocomment: true,
+    nonegate: true,
+    platform: "linux",
+  });
+
   const directories = [absolute];
-  const files = [];
 
   for (const current of directories) {
     if (directories.length > 10000)
@@ -76,12 +93,11 @@ export async function grepTargets(
 
       if (!entry.isFile() || !isDotenv(entry.name)) continue;
 
-      const candidate = basenameOnly ? entry.name : resource(absolute, full);
+      const candidate = resource(absolute, full);
 
-      if (path.matchesGlob(candidate, basenameOnly ? path.posix.basename(pattern) : pattern))
-        files.push(resource(root, full));
+      if (matcher.match(candidate)) authorizeBothPaths(candidate);
     }
   }
 
-  return files;
+  return [...files];
 }

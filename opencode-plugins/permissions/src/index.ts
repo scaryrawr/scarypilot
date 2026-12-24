@@ -6,14 +6,19 @@ import { evaluate } from "./policy.ts";
 export default Plugin.define({
   id: "scarypilot-permissions",
   async setup(ctx) {
-    const askManifests = ctx.options.askManifests !== false;
+    const policy = {
+      directory: ctx.location.directory,
+      project: ctx.location.project.directory,
+      askManifests:
+        typeof ctx.options.askManifests === "boolean" ? ctx.options.askManifests : undefined,
+    };
 
     const review = configureReview(ctx.options, process.env, (input, options) =>
       ctx.experimental.generate.decisions(input, options),
     );
 
     await ctx.permission.hook("evaluate", async (event) => {
-      evaluate(event, askManifests);
+      evaluate(event, policy);
       await review?.(event);
     });
 
