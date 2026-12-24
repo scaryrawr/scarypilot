@@ -66,6 +66,10 @@ test("explicit grep includes check concrete paths under the search root", async 
   await writeFile(path.join(root, "config/.env"), "");
 
   const denied = path.join(root, "config/.env");
+  assert.deepEqual(
+    await targets({ include: "**/.{env,env.local}" }),
+    aliases(root, "config/.env", local),
+  );
   const resources = await targets({ include: "config/.env" });
 
   assert.ok(resources.includes(denied), "absolute read deny must match an in-project grep");
@@ -140,6 +144,11 @@ test("sibling grep paths retain relative deny resources and external authorizati
 
 test("unverified grep environments reject private targets before touching the host filesystem", async () => {
   await assert.rejects(
+    grepTargets({ include: "**/.{env,env.local}" }, undefined, assert.fail),
+    /native read/u,
+  );
+  assert.deepEqual(await grepTargets({ include: "**/*.{ts,js}" }, undefined, assert.fail), []);
+  await assert.rejects(
     grepTargets({ include: "config/.env.local" }, undefined, assert.fail),
     /native read/u,
   );
@@ -175,6 +184,7 @@ test("explicit shell references to private dotenv files ask", () => {
     "cat ./.env*",
     "cat app/.env[.]local",
     "cat .env{,.local}",
+    "cat .{env,env.local}",
     "cat <config/.env?prod",
     "@.env",
     "-d@.env.local",

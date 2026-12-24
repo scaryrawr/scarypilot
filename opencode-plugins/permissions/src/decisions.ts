@@ -133,7 +133,7 @@ function classify(scores: Map<string, number>, threshold: number) {
 
 // Avoid forwarding obvious inline credentials. Shell text can still contain sensitive data.
 const credential =
-  /(?:authorization\s*:|\bbearer\s+|(?:password|passwd|token|api[_-]?key|secret)\s*[=:\s]|:\/\/[^/\s]+@|-----BEGIN [\w ]*PRIVATE KEY)/iu;
+  /(?:authorization\s*:|\bbearer\s+|(?:password|passwd|token|api[_-]?key|secret|access[_-]?key|private[_-]?key|credential)(?:[_-][\w-]*)?["']?[=:\s]|:\/\/[^/\s]+@|-----BEGIN [\w ]*PRIVATE KEY)/iu;
 
 export function configureReview(
   options: PluginOptions,

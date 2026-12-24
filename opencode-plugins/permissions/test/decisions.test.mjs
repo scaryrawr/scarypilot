@@ -39,6 +39,25 @@ test("rules are offline by default and explicit rules mode disables environment 
   );
 });
 
+test("credential assignments with suffixes skip shadow and assisted inference", async () => {
+  const calls = [];
+  const capture = (...args) => calls.push(args);
+
+  for (const decisionMode of ["shadow", "assisted"]) {
+    const review = configureReview({ ...native, decisionMode }, {}, capture, capture, capture);
+
+    for (const command of [
+      "AWS_SECRET_ACCESS_KEY=synthetic-value aws sts get-caller-identity",
+      "export SERVICE_TOKEN_PROD=synthetic",
+      "API_KEY_BACKUP=synthetic make",
+    ]) {
+      await review(shell(command));
+    }
+  }
+
+  assert.deepEqual(calls, []);
+});
+
 test("SystemOne posts directly to the configured API base and logs only scores in shadow mode", async () => {
   const calls = [];
   const logs = [];

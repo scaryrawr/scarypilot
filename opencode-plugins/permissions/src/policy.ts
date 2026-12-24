@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { braceExpand } from "minimatch";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 
 export function isDotenv(path: string) {
@@ -11,6 +12,18 @@ export function isDotenv(path: string) {
 
 // Keep the literal file test separate: glob characters are valid in filenames.
 export function targetsDotenv(pattern: string) {
+  if (!pattern.includes("{")) return dotenvPattern(pattern);
+
+  // Never decide from a truncated list of alternatives.
+  const alternatives = braceExpand(pattern, { braceExpandMax: 1025 });
+
+  if (alternatives.length > 1024)
+    throw new Error("Narrow the brace pattern before checking permissions.");
+
+  return alternatives.some(dotenvPattern);
+}
+
+function dotenvPattern(pattern: string) {
   const basename = pattern.split(/[/\\]/u).at(-1)?.toLowerCase();
 
   return basename !== ".env.example" && /(?:^|[/\\{,*?])\.env(?:$|[.*?{[},])/iu.test(pattern);
