@@ -61,6 +61,9 @@ jobs:
       - name: Typecheck all plugin parts
         run: bun run check
 
+      - name: Test permission rules and decision providers offline
+        run: node --test opencode-plugins/permissions/test/*.test.mjs
+
       - name: Rebuild workspace bundles
         run: bun run build
 
