@@ -379,6 +379,28 @@ function addsPackage(words: string[]) {
 
     if (manager === "cargo" && word === "--list") cargoList = true;
 
+    // npm consumes a separate true/false after boolean options. Keep the
+    // value out of the positional arguments so it cannot hide the verb.
+    const boolean = words[i + 1];
+
+    if (
+      manager === "npm" &&
+      (boolean === "true" || boolean === "false") &&
+      (word === "-g" ||
+        word === "--global" ||
+        word === "--no-global" ||
+        npmSwitches.has(word) ||
+        switches.has(word) ||
+        word.startsWith("--no-"))
+    ) {
+      if (word === "-g" || word === "--global" || word === "--no-global")
+        globalInstall = (boolean === "true") !== (word === "--no-global");
+
+      mayTakeValue = false;
+      i++;
+      continue;
+    }
+
     if (manager === "npm" && ["--no-global", "--global=false", "--local"].includes(word))
       globalInstall = false;
 
@@ -442,6 +464,8 @@ function addsPackage(words: string[]) {
 }
 
 function installVerb(manager: string, args: string[], index: number, globalInstall: boolean) {
+  if (manager === "pnpm" && (args[index] === "recursive" || args[index] === "r")) index++;
+
   let verb = args[index];
   let next = args[index + 1];
 
