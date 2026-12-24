@@ -95,6 +95,31 @@ test("grep checks hidden paths under both the directory alias and its destinatio
   );
 });
 
+test("sibling grep paths retain relative deny resources and external authorization", async (t) => {
+  const root = await mkdtemp(path.join(await realpath(tmpdir()), "permissions-"));
+  const app = path.join(root, "app");
+  const shared = path.join(root, "shared");
+  const boundaries = [];
+
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(app);
+  await mkdir(shared);
+  await writeFile(path.join(shared, ".env"), "");
+  await symlink(shared, path.join(root, "private"), "junction");
+
+  const files = await grepTargets({ path: "../private/.env" }, app, async (dir) => {
+    boundaries.push(dir);
+  });
+
+  assert.deepEqual(boundaries, [shared]);
+  assert.deepEqual(files, [
+    path.join(root, "private/.env"),
+    "../private/.env",
+    path.join(shared, ".env"),
+    "../shared/.env",
+  ]);
+});
+
 test("unverified grep environments reject private targets before touching the host filesystem", async () => {
   await assert.rejects(
     grepTargets({ include: "config/.env.local" }, undefined, assert.fail),
@@ -116,6 +141,8 @@ test("explicit shell references to private dotenv files ask", () => {
     "source ./app/.env.local",
     "node --env-file=.env main.js",
     "cat <.env",
+    "npm install > '.env.local'",
+    "2>>.env.test npm ci",
   ]) {
     check("shell", ["pwd", command], "ask");
   }
@@ -129,6 +156,11 @@ test("package additions prompt across managers and workspace flags", () => {
     "bun add -d typescript",
     "bun install foo",
     "npm i @scope/pkg@latest",
+    "2>/dev/null npm install -g typescript",
+    '2> "build log" npm --prefix "web app" install demo 2>&1',
+    "npm install demo>>install.log",
+    "uv --project app add requests",
+    "uv --project=app add requests",
     "sudo -H npm install -g typescript",
     "sudo -u root npm install -g typescript",
     "env -i npm install -g typescript",
@@ -198,6 +230,12 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     "pnpm install",
     "npm ci",
     "npm install --prefix app",
+    "npm install > install.log",
+    'npm install 2>>"log file" 1>&2',
+    "npm install &>/dev/null",
+    'npm --prefix "a>b" install >out',
+    "npm --prefix a\\>b install",
+    "uv --project app sync",
     "npm install --loglevel error",
     "npm install --userconfig 'user config'",
     'npm install --prefix "web app"',

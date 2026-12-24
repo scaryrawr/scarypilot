@@ -63,8 +63,13 @@ export async function grepTargets(
   const files = new Set<string>();
 
   function authorizeBothPaths(relative: string) {
-    files.add(resource(root, path.join(requestedPath, relative)));
-    files.add(resource(root, path.join(absolute, relative)));
+    for (const base of [requestedPath, absolute]) {
+      const full = path.join(base, relative);
+
+      // Siblings within a worktree can have location-relative deny rules.
+      files.add(resource(root, full));
+      files.add(path.relative(root, full).split(path.sep).join("/"));
+    }
   }
 
   if (file) {

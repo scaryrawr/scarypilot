@@ -56,42 +56,83 @@ const npmValues = new Set([
   "--depth",
 ]);
 
+const uvValues = new Set([
+  "--project",
+  "--directory",
+  "--config-file",
+  "--cache-dir",
+  "--color",
+  "--python",
+  "--index",
+  "--default-index",
+  "--managed-python-preference",
+]);
+
 // Tokenize only the scanner's individual command, without evaluating expansions.
 function shellWords(command: string) {
   const words: string[] = [];
+  const targets: string[] = [];
+  const redirect = /&>>?|>>|>\||>&|<<<|<<-?|<>|<&|[<>]/uy;
+  let redirecting = false;
   let quote = "";
   let word = "";
   let started = false;
+  let quoted = false;
+
+  function finish() {
+    if (!started) return;
+
+    if (redirecting) targets.push(word);
+    else words.push(word);
+
+    word = "";
+    quoted = false;
+    started = false;
+    redirecting = false;
+  }
 
   for (let i = 0; i < command.length; i++) {
     const char = command[i];
     const next = command[i + 1];
 
     if (!quote && /\s/u.test(char)) {
-      if (started) words.push(word);
+      finish();
+      continue;
+    }
 
-      word = "";
+    redirect.lastIndex = i;
+
+    if (!quote && redirect.test(command)) {
+      // Only unquoted digits immediately before the operator are a descriptor.
+      if (!redirecting && !quoted && /^\d+$/u.test(word)) word = "";
+
+      if (word || quoted) finish();
+
       started = false;
+      redirecting = true;
+      i = redirect.lastIndex - 1;
       continue;
     }
 
     started = true;
 
     if (char === quote) quote = "";
-    else if (!quote && (char === "'" || char === '"')) quote = char;
-    else if (
+    else if (!quote && (char === "'" || char === '"')) {
+      quote = char;
+      quoted = true;
+    } else if (
       char === "\\" &&
       quote !== "'" &&
       next &&
-      (/["`$\\]/u.test(next) || (!quote && /[\s']/u.test(next)))
+      (/["`$\\]/u.test(next) || (!quote && /[\s'<>&]/u.test(next)))
     )
       word += command[++i];
     else word += char;
   }
 
-  if (started) words.push(word);
+  finish();
 
-  return words;
+  return { words, targets };
 }
 
 const wrapperValues = new Map([
@@ -185,7 +226,12 @@ function addsPackage(words: string[]) {
     }
 
     if (word.startsWith("-")) {
-      if (takesValue.has(word) || (manager === "npm" && npmValues.has(word))) i++;
+      if (
+        takesValue.has(word) ||
+        (manager === "npm" && npmValues.has(word)) ||
+        (manager === "uv" && uvValues.has(word))
+      )
+        i++;
     } else if (manager !== "cargo" || !word.startsWith("+")) args.push(word);
   }
 
@@ -290,11 +336,13 @@ export function evaluate(
   const commands = resources.map(shellWords);
 
   if (
-    commands.some((words) => words.some((word) => word.split(/[\s=<>|;&()`"']+/u).some(isDotenv)))
+    commands.some(({ words, targets }) =>
+      [...words, ...targets].some((word) => word.split(/[\s=<>|;&()`"']+/u).some(isDotenv)),
+    )
   ) {
     event.effect = "ask";
     event.message ??= "This command references a private .env file.";
-  } else if (commands.some(addsPackage)) {
+  } else if (commands.some(({ words }) => addsPackage(words))) {
     event.effect = "ask";
     event.message ??= "Review this package installation before it runs.";
   }
