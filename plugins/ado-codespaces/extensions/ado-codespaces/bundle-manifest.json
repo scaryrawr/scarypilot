@@ -6,11 +6,11 @@
     "package.json": "c3c67199045038985988fcd868e304a5e2c518d92d49dc6b65254654ddd8ebe5",
     "src/agent-event-inbox.ts": "cf9a64a9569c4bff28c786e1adbff45df4ec02b4e18275921e21b0034d325712",
     "src/extension.ts": "553ad9063c96164e8dae58e8b7e13f19028dc494abfa19bff599519c657318fc",
-    "src/supervisor-client.ts": "4bfba46b50c96c6fa6c330d7f71383b082aa31116fbcbc1084c9b7c4d1b7cf61",
+    "src/supervisor-client.ts": "31ba7bffe98d71b7e1635760de4a0079e521491f97d052c0754829efa412a93e",
     "src/tools.ts": "11345e89a3056a7e84940c48adfb4a127f9163ae076847d8d0ff6bf4646f86f7",
     "tsdown.config.mjs": "a44c5d47e261163227db70cf4cb3c4bca2c5aa2747b88a79cfd6754bb376d1d5"
   },
   "outputs": {
-    "dist/extension.mjs": "f734dbe1d659466fa87cf148b1cc3a64469ce88a20606465a03afc281379abe5"
+    "dist/extension.mjs": "98f3d385512f2d26b98477f95b1f308d32520ce69090ef4ea7ecf41c0a65ea15"
   }
 }

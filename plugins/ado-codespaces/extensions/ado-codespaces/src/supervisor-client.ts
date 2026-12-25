@@ -131,6 +131,8 @@ export class SupervisorRequestError extends Error {
   }
 }
 
+const EXIT_DRAIN_MS = 1_000;
+
 export class SupervisorClient {
   readonly child: SupervisorProcess | null;
   readonly pending = new Map<string, PendingResponse>();
@@ -147,6 +149,7 @@ export class SupervisorClient {
   private cleanupComplete = false;
   private shutdownPromise: Promise<void> | undefined;
   private failure: Error | undefined;
+  private exitDrainTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     options: {
@@ -309,13 +312,18 @@ export class SupervisorClient {
     this.acceptingRequests = false;
     const exitCode = typeof code === "number" || code === null ? code : "unknown";
     const exitSignal = typeof signal === "string" || signal === null ? signal : "unknown";
-    this.failure ??= new Error(
+    const failure = (this.failure ??= new Error(
       `Supervisor exited before responding (code=${String(exitCode)}, signal=${String(exitSignal)})`,
-    );
+    ));
+
+    // A descendant holding the inherited pipes open can delay "close" indefinitely.
+    this.exitDrainTimer = setTimeout(() => this.rejectPending(failure), EXIT_DRAIN_MS);
+    this.exitDrainTimer.unref?.();
   }
 
   // Responses written before exit may still be buffered in stdout until "close".
   private onProcessClose(): void {
+    clearTimeout(this.exitDrainTimer);
     this.exited = true;
     this.acceptingRequests = false;
     this.appendStdout(`${this.stdoutDecoder.end()}\n`);

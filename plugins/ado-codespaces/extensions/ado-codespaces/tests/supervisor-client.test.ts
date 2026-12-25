@@ -175,6 +175,26 @@ describe("SupervisorClient", () => {
     expect(client.pending.size).toBe(0);
   });
 
+  it("rejects unanswered requests when close never follows exit", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const fake = new FakeSupervisor();
+      const client = new SupervisorClient({ spawnFactory: fake.spawn });
+      const rejection = expect(client.request("unanswered", {})).rejects.toThrow(
+        "Supervisor exited before responding",
+      );
+
+      fake.processEvents.emit("exit", 0, null);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await rejection;
+      expect(client.pending.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("decodes UTF-8 code points split across stdout chunks", async () => {
     const fake = new FakeSupervisor();
     const client = new SupervisorClient({ spawnFactory: fake.spawn });

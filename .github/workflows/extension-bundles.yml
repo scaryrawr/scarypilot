@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - ".github/workflows/extension-bundles.yml"
+      - "package.json"
+      - "bun.lock"
+      - "bunfig.toml"
       - "tools/check-extension-bundles.mjs"
       - "tools/bundle-hash.mjs"
       - "tools/bundle-hash.test.mjs"
@@ -22,6 +25,9 @@ on:
       - main
     paths:
       - ".github/workflows/extension-bundles.yml"
+      - "package.json"
+      - "bun.lock"
+      - "bunfig.toml"
       - "tools/check-extension-bundles.mjs"
       - "tools/bundle-hash.mjs"
       - "tools/bundle-hash.test.mjs"
