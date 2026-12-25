@@ -1,71 +1,35 @@
 import { Plugin } from "@opencode/plugin";
 import { configureReview } from "./decisions.ts";
-import { grepTargets } from "./grep.ts";
-import { evaluate } from "./policy.ts";
+
+// Only common direct invocations. Leave wrappers, aliases and option syntax
+// to the decision model; OpenCode supplies one resource per scanned command.
+const additions = [
+  /^(?:npm|pnpm|bun|yarn)\s+(?:add\b|(?:i|install)\s+(?:[^-\s]|-g\b|--global\b))/u,
+  /^(?:yarn\s+global\s+add|(?:cargo|uv)\s+add|(?:pip3?|pipx|brew|cargo|uv\s+tool)\s+install)\b/u,
+];
 
 export default Plugin.define({
   id: "scarypilot-permissions",
   async setup(ctx) {
-    const policy = {
-      directory: ctx.location.directory,
-      project: ctx.location.project.directory,
-      remote: Boolean(ctx.location.workspaceID),
-      askManifests:
-        typeof ctx.options.askManifests === "boolean" ? ctx.options.askManifests : undefined,
-    };
-
     const review = configureReview(ctx.options, process.env, (input, options) =>
       ctx.experimental.generate.decisions(input, options),
     );
 
-    // Machines can change the tool cwd independently of the plugin location.
-    // The server SDK exposes the cd tool but not its per-step working directory.
-    let machines = true;
-
-    await ctx.tool.transform((editor) => {
-      machines = editor.get("cd") !== undefined;
-    });
-
     await ctx.permission.hook("evaluate", async (event) => {
-      evaluate(event, { ...policy, machines });
+      if (event.effect !== "allow") return;
+
+      if (
+        ctx.options.askPackages !== false &&
+        event.action === "shell" &&
+        event.resources.some((command) => additions.some((rule) => rule.test(command.trimStart())))
+      ) {
+        event.effect = "ask";
+        event.message = "Review this package installation.";
+
+        return;
+      }
+
       await review?.(event);
     });
-
-    // The grep permission resource is the query, not the file being searched.
-    await ctx.tool.hook(
-      "execute.before",
-      async ({ tool, input, sessionID, agent, messageID, id }) => {
-        if (tool !== "grep") return;
-
-        const source = { type: "tool" as const, messageID, id };
-
-        const root = machines || ctx.location.workspaceID ? undefined : ctx.location.directory;
-
-        const resources = await grepTargets(
-          input,
-          root,
-          (directory) =>
-            ctx.permission.assert({
-              action: "external_directory",
-              resources: [`${directory}/*`],
-              sessionID,
-              agent,
-              source,
-            }),
-          undefined,
-          policy.project,
-        );
-
-        if (!resources.length) return;
-
-        await ctx.permission.assert({
-          action: "read",
-          resources,
-          sessionID,
-          agent,
-          source,
-        });
-      },
-    );
   },
 });

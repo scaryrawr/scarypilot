@@ -1,4 +1,4 @@
-// Opt-in host integration test: node --test test/live.mjs
+// Opt-in host integration test: node --test tools/live.mjs
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
@@ -15,9 +15,27 @@ import { promisify } from "node:util";
 async function fixture(t, tool, input) {
   let issued = false;
   const results = [];
+  const operations = [];
 
   const server = createServer(async (request, response) => {
     const body = await json(request);
+
+    if (request.url === "/v1/systemone") {
+      operations.push(body.state);
+
+      const answers = Object.fromEntries(
+        Object.keys(body.questions).map((name) => [
+          name,
+          { type: "noul", noul: name === "secrets" ? 0.99 : 0 },
+        ]),
+      );
+
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ model: body.model, answers }));
+
+      return;
+    }
+
     const last = body.messages.at(-1);
 
     if (last?.role === "tool") results.push(last.content);
@@ -61,7 +79,7 @@ async function fixture(t, tool, input) {
   t.after(() => server.close());
   await once(server, "listening");
 
-  return { baseURL: `http://127.0.0.1:${server.address().port}/v1`, results };
+  return { baseURL: `http://127.0.0.1:${server.address().port}/v1`, results, operations };
 }
 
 for (const machines of [false, true]) {
@@ -79,13 +97,16 @@ for (const machines of [false, true]) {
           ? { pattern: "SYNTHETIC", path: "fixture", include: ".en[v]" }
           : { command: "cat fixture/.en[v]", description: "Check synthetic fixture" };
 
-      const { baseURL, results } = await fixture(t, tool, input);
+      const { baseURL, results, operations } = await fixture(t, tool, input);
 
       const config = {
         plugins: [
-          { package: path.resolve(import.meta.dirname, ".."), options: { decisionMode: "rules" } },
+          {
+            package: path.resolve(import.meta.dirname, ".."),
+            options: { decisionMode: "assisted", decisionModel: "test-model", baseURL },
+          },
         ],
-        permission: { shell: "allow", read: { "*": "allow", [file]: "deny" } },
+        permission: { shell: "allow", grep: "allow" },
         provider: {
           fixture: {
             npm: "@ai-sdk/openai-compatible",
@@ -120,9 +141,11 @@ for (const machines of [false, true]) {
       assert.equal(results.length, 1, stderr + stdout);
       assert.doesNotMatch(results[0], /SYNTHETIC_TEST_ONLY/u);
 
-      if (tool === "shell") assert.match(results[0], /cannot ask the user|permission rejected/iu);
-      else if (machines) assert.match(results[0], /Cannot verify dotenv grep paths/u);
-      else assert.match(results[0], /Permission denied: read/u);
+      assert.match(results[0], /cannot ask the user|permission rejected/iu);
+      assert.equal(operations.length, 1);
+      assert.equal(operations[0].action, tool);
+
+      if (tool === "grep") assert.equal(operations[0].include, ".en[v]");
     });
   }
 }

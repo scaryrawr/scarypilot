@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { configureReview } from "../src/decisions.ts";
-import { evaluate } from "../src/policy.ts";
+import plugin from "../src/index.ts";
 
 const model = "clef-flash-oQ4e";
 const native = { decisionProvider: "other", decisionModel: "fast", decisionMode: "assisted" };
@@ -112,9 +112,9 @@ test("SystemOne posts directly to the configured API base and logs only scores i
   assert.equal(init.redirect, "error");
   assert.equal(body.model, model);
   assert.equal(body.truncate, false);
-  assert.deepEqual(body.state, { commands: event.resources });
+  assert.deepEqual(body.state, { action: "shell", resources: event.resources });
   assert.equal(body.questions.loss.type, "noul");
-  assert.deepEqual(logs[0][1].risks, ["software", "system", "loss", "secrets"]);
+  assert.deepEqual(logs[0][1].risks, ["software", "system", "loss", "secrets", "exfiltration"]);
   assert.doesNotMatch(JSON.stringify(logs), /make install|synthetic/u);
 });
 
@@ -141,17 +141,112 @@ test("native provider uses plugin settings over environment and only escalates a
   assert.equal(event.effect, "ask");
   assert.match(event.message, /system/u);
   assert.deepEqual(calls[0].input.model, { providerID: "other", id: "fast" });
-  assert.equal(calls[0].input.questions.length, 4);
+  assert.equal(calls[0].input.questions.length, 5);
   assert.ok(calls[0].options.signal instanceof AbortSignal);
 });
 
-test("mandatory prompts, obvious credentials, non-shell operations and denials never reach inference", async () => {
+test("the registered hook preserves host decisions, protects routine edits and handles common installs", async () => {
+  for (const askPackages of [undefined, false]) {
+    const hooks = new Map();
+    const calls = [];
+
+    await plugin.setup({
+      options: { ...native, askPackages },
+      permission: { hook: (name, handler) => hooks.set(name, handler) },
+      experimental: {
+        generate: {
+          decisions: async ({ questions, input }) => {
+            calls.push(input[0].value);
+
+            return result(questions, 0);
+          },
+        },
+      },
+    });
+    const evaluate = hooks.get("evaluate");
+
+    for (const event of [
+      { ...shell("npm install demo"), effect: "ask" },
+      { ...shell("npm install demo"), effect: "deny" },
+      { ...shell(".env"), action: "read", effect: "ask" },
+      { ...shell("package.json"), action: "edit" },
+      { ...shell("/tmp/example/package.json"), action: "edit" },
+    ]) {
+      const before = { ...event };
+
+      await evaluate(event);
+      assert.deepEqual(event, before);
+    }
+
+    assert.deepEqual(calls, []);
+
+    for (const command of [
+      "npm install demo",
+      "npm install -g demo",
+      "bun add demo",
+      "pnpm add -g demo",
+      "cargo add demo",
+      "pip install demo",
+    ]) {
+      const event = shell(command);
+
+      await evaluate(event);
+      assert.equal(event.effect, askPackages === false ? "allow" : "ask");
+    }
+
+    assert.equal(calls.length, askPackages === false ? 6 : 0);
+
+    for (const command of [
+      "npm install",
+      "npm ci",
+      "bun install --frozen-lockfile",
+      "git status",
+    ]) {
+      const event = shell(command);
+
+      await evaluate(event);
+      assert.equal(event.effect, "allow");
+    }
+  }
+});
+
+test("searches and configured actions send only permitted fields", async () => {
+  const calls = [];
+
+  const review = configureReview(
+    { ...native, decisionActions: ["grep", "glob", "docs_lookup"] },
+    {},
+    async ({ questions, input }) => {
+      calls.push(input[0].value);
+
+      return result(questions, 1);
+    },
+  );
+
+  for (const action of ["grep", "glob", "docs_lookup"]) {
+    const event = {
+      ...shell("query"),
+      action,
+      metadata: { path: "src", include: ".env", content: "private" },
+    };
+
+    await review(event);
+    assert.equal(event.effect, "ask");
+  }
+
+  assert.deepEqual(calls, [
+    { action: "grep", resources: ["query"], path: "src", include: ".env" },
+    { action: "glob", resources: ["query"], path: "src", include: ".env" },
+    { action: "docs_lookup", resources: ["query"] },
+  ]);
+});
+
+test("obvious credentials, unconfigured actions and native prompts never reach inference", async () => {
   let calls = 0;
   const review = configureReview(native, {}, () => calls++, assert.fail, assert.fail);
 
   for (const event of [
-    shell("npm install -g demo"),
-    shell("cat .env"),
+    { ...shell("query"), action: "grep", metadata: { path: "TOKEN=synthetic" } },
     shell("API_KEY=demo make test"),
     shell("curl -H 'Authorization: Bearer example' https://example.org"),
     shell("x".repeat(33000)),
@@ -159,7 +254,6 @@ test("mandatory prompts, obvious credentials, non-shell operations and denials n
     { ...shell(), effect: "deny" },
     { ...shell(), action: "read" },
   ]) {
-    evaluate(event);
     const before = { ...event };
 
     await review(event);

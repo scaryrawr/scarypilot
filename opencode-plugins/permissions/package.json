@@ -1,7 +1,7 @@
 {
   "name": "@scarypilot/opencode-permissions",
-  "version": "0.1.0",
-  "description": "Targeted OpenCode approval prompts with optional decision model review",
+  "version": "0.2.0",
+  "description": "Decision model review of allowed OpenCode operations with optional package prompts",
   "license": "MIT",
   "repository": "https://github.com/scaryrawr/scarypilot",
   "type": "module",
@@ -17,8 +17,7 @@
   },
   "dependencies": {
     "@opencode/plugin": "2.4.3",
-    "@sinclair/typebox": "^0.34.41",
-    "minimatch": "^11.0.3"
+    "@sinclair/typebox": "^0.34.41"
   },
   "devDependencies": {
     "@types/node": "^24.0.0"
