@@ -604,7 +604,11 @@ function installVerb(manager: string, args: string[], index: number, globalInsta
     case "corepack":
       return verb === "install" && globalInstall;
     case "dotnet":
-      return verb === "tool" && next === "install";
+      return (
+        (verb === "tool" && next === "install") ||
+        (verb === "package" && next === "add") ||
+        (verb === "add" && (next === "package" || args[index + 2] === "package"))
+      );
     case "cargo":
       return verb === "add" || verb === "install";
     case "deno":
@@ -664,16 +668,18 @@ function canonical(file: string) {
 }
 
 function reviewManifest(file: string, policy: EditPolicy) {
-  if (!manifests.test(file)) return false;
+  if (policy.askManifests === false) return false;
 
-  if (policy.askManifests !== undefined) return policy.askManifests;
+  const named = manifests.test(file);
 
   // Machine-qualified resources cannot be checked against local directories.
-  if (/^[^/\\:]+:/u.test(file) && !path.win32.isAbsolute(file)) return true;
+  if (/^[^/\\:]+:/u.test(file) && !path.win32.isAbsolute(file)) return named;
 
   // Workspace paths belong to another filesystem. Only use the location
   // roots supplied by the host; local realpath and tmpdir do not apply.
   if (policy.remote) {
+    if (!named || policy.askManifests) return named;
+
     const paths = /^[A-Za-z]:[/\\]|^\\\\/u.test(policy.directory) ? path.win32 : path.posix;
 
     if (
@@ -695,11 +701,15 @@ function reviewManifest(file: string, policy: EditPolicy) {
     });
   }
 
-  if (path.win32.isAbsolute(file) && !path.isAbsolute(file)) return true;
+  if (path.win32.isAbsolute(file) && !path.isAbsolute(file)) return named;
 
   const absolute = canonical(path.resolve(policy.directory, file));
 
-  if (!absolute) return true;
+  if (!absolute) return named;
+
+  if (!named && !manifests.test(absolute)) return false;
+
+  if (policy.askManifests) return true;
 
   return ![policy.directory, policy.project, ...temporary].some((directory) => {
     const root = directory && canonical(directory);

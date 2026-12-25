@@ -282,6 +282,9 @@ test("package additions prompt across managers and workspace flags", () => {
     "yarn global add foo",
     "CI=1 /usr/bin/npm add foo",
     "cargo +nightly add serde",
+    "dotnet add package Example",
+    "dotnet add src/App.csproj package Example",
+    "dotnet package add Example --project src/App.csproj",
     "cargo install --path .",
     "cargo install demo -- --list",
     "cargo install ripgrep",
@@ -412,6 +415,9 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
     "npm run install",
     "bun test",
     "cargo build",
+    "dotnet add reference Library.csproj",
+    "dotnet package list",
+    "dotnet restore",
     "cargo install --list",
     "cargo +stable install --root tools --list",
     "cargo test",
@@ -429,6 +435,21 @@ test("restores, tests, and unrelated commands preserve host decisions", () => {
   check("shell", ["bun add demo"], "deny", "deny");
   check("read", [".env.example"], "ask", "ask");
   check("grep", [".env"], "allow");
+});
+
+test("manifest review recognizes a local file alias with a different name", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "permissions-"));
+
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, "package.json"), "{}");
+  await symlink("package.json", path.join(root, "alias"));
+
+  const event = { action: "edit", resources: ["alias"], effect: "allow" };
+
+  evaluate(event, { directory: root, project: root });
+  assert.equal(event.effect, "allow");
+  evaluate(event, { directory: root, project: root, askManifests: true });
+  assert.equal(event.effect, "ask");
 });
 
 test("manifest checks resolve symlinks before allowing new files", async (t) => {
