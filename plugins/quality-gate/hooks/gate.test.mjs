@@ -566,6 +566,26 @@ test("TypeScript compiler scripts are selected only when they cannot emit", () =
     "named inputs ignore the config's noEmit",
   );
 
+  assert.equal(
+    typecheckFor("tsc-response-file", "tsc --noEmit @args.txt", silent),
+    undefined,
+    "a response file hides its options",
+  );
+  assert.equal(
+    typecheckFor("tsc-extends-cycle", "tsc", {
+      "tsconfig.json": '{ "extends": "./tsconfig.json" }',
+    }),
+    undefined,
+  );
+  assert.ok(
+    typecheckFor("tsc-shared-base", "tsc --noEmit", {
+      "base.json": '{ "compilerOptions": { "strict": true } }',
+      "feature.json": '{ "extends": "./base.json" }',
+      "tsconfig.json": '{ "extends": ["./base.json", "./feature.json"] }',
+    }),
+    "a base shared by sibling extends is not a cycle",
+  );
+
   assert.ok(typecheckFor("tsc-flag", "tsc --noEmit", emitting));
   assert.ok(typecheckFor("tsgo-flag", "tsgo --noEmit", emitting));
   assert.ok(typecheckFor("tsc-config", "tsc", silent));

@@ -396,7 +396,8 @@ interface CommandScope {
 }
 
 /**
- * Read which segments invoke a validator and which directory each path is relative to. Only a
+ * Find the first validator segment, the directory it runs from, and the paths it names, so a
+ * path elsewhere in the command never becomes its target. Only a
  * `cd <dir>` or `pushd <dir>` chained with `&&`, `;`, or a newline is followed; any other
  * directory change makes the command's targets unknown.
  */
@@ -404,8 +405,11 @@ function commandScope(command: string, base: string, root: string): CommandScope
   let directory = base;
   let validatorDirectory: string | undefined;
   const candidates: PathCandidate[] = [];
+  const segments = shellSegments(command);
 
-  for (const { words, operator } of shellSegments(command)) {
+  if (segments.some(({ words }) => shellPathCandidates(words).some(isUrlLike))) return undefined;
+
+  for (const { words, operator } of segments) {
     const [first = "", target, ...rest] = words;
 
     if (DIRECTORY_CHANGES.test(first)) {
@@ -424,12 +428,14 @@ function commandScope(command: string, base: string, root: string): CommandScope
       continue;
     }
 
-    if (validatorDirectory === undefined && isValidatorInvocation(words)) {
+    if (isValidatorInvocation(words)) {
       validatorDirectory = directory;
-    }
 
-    for (const candidate of shellPathCandidates(words))
-      candidates.push({ candidate, base: directory });
+      for (const candidate of shellPathCandidates(words))
+        candidates.push({ candidate, base: directory });
+
+      break;
+    }
   }
 
   return {

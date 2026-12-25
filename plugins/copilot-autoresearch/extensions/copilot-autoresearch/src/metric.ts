@@ -50,7 +50,12 @@ export function isAutoresearchShCommand(command: string): boolean {
     cmd = cmd.replace(/^(?:env|time|nice|nohup)(?:\s+-\S+(?:\s+\d+)?)*\s+/, "");
   } while (cmd !== prev);
 
-  const invocation = /^(?:(?:bash|sh|source)\s+(?:-\w+\s+)*)?/.exec(cmd)?.[0] ?? "";
+  // Only flags that keep the next word a script file: -c/-s/-i/--rcfile would change its meaning.
+  const invocation =
+    /^(?:source\s+|(?:bash|sh)\s+(?:(?:-[euxv]+|-[euxv]*o\s+(?:pipefail|errexit|nounset|xtrace|verbose))\s+)*)?/.exec(
+      cmd,
+    )?.[0] ?? "";
+
   const word = readShellWord(cmd, invocation.length);
 
   if (!word || !isBenchmarkPath(word.value)) return false;
@@ -73,7 +78,7 @@ function isBenchmarkPath(value: string): boolean {
 
 /**
  * Read one literal shell word starting at `start`, resolving quotes and
- * escapes. Returns null when the word contains expansions or operators, so
+ * escapes. Returns null when the word contains unquoted expansions, globs, or operators, so
  * only paths that bash would pass through verbatim are accepted.
  */
 function readShellWord(text: string, start: number): { value: string; end: number } | null {
@@ -114,7 +119,8 @@ function readShellWord(text: string, start: number): { value: string; end: numbe
       if (i + 1 >= text.length) return null;
       value += text[i + 1];
       i += 2;
-    } else if (";&|<>()$`".includes(ch)) {
+    } else if (";&|<>()$`*?[{".includes(ch) || (i === start && "~#".includes(ch))) {
+      // Operators, expansions, globs, braces, and word-initial tilde/comment change what bash runs.
       return null;
     } else {
       value += ch;

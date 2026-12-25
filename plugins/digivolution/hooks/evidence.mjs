@@ -154,13 +154,36 @@ function shellSegments(command) {
 
 const DIRECTORY_CHANGES = /^(?:cd|chdir|pushd|popd|set-location|sl)$/iu;
 
+function confined(candidate, base, root) {
+  if (!candidate || candidate.includes("\0")) return null;
+
+  const resolved = path.resolve(base, candidate);
+  const relative = path.relative(root, resolved);
+
+  return relative.startsWith("..") || path.isAbsolute(relative) ? null : resolved;
+}
+
+function pathCandidates(words) {
+  return words.flatMap((word) => {
+    const token = word.replace(/^["'`([{]+|["'`)\]},;:]+$/gu, "");
+
+    return token.startsWith("./") ||
+      token.startsWith("../") ||
+      token.includes("/") ||
+      /^[\w.-]+\.(?:json|ya?ml|toml|md|js|mjs|cjs|ts|tsx|py|rb|rs|go|java|sh)$/iu.test(token)
+      ? [token]
+      : [];
+  });
+}
+
 /**
- * Returns the directory the first validator in a command runs from, or null when no segment
- * invokes a validator (rather than merely mentioning a validation word) or the directory cannot
- * be followed. Only a `cd <dir>` or `pushd <dir>` chained with `&&`, `;`, or a newline is
- * followed, and it must stay inside `root`.
+ * Returns the absolute target of the first validator in a command: the first repo-local path
+ * that segment names, otherwise the directory it runs from. Returns null when no segment invokes
+ * a validator (rather than merely mentioning a validation word), when the segment only names
+ * paths outside `root`, or when a directory change cannot be followed. Only a `cd <dir>` or
+ * `pushd <dir>` chained with `&&`, `;`, or a newline is followed, and it must stay inside `root`.
  */
-export function validationDirectory(command, base, root) {
+export function validationTarget(command, base, root) {
   let directory = base;
 
   for (const { words, operator } of shellSegments(command)) {
@@ -174,17 +197,26 @@ export function validationDirectory(command, base, root) {
         !/^[-~]|\$/u.test(target) &&
         ["&&", ";", "\n"].includes(operator);
 
-      if (!followable) return null;
+      directory = followable ? confined(target, directory, root) : null;
 
-      directory = path.resolve(directory, target);
-      const relative = path.relative(root, directory);
-
-      if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
+      if (!directory) return null;
 
       continue;
     }
 
-    if (isValidatorInvocation(words)) return directory;
+    if (!isValidatorInvocation(words)) continue;
+
+    const candidates = pathCandidates(words);
+
+    if (candidates.length === 0) return directory;
+
+    for (const candidate of candidates) {
+      const resolved = confined(candidate, directory, root);
+
+      if (resolved) return resolved;
+    }
+
+    return null;
   }
 
   return null;

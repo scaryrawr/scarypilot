@@ -1,8 +1,8 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkRepositoryQuality } from "./repository-quality.mjs";
+import { changedFilesSnapshot, checkRepositoryQuality } from "./repository-quality.mjs";
 
-export function checkStop(input, run) {
+export function checkStop(input, run, settle = changedFilesSnapshot) {
   if (
     !input ||
     typeof input !== "object" ||
@@ -15,7 +15,7 @@ export function checkStop(input, run) {
   // parent that owns their combined work is checked when it stops.
   if (input.agentId ?? input.agent_id ?? input.parentAgentId ?? input.parent_agent_id) return {};
 
-  return checkRepositoryQuality([], run);
+  return checkRepositoryQuality([], run, settle);
 }
 
 async function main() {

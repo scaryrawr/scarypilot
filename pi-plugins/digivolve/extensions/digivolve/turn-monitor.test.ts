@@ -192,6 +192,24 @@ describe("TurnMonitor", () => {
     expect(monitor.hasEvidence).toBe(false);
   });
 
+  it("takes the target only from the validator segment", () => {
+    const recovered = (success: string): boolean => {
+      const monitor = new TurnMonitor();
+      monitor.start("Validate the change.");
+      monitor.recordFailure(
+        "cat ./README.md && cd packages/a && npm test --bad",
+        "Usage: npm test [options]",
+        cwd,
+      );
+      monitor.recordSuccess(success, cwd);
+
+      return monitor.hasEvidence;
+    };
+
+    expect(recovered("cat ./README.md && cd packages/b && npm test")).toBe(false);
+    expect(recovered("cd packages/a && npm test")).toBe(true);
+  });
+
   it("does not split commands at quoted shell operators", () => {
     const monitor = new TurnMonitor();
     monitor.start("Investigate the package.");

@@ -151,6 +151,31 @@ describe("TurnMonitor", () => {
     expect(monitor.claimReflection()).toBe(false);
   });
 
+  it("takes the target only from the validator segment", () => {
+    const recovered = (success: string): boolean => {
+      const monitor = new TurnMonitor();
+      monitor.start("Validate the change.");
+      monitor.recordFailure(
+        {
+          toolName: "bash",
+          toolArgs: { command: "cat ./README.md && cd packages/a && npm test --bad" },
+          workingDirectory: cwd,
+        },
+        "Usage: npm test [options]",
+      );
+      monitor.recordSuccess({
+        toolName: "bash",
+        toolArgs: { command: success },
+        workingDirectory: cwd,
+      });
+
+      return monitor.claimReflection();
+    };
+
+    expect(recovered("cat ./README.md && cd packages/b && npm test")).toBe(false);
+    expect(recovered("cd packages/a && npm test")).toBe(true);
+  });
+
   it("resolves targets from the directory a leading cd enters", () => {
     const failed = "cd src && npx vitest run ./example.test.ts --bad";
     const fromRoot = new TurnMonitor();

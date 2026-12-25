@@ -10,11 +10,11 @@ import {
 
 const root = path.resolve(import.meta.dirname, "..");
 
-function snapshot() {
+export function changedFilesSnapshot() {
   return changeToken(root, changedPaths(root));
 }
 
-export function checkRepositoryQuality(names = [], run = runChecks, settle = snapshot) {
+export function checkRepositoryQuality(names = [], run = runChecks, settle = null) {
   const config = loadConfig(root);
 
   if (!config?.enabled || !config.checks?.length) {
@@ -36,16 +36,16 @@ export function checkRepositoryQuality(names = [], run = runChecks, settle = sna
     command: renderCheck(check, null),
   }));
 
-  const before = settle();
+  const before = settle?.();
   const outcome = run(root, checks, { timeoutSec: config.timeout_sec });
 
   if (outcome.status === "passed" && outcome.results.every((check) => check.status === "passed")) {
     return {};
   }
 
-  // The checks never write files, so changed files that moved during the run mean another writer,
-  // such as a background agent, is still editing. Judge the work once it settles.
-  if (settle() !== before) {
+  // Opt-in for hosts that stop while background agents may still edit: the checks never write
+  // files, so changed files that moved during the run mean another writer is still editing.
+  if (settle && settle() !== before) {
     console.error(
       "Repository checks ran while files were still changing; judging at a later stop.",
     );

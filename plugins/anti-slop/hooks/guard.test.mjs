@@ -489,6 +489,32 @@ describe("anti-slop preToolUse guard", () => {
     );
   });
 
+  it("searches each patch hunk after the previous one", () => {
+    const text = ["function a() {", "  run();", "}", "function a() {", "  run();", "}"].join("\n");
+
+    const hunk = {
+      anchors: ["function a() {"],
+      rows: [
+        { kind: " ", text: "  run();" },
+        { kind: "+", text: "  done();" },
+      ],
+    };
+
+    const { text: projected, touched } = projectedEdit({ hunks: [hunk, hunk] }, text, "pre", false);
+
+    assert.deepEqual([...touched], [3, 7]);
+    assert.deepEqual(projected.split("\n"), [
+      "function a() {",
+      "  run();",
+      "  done();",
+      "}",
+      "function a() {",
+      "  run();",
+      "  done();",
+      "}",
+    ]);
+  });
+
   it("resolves repeated patch context with @@ anchors and end-of-file markers", async () => {
     const cwd = await workspace();
     await mkdir(path.join(cwd, "src"), { recursive: true });

@@ -171,12 +171,14 @@ export function proposedChanges(toolName, args) {
 
 // apply_patch narrows repeated context with `@@ <line>` anchors, each searched after the
 // previous one, and with `*** End of File`, which pins the hunk to the end of the file.
-function locate(lines, fragment, { anchors = [], endOfFile = false } = {}) {
+// Like apply_patch, each hunk is searched from where the previous one ended; a hunk with no
+// match past that point is searched from the top so out-of-order hunks still resolve.
+function locate(lines, fragment, { anchors = [], endOfFile = false } = {}, from = 0) {
   if (fragment.length === 0) throw new Error("edit has no matching context");
 
   let matches = [];
 
-  for (let index = 0; index <= lines.length - fragment.length; index++) {
+  for (let index = from; index <= lines.length - fragment.length; index++) {
     if (fragment.every((line, offset) => line === lines[index + offset])) matches.push(index);
   }
 
@@ -187,7 +189,7 @@ function locate(lines, fragment, { anchors = [], endOfFile = false } = {}) {
   }
 
   if (anchors.length > 0) {
-    let start = -1;
+    let start = from - 1;
 
     for (const anchor of anchors) {
       start = lines.findIndex((line, index) => index > start && line.trim() === anchor.trim());
@@ -200,6 +202,8 @@ function locate(lines, fragment, { anchors = [], endOfFile = false } = {}) {
 
     matches = first === undefined ? [] : [first];
   }
+
+  if (matches.length === 0 && from > 0) return locate(lines, fragment, { anchors, endOfFile });
 
   if (matches.length !== 1) throw new Error(`edit context matched ${matches.length} locations`);
 
@@ -348,12 +352,15 @@ export function projectedEdit(change, text, phase, replaceAll) {
     let lines = text.split(/\r?\n/);
     const touched = new Set();
     const deletionAnchors = new Set();
+    let cursor = 0;
 
     for (const hunk of change.hunks) {
       const before = hunk.rows.filter((row) => row.kind !== "+").map((row) => row.text);
       const after = hunk.rows.filter((row) => row.kind !== "-").map((row) => row.text);
       const source = phase === "pre" ? before : after;
-      const at = locate(lines, source, hunk);
+      const at = locate(lines, source, hunk, cursor);
+
+      cursor = at + after.length;
 
       const edits = editedIndices(before, after);
 

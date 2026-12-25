@@ -123,6 +123,27 @@ test("validation targets follow a leading cd", async () => {
   );
 });
 
+test("an explicit validator target is part of the recovery key", async () => {
+  assert.equal(
+    await usageRecovery("npx vitest run ./a.test.ts --bad", "npx vitest run ./b.test.ts"),
+    undefined,
+  );
+  assert.equal(
+    await usageRecovery(
+      "cd src && npx vitest run ./a.test.ts --bad",
+      "npx vitest run src/a.test.ts",
+    ),
+    "block",
+  );
+  assert.equal(
+    await usageRecovery(
+      "cat ./README.md && cd packages/a && npm test --bad",
+      "cat ./README.md && cd packages/b && npm test",
+    ),
+    undefined,
+  );
+});
+
 test("quoted shell operators do not start a validator segment", async () => {
   const { run } = await session();
   await run("UserPromptSubmit", { prompt: "Inspect the notes" });

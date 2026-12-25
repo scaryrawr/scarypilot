@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { procStatsHaveLiveGroupMember } from "../src/execution.ts";
 import {
   killTree,
   ProcessTerminationError,
@@ -68,6 +69,16 @@ afterEach(() => {
 
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
+});
+
+describe("procStatsHaveLiveGroupMember", () => {
+  it("ignores zombies and other groups, and parses command names containing parentheses", () => {
+    const zombie = "41 (a) b) c) Z 1 40 40 0";
+    const otherGroup = "50 (sleep) S 1 50 50 0";
+
+    expect(procStatsHaveLiveGroupMember(40, [zombie, otherGroup])).toBe(false);
+    expect(procStatsHaveLiveGroupMember(40, [zombie, "42 (x (y)) S 41 40 40 0"])).toBe(true);
+  });
 });
 
 describe.each(runners)("$name cancellation", ({ run }) => {
@@ -373,6 +384,27 @@ describe.skipIf(process.platform === "win32").each(runners)(
       expect(result.killed).toBe(true);
       expect(result.stdout).not.toContain("ran-after-deadline");
       expect(Date.now() - started).toBeLessThan(5_000);
+    }, 15_000);
+
+    it("reports a clean timeout when only zombie group members remain on Linux", async () => {
+      // kill(-pgid, 0) keeps succeeding on Linux while unreaped zombies stay in the group.
+      let leader = 0;
+
+      const control: ProcessControl = {
+        platform: "linux",
+        kill: (pid, signal) => (signal === 0 && pid < 0 ? true : process.kill(pid, signal)),
+        spawn: (...args) => {
+          const child = spawn(...args);
+          leader = child.pid ?? 0;
+
+          return child;
+        },
+        readProcStats: () => [`${leader} (bash) Z 1 ${leader} ${leader}`],
+      };
+
+      const result = await run("sleep 10", { timeoutMs: 50, processControl: control });
+
+      expect(result.killed).toBe(true);
     }, 15_000);
 
     it("kills a TERM-ignoring worker that outlives the group leader", async () => {

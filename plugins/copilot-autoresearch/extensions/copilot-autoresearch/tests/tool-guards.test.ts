@@ -386,7 +386,7 @@ describe("run_experiment output handling", () => {
     }
   });
 
-  it.each(["workspace with spaces", "it's a workspace"])(
+  it.each(["workspace with spaces", "it's a workspace", "~bench[1] {a,b} RUNNER~1"])(
     "accepts a quoted benchmark path and a suggestion that passes the guard in %s",
     async (directory) => {
       const root = mkTmp();

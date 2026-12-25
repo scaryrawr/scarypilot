@@ -34,8 +34,21 @@ test("bundle import scan ignores imports inside comments, strings, templates, an
     'const pattern = /import "regex"[/]/g;',
     "const ratio = a / b; const meta = import.meta.url;",
     'loader.import("method-call");',
+    'if (ok) /import "phantom"/.test(value);',
+    'while (x) /import "loop"/g.exec(y);',
+    'for (const item of list) /import "for-body"/.test(item);',
     'import "after-tricky-code";',
+    'const ratio = count++ / scale; import "after-postfix";',
+    'const fall = items[0]-- / 2; const call = f() / 3; import "after-division";',
+    'const member = obj.return / 2; import "after-member"; const optional = obj?.typeof / 2;',
+    'import "after-optional-member";',
   ].join("\n");
 
-  assert.deepEqual(importSpecifiers(source), ["after-tricky-code"]);
+  assert.deepEqual(importSpecifiers(source), [
+    "after-tricky-code",
+    "after-postfix",
+    "after-division",
+    "after-member",
+    "after-optional-member",
+  ]);
 });

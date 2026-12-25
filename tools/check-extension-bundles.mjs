@@ -33,9 +33,12 @@ const regexKeywords = new Set([
   "yield",
 ]);
 
+const controlKeywords = new Set(["for", "if", "while", "with"]);
+
 // Yields code tokens only, so text inside comments, strings, templates, and regexes is never read as an import.
 function* tokens(source) {
   const templateDepths = [];
+  const parens = [];
   let depth = 0;
   let previous;
   let index = 0;
@@ -76,10 +79,27 @@ function* tokens(source) {
     }
   };
 
-  const regexAllowed = () =>
-    previous === undefined ||
-    (previous.type === "punctuator" && !/^[)\]]$/.test(previous.value)) ||
-    (previous.type === "word" && regexKeywords.has(previous.value));
+  const keyword = (token, words) =>
+    token?.type === "word" && !token.member && words.has(token.value);
+
+  const endsOperand = (token) =>
+    token !== undefined &&
+    (token.type !== "punctuator" ||
+      token.value === "]" ||
+      (token.value === ")" && !token.controlHeader)) &&
+    !keyword(token, regexKeywords);
+
+  const regexAllowed = () => {
+    if (previous === undefined) return true;
+
+    if (previous.type === "word") return keyword(previous, regexKeywords);
+
+    if (previous.type !== "punctuator") return false;
+
+    if (previous.value === ")") return previous.controlHeader;
+
+    return previous.value !== "]" && !previous.postfix;
+  };
 
   while (index < source.length) {
     const char = source[index];
@@ -124,12 +144,26 @@ function* tokens(source) {
 
       while (/[\w$]/.test(source[index] ?? "")) index++;
 
-      previous = { type: "word", value: source.slice(start, index) };
+      previous = {
+        type: "word",
+        value: source.slice(start, index),
+        member: previous?.type === "punctuator" && previous.value === ".",
+      };
+      yield previous;
+    } else if ((char === "+" || char === "-") && next === char) {
+      index += 2;
+      previous = { type: "punctuator", value: char + char, postfix: endsOperand(previous) };
       yield previous;
     } else {
       index++;
 
-      if (char === "{") {
+      if (char === "(") {
+        parens.push(keyword(previous, controlKeywords));
+      } else if (char === ")") {
+        previous = { type: "punctuator", value: char, controlHeader: parens.pop() === true };
+        yield previous;
+        continue;
+      } else if (char === "{") {
         depth++;
       } else if (char === "}") {
         depth--;

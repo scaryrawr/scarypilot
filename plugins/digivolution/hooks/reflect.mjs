@@ -4,7 +4,7 @@ import { mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/p
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isRepositoryCorrection, isUsageError, validationDirectory } from "./evidence.mjs";
+import { isRepositoryCorrection, isUsageError, validationTarget } from "./evidence.mjs";
 
 export const REFLECTION_PROMPT =
   "Run one repository-guidance review before finishing. Review whether this turn revealed a verified, durable repository-specific setup, validation, workflow, safety, convention, or instruction correction that would help future agents. Check existing guidance before editing, prefer correcting it over duplicating text, and use the narrowest relevant AGENTS.md or .agents/skills instruction surface. Do not add generic advice, one-off task details, secrets, private data, or speculative preferences. Make no change when there is no durable improvement; in that case finish silently. Do not acknowledge this hook.";
@@ -42,13 +42,13 @@ function commandOperation(event) {
 
   if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
     return null;
-  const directory = validationDirectory(command, workdir, cwd);
+  const target = validationTarget(command, workdir, cwd);
 
-  if (!directory) return null;
+  if (!target) return null;
 
   return {
     command: digest(command.trim().replace(/\s+/g, " ")),
-    target: path.relative(cwd, directory) || ".",
+    target: path.relative(cwd, target) || ".",
   };
 }
 

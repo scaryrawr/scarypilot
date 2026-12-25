@@ -3,6 +3,7 @@ import {
   type ChildProcess,
   type SpawnOptions as NodeSpawnOptions,
 } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { Readable, type Writable } from "node:stream";
 import { finished as streamFinished } from "node:stream/promises";
 import { bashError, startWindowsBash } from "./windows-execution.ts";
@@ -13,6 +14,8 @@ export interface ProcessControl {
   spawn: (command: string, args: readonly string[], options: NodeSpawnOptions) => ChildProcess;
   /** Observation only: injected spawn/kill functions never substitute for Windows job ownership. */
   onWindowsStarted?: (pid: number) => void;
+  /** Linux only: contents of every readable `/proc/<pid>/stat`, used to ignore zombie group members. */
+  readProcStats?: () => Iterable<string>;
 }
 
 export interface ExecutionOptions {
@@ -35,7 +38,46 @@ export const nativeProcessControl: ProcessControl = {
   platform: process.platform,
   kill: process.kill.bind(process),
   spawn,
+  *readProcStats() {
+    for (const entry of readdirSync("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+
+      try {
+        yield readFileSync(`/proc/${entry}/stat`, "utf8");
+      } catch {
+        // The process exited between listing and reading.
+      }
+    }
+  },
 };
+
+/**
+ * True when any `/proc/<pid>/stat` line belongs to process group `pgid` and is
+ * not a zombie. Fields after the parenthesised command name are: state, ppid, pgrp.
+ */
+export function procStatsHaveLiveGroupMember(pgid: number, stats: Iterable<string>): boolean {
+  for (const stat of stats) {
+    const fields = stat
+      .slice(stat.lastIndexOf(")") + 1)
+      .trim()
+      .split(/\s+/);
+
+    if (Number(fields[2]) === pgid && fields[0] !== "Z") return true;
+  }
+
+  return false;
+}
+
+/** On Linux a group probe still succeeds while only unreaped zombies remain; ask /proc instead. */
+function linuxGroupOnlyHasZombies(pgid: number, control: ProcessControl): boolean {
+  if (control.platform !== "linux" || !control.readProcStats) return false;
+
+  try {
+    return !procStatsHaveLiveGroupMember(pgid, control.readProcStats());
+  } catch {
+    return false;
+  }
+}
 
 /** Time a Unix process group gets to exit after SIGTERM before SIGKILL. */
 const KILL_GRACE_MS = 1_000;
@@ -83,6 +125,8 @@ async function waitForGroupExit(
         return true;
       throw error;
     }
+
+    if (linuxGroupOnlyHasZombies(pgid, control)) return true;
 
     if (Date.now() >= deadline) return false;
 

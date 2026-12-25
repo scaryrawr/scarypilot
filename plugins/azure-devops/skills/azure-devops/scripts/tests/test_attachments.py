@@ -505,6 +505,12 @@ class UrlParsingTests(unittest.TestCase):
                 })
         self.assertIsNone(make_pr.parse_azure_remote("ssh://git@ssh.dev.azure.com/v3/example/Project"))
 
+    def test_uri_remote_names_are_decoded_once_and_scp_names_are_unchanged(self):
+        uri = make_pr.parse_azure_remote("ssh://git@ssh.dev.azure.com/v3/example/My%20Project/my%2520repo")
+        self.assertEqual((uri["project"], uri["repository"]), ("My Project", "my%20repo"))
+        scp = make_pr.parse_azure_remote("git@ssh.dev.azure.com:v3/example/My%20Project/repo")
+        self.assertEqual(scp["project"], "My%20Project")
+
 
 if __name__ == "__main__":
     unittest.main()

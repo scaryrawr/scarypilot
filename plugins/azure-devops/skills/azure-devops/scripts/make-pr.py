@@ -54,6 +54,8 @@ def parse_azure_remote(remote_url: str) -> dict[str, Any] | None:
     match = re.match(r"(?:git@ssh\.dev\.azure\.com:v3/|ssh://git@ssh\.dev\.azure\.com[:/]v3/)([^/]+)/([^/]+)/([^/]+)", remote_url)
     if match:
         organization, project, repository = match.groups()
+        if remote_url.startswith("ssh://"):
+            project, repository = urllib.parse.unquote(project), urllib.parse.unquote(repository)
         return {
             "organization": organization,
             "organizationUrl": f"https://dev.azure.com/{organization}",

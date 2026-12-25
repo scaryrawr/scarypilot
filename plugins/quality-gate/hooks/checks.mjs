@@ -552,9 +552,10 @@ function tsconfigFile(target) {
 // Returns the effective value of a compiler option (`undefined` when no config in the chain
 // sets it), or null when the config or an inherited base cannot be read. Only relative
 // `extends` are followed because package bases are not resolved here.
-function configOption(file, name, seen = new Set()) {
-  if (seen.has(file)) return null;
-  seen.add(file);
+// `ancestors` holds only the configs on the current `extends` path, so a base shared by two
+// sibling bases is not mistaken for a cycle.
+function configOption(file, name, ancestors = new Set()) {
+  if (ancestors.has(file)) return null;
 
   const config = readJsonc(file);
 
@@ -572,7 +573,7 @@ function configOption(file, name, seen = new Set()) {
     const inherited = configOption(
       tsconfigFile(path.resolve(path.dirname(file), base)),
       name,
-      seen,
+      new Set(ancestors).add(file),
     );
 
     if (inherited !== undefined) return inherited;
@@ -604,6 +605,9 @@ function compilerEmits(call, root, movedDirectory) {
   for (let index = compiler + 1; index < words.length; index++) {
     const word = words[index];
     const option = word.toLowerCase();
+
+    // A response file holds options the gate cannot see.
+    if (word.startsWith("@")) return true;
 
     if (!word.startsWith("-")) {
       sources.push(word);
