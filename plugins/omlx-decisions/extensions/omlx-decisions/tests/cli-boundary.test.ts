@@ -17,9 +17,18 @@ test("CLI rejects every path representation before file lookup, opening, or netw
 
         return input;
       },
-      open: async () => { filesystemLookups++; throw new Error("Image must not be opened"); },
-      lstat: async () => { filesystemLookups++; throw new Error("Image must not be inspected"); },
-      realpath: async () => { filesystemLookups++; throw new Error("Image must not be resolved"); },
+      open: async () => {
+        filesystemLookups++;
+        throw new Error("Image must not be opened");
+      },
+      lstat: async () => {
+        filesystemLookups++;
+        throw new Error("Image must not be inspected");
+      },
+      realpath: async () => {
+        filesystemLookups++;
+        throw new Error("Image must not be resolved");
+      },
     },
   });
   mock.method(globalThis, "fetch", async () => {
@@ -30,16 +39,27 @@ test("CLI rejects every path representation before file lookup, opening, or netw
   const questions = { q: { type: "noul", instructions: "Is the supplied image relevant?" } };
 
   for (const image of [
-    "/private/image.png", "./relative.png", "../outside.jpg", "file:///private/image.png",
-    "C:\\private\\image.png", { path: "/private/image.png" }, { path: "/private/image.png", approved: true },
+    "/private/image.png",
+    "./relative.png",
+    "../outside.jpg",
+    "file:///private/image.png",
+    "C:\\private\\image.png",
+    { path: "/private/image.png" },
+    { path: "/private/image.png", approved: true },
     "https://example.test/image.png",
   ]) {
     input = JSON.stringify({ state: "Synthetic", questions, images: [image] });
-    await assert.rejects(main(["run", "--model", "installed", "--input", "/input.json"]), /never file paths/);
+    await assert.rejects(
+      main(["run", "--model", "installed", "--input", "/input.json"]),
+      /never file paths/,
+    );
   }
 
   assert.equal(reads.length, 8);
-  assert.ok(reads.every((path) => path === "/input.json"), "Only the explicit JSON input may be read");
+  assert.ok(
+    reads.every((path) => path === "/input.json"),
+    "Only the explicit JSON input may be read",
+  );
   assert.equal(filesystemLookups, 0);
   assert.equal(networkRequests, 0);
 });

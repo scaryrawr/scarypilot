@@ -7,17 +7,10 @@ import {
   sessionFileCandidates,
   validateWorkDir,
 } from "./paths.ts";
-import {
-  BENCHMARK_GUARDRAIL,
-  buildRehydrationSummary,
-} from "./system-prompt.ts";
+import { BENCHMARK_GUARDRAIL, buildRehydrationSummary } from "./system-prompt.ts";
 import { reconstructJsonlState } from "./jsonl.ts";
 import { openLiveDashboard, stopLiveDashboard } from "./dashboard.ts";
-import {
-  clearPersistedRuntime,
-  savePersistedRuntime,
-  type RuntimeState,
-} from "./state.ts";
+import { clearPersistedRuntime, savePersistedRuntime, type RuntimeState } from "./state.ts";
 import type { CwdRef } from "./extension-context.ts";
 
 type AutoresearchSession = Pick<CopilotSession, "abort" | "log" | "send">;
@@ -126,8 +119,7 @@ export function createAutoresearchCommand(deps: CommandContextDeps): CommandDefi
         if (!(await stopLoop())) return;
         await session.log("Autoresearch mode OFF — loading autoresearch-finalize skill.");
         await session.send({
-          prompt:
-            `Invoke the autoresearch-finalize skill in working directory ${JSON.stringify(workDir)} to turn the kept experiments in ${JSON.stringify(jsonlPath)} into reviewable branches.`,
+          prompt: `Invoke the autoresearch-finalize skill in working directory ${JSON.stringify(workDir)} to turn the kept experiments in ${JSON.stringify(jsonlPath)} into reviewable branches.`,
         });
 
         return;

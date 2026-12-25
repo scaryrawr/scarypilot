@@ -109,14 +109,6 @@ export async function configuredSources(
   };
 }
 
-export async function configuredPlugins(
-  cwd: string,
-  projectTrusted: boolean,
-  warn: (message: string) => void = console.warn,
-): Promise<string[]> {
-  return (await configuredSources(cwd, projectTrusted, warn)).plugins;
-}
-
 /** The UI only edits the global config, never a project-provided config. */
 export async function saveGlobalConfig(config: PluginConfig): Promise<void> {
   const file = globalConfigPath();

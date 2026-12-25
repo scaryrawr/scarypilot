@@ -2,15 +2,15 @@
   "version": 1,
   "inputs": {
     "extension.mjs": "f5fac73e0d348827c3757f7b4780bf90fb5e306d28be08400022a3054dc577eb",
-    "package-lock.json": "a7a01cca52e8a52061fff1b8fc0d4e4b16de7253c59d5f213b7a795f573a74f9",
-    "package.json": "c0eaae2bbbe30e79a3bbac44c7420f425a46d8ce7cdb7f95a9898ec7745f1ee8",
+    "package-lock.json": "e55f30ab480b935f3ef2a74827a7c827bbdf92b5db9fc39d5e28cbfd815c8563",
+    "package.json": "f148c14a4a489f1514e0bf4647301d94e156b3f7cd27c576675bd493aa70bf09",
     "src/agent-event-inbox.ts": "cf9a64a9569c4bff28c786e1adbff45df4ec02b4e18275921e21b0034d325712",
     "src/extension.ts": "553ad9063c96164e8dae58e8b7e13f19028dc494abfa19bff599519c657318fc",
-    "src/supervisor-client.ts": "069aece503cff7efed2814683bef38d95161930dae006112761d7909744df5e9",
+    "src/supervisor-client.ts": "4bfba46b50c96c6fa6c330d7f71383b082aa31116fbcbc1084c9b7c4d1b7cf61",
     "src/tools.ts": "11345e89a3056a7e84940c48adfb4a127f9163ae076847d8d0ff6bf4646f86f7",
     "tsdown.config.mjs": "a44c5d47e261163227db70cf4cb3c4bca2c5aa2747b88a79cfd6754bb376d1d5"
   },
   "outputs": {
-    "dist/extension.mjs": "3bb7b92353587db69094d8f3dd6da279ba5aae527996775e48740a5bf4ad98c5"
+    "dist/extension.mjs": "f734dbe1d659466fa87cf148b1cc3a64469ce88a20606465a03afc281379abe5"
   }
 }

@@ -2,11 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  defaultRuntimeState,
-  loadPersistedRuntime,
-  savePersistedRuntime,
-} from "../src/state.ts";
+import { defaultRuntimeState, loadPersistedRuntime, savePersistedRuntime } from "../src/state.ts";
 import { ensureParentDir } from "../src/paths.ts";
 
 function mkTmp(): string {

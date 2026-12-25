@@ -24,11 +24,7 @@ export function buildDashboardHtml(
   const baseline = findBaselineMetric(state.results, state.currentSegment);
   const best = findBestMetric(state.results, state.currentSegment, state.bestDirection);
 
-  const confidence = computeConfidence(
-    state.results,
-    state.currentSegment,
-    state.bestDirection,
-  );
+  const confidence = computeConfidence(state.results, state.currentSegment, state.bestDirection);
 
   const cur = currentResults(state.results, state.currentSegment);
 
@@ -83,13 +79,19 @@ export function buildDashboardHtml(
 </div>
 ${renderChart(state)}
 ${renderRunsTable(state)}
-<p class="footer">${options.liveUpdates
-    ? `Live dashboard · updates after each experiment`
-    : `Static export of the autoresearch session log.`}</p>
-${options.liveUpdates ? `<script>
+<p class="footer">${
+    options.liveUpdates
+      ? `Live dashboard · updates after each experiment`
+      : `Static export of the autoresearch session log.`
+  }</p>
+${
+  options.liveUpdates
+    ? `<script>
   const events = new EventSource("/events");
   events.addEventListener("jsonl-updated", () => location.reload());
-</script>` : ""}
+</script>`
+    : ""
+}
 </body>
 </html>
 `;
@@ -111,8 +113,7 @@ function renderChart(state: ReconstructedJsonlState): string {
   const x = (index: number) =>
     padding + (index / Math.max(1, runs.length - 1)) * (width - padding * 2);
 
-  const y = (value: number) =>
-    padding + ((max - value) / span) * (height - padding * 2);
+  const y = (value: number) => padding + ((max - value) / span) * (height - padding * 2);
 
   const points = runs.map((run, index) => `${x(index)},${y(run.metric)}`).join(" ");
 
@@ -162,11 +163,12 @@ function renderRunRow(
 ): string {
   const delta = formatDelta(run.metric, baseline);
 
-  const deltaClass = run.metric === (baseline ?? run.metric)
-    ? ""
-    : isImprovement(run.metric, baseline, state.bestDirection)
-      ? "delta-good"
-      : "delta-bad";
+  const deltaClass =
+    run.metric === (baseline ?? run.metric)
+      ? ""
+      : isImprovement(run.metric, baseline, state.bestDirection)
+        ? "delta-good"
+        : "delta-bad";
 
   const secondaryCells = state.secondaryMetrics
     .map((m) => {
@@ -198,7 +200,11 @@ function renderRunRow(
   </tr>`;
 }
 
-function isImprovement(value: number, baseline: number | null, direction: "lower" | "higher"): boolean {
+function isImprovement(
+  value: number,
+  baseline: number | null,
+  direction: "lower" | "higher",
+): boolean {
   if (baseline === null) return false;
 
   return direction === "lower" ? value < baseline : value > baseline;
@@ -343,7 +349,6 @@ async function startDashboardServer(workDir: string): Promise<number> {
       response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       response.end("Autoresearch session log is unavailable.");
     }
-
   });
 
   await new Promise<void>((resolve, reject) => {

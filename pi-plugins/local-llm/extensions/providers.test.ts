@@ -93,3 +93,43 @@ it.each(providers)("does not fetch or register disabled $name", async ({ name, f
   expect(fetch).not.toHaveBeenCalled();
   expect(registerProvider).not.toHaveBeenCalled();
 });
+
+it.each([
+  {
+    factory: lmstudio,
+    payload: {
+      models: [
+        { key: "chat", type: "llm", max_context_length: 0 },
+        { key: "embed", type: "embedding" },
+        { key: "tiny", max_context_length: 3 },
+      ],
+    },
+  },
+  {
+    factory: geniex,
+    payload: {
+      data: [
+        { id: "chat", context_length: 0 },
+        { id: "tiny", context_length: 3 },
+      ],
+    },
+  },
+])("registers only usable chat models with positive limits", async ({ factory, payload }) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(payload)),
+  );
+  const registerProvider = vi.fn();
+  const api: Pick<ExtensionAPI, "registerProvider"> = { registerProvider };
+
+  // SAFETY: provider factories only access registerProvider on the extension API.
+  await factory(api as ExtensionAPI);
+
+  const models: { id: string; contextWindow: number; maxTokens: number }[] =
+    registerProvider.mock.calls[0]?.[1].models;
+
+  expect(models.map((model) => model.id)).toEqual(["chat", "tiny"]);
+  expect(models[0]?.contextWindow).toBeGreaterThan(0);
+  expect(models[0]?.maxTokens).toBeGreaterThan(0);
+  expect(models[1]).toMatchObject({ contextWindow: 3, maxTokens: 1 });
+});

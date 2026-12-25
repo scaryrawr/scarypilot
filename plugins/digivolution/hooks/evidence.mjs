@@ -1,3 +1,5 @@
+import path from "node:path";
+
 const CORRECTION_PATTERNS = [
   /\bi already (?:said|told you)\b/i,
   /\byou (?:ignored|missed|used)\b/i,
@@ -21,11 +23,118 @@ const REPO_SURFACE_PATTERN =
 const USAGE_ERROR_PATTERN =
   /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|\busage:|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/i;
 
-
 export function isRepositoryCorrection(prompt) {
   const text = prompt.slice(0, 8192);
 
-  return CORRECTION_PATTERNS.some((pattern) => pattern.test(text)) && REPO_SURFACE_PATTERN.test(text);
+  return (
+    CORRECTION_PATTERNS.some((pattern) => pattern.test(text)) && REPO_SURFACE_PATTERN.test(text)
+  );
 }
 
-export function isUsageError(text) { return USAGE_ERROR_PATTERN.test(text.slice(0, 8192)); }
+export function isUsageError(text) {
+  return USAGE_ERROR_PATTERN.test(text.slice(0, 8192));
+}
+
+const VALIDATION_WORD =
+  /^(?:test|tests|check|lint|typecheck|build|validate|verify|vet|clippy)(?::[\w:-]+)?$/iu;
+
+const VALIDATION_NAME =
+  /(?:^|[-_.])(?:tests?|check|lint|typecheck|build|validate|verify)(?:[-_.]|$)/iu;
+
+const VALIDATOR_TOOLS = new Set([
+  "biome",
+  "eslint",
+  "jest",
+  "mypy",
+  "oxlint",
+  "pyright",
+  "pytest",
+  "rspec",
+  "ruff",
+  "shellcheck",
+  "tsc",
+  "tsrs",
+  "vitest",
+]);
+
+const SUBCOMMAND_RUNNERS = new Set([
+  "bun",
+  "cargo",
+  "deno",
+  "dotnet",
+  "go",
+  "just",
+  "make",
+  "mvn",
+  "mvnw",
+  "npm",
+  "pnpm",
+  "turbo",
+  "yarn",
+]);
+
+const INTERPRETERS = new Set([
+  "bash",
+  "bun",
+  "deno",
+  "node",
+  "python",
+  "python3",
+  "ruby",
+  "sh",
+  "zsh",
+]);
+
+const WRAPPERS = new Set(["bunx", "command", "env", "exec", "npx", "time", "uvx"]);
+
+/** Whether any shell segment invokes a validator, rather than merely mentioning a validation word. */
+export function isValidationCommand(command) {
+  return command.split(/&&|\|\||[;|&\n]/u).some((segment) => isValidatorInvocation(segment));
+}
+
+function isValidatorInvocation(segment) {
+  const words = segment
+    .trim()
+    .split(/\s+/u)
+    .map((word) => word.replace(/^["']+|["']+$/gu, ""))
+    .filter(Boolean);
+
+  while (words.length > 0) {
+    const [first = "", second = ""] = words;
+
+    if (/^\w+=/u.test(first) || WRAPPERS.has(first)) words.shift();
+    else if (
+      (first === "uv" && second === "run") ||
+      (/^(?:pnpm|yarn)$/u.test(first) && /^(?:exec|dlx)$/u.test(second))
+    )
+      words.splice(0, 2);
+    else break;
+  }
+
+  const [executable = "", ...args] = words;
+  const name = path.posix.basename(executable.replaceAll("\\", "/")).toLowerCase();
+
+  if (VALIDATOR_TOOLS.has(name)) return true;
+
+  if (SUBCOMMAND_RUNNERS.has(name) || name.startsWith("gradle")) {
+    const subcommand = args.find((arg) => !arg.startsWith("-") && arg !== "run");
+
+    if (subcommand && VALIDATION_WORD.test(subcommand)) return true;
+  }
+
+  if (INTERPRETERS.has(name)) {
+    if (args.includes("--test")) return true;
+
+    const module = args[args.indexOf("-m") + 1];
+
+    if (args.includes("-m") && module && /^(?:pytest|unittest|mypy|json\.tool)$/u.test(module))
+      return true;
+
+    const script = args.find((arg) => !arg.startsWith("-"));
+
+    if (script && !args.includes("-m") && !args.includes("-c") && !args.includes("-e"))
+      return VALIDATION_NAME.test(path.posix.basename(script));
+  }
+
+  return executable.includes("/") && VALIDATION_NAME.test(name);
+}

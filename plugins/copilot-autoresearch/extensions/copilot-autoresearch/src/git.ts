@@ -3,11 +3,13 @@ import type { JsonlEntry } from "./jsonl.ts";
 
 export interface CommitResult {
   committed: boolean;
-  /** New short SHA if a commit was made, otherwise null (clean tree or failure). */
+  /** New short SHA if a commit was made, HEAD on a clean tree, otherwise null. */
   sha: string | null;
   /** First line of git output for display. */
   message: string;
   error: string | null;
+  /** True when there was nothing to commit. */
+  clean?: boolean;
 }
 
 /**
@@ -37,7 +39,17 @@ export async function gitAutoCommit(
     });
 
     if (diff.exitCode === 0) {
-      return { committed: false, sha: null, message: "nothing to commit", error: null };
+      const head = await resolveHead(workDir);
+
+      return head
+        ? { committed: false, sha: head, message: "nothing to commit", error: null, clean: true }
+        : {
+            committed: false,
+            sha: null,
+            message: "",
+            error: "working tree is clean, but HEAD could not be resolved",
+            clean: true,
+          };
     }
 
     const commitMsg = `${description}\n\nResult: ${JSON.stringify(resultData)}`;
@@ -57,22 +69,8 @@ export async function gitAutoCommit(
     }
 
     const firstLine = commit.combined.split("\n")[0] ?? "";
-    let sha: string | null = null;
 
-    try {
-      const rev = await runShell("git rev-parse --short=7 HEAD", {
-        cwd: workDir,
-        timeoutMs: 5_000,
-      });
-
-      const out = rev.stdout.trim();
-
-      if (rev.exitCode === 0 && out.length >= 7) sha = out;
-    } catch {
-      // keep sha null
-    }
-
-    return { committed: true, sha, message: firstLine, error: null };
+    return { committed: true, sha: await resolveHead(workDir), message: firstLine, error: null };
   } catch (e) {
     return {
       committed: false,
@@ -87,23 +85,43 @@ export async function gitAutoCommit(
  * Revert experiment changes while preserving the current `.auto/` session
  * directory and legacy flat autoresearch files.
  */
-export async function gitRevertNonAutoresearch(workDir: string): Promise<{ ok: boolean; error: string | null }> {
+export async function gitRevertNonAutoresearch(
+  workDir: string,
+): Promise<{ ok: boolean; error: string | null }> {
   try {
     const script = `
       set -e
-      git checkout -- . ':(exclude,glob)**/.auto' ':(exclude,glob)**/.auto/**' ':(exclude,glob)**/autoresearch.*' ':(exclude,glob)**/autoresearch.*/**'
-      git clean -fd -e '.auto' -e '**/.auto/**' -e 'autoresearch.*' -e '**/autoresearch.*/**' >/dev/null 2>&1 || true
+      git restore --source=HEAD --staged --worktree -- . ':(exclude,glob)**/.auto' ':(exclude,glob)**/.auto/**' ':(exclude,glob)**/autoresearch.*' ':(exclude,glob)**/autoresearch.*/**'
+      git clean -fd -e '.auto' -e '**/.auto/**' -e 'autoresearch.*' -e '**/autoresearch.*/**' >/dev/null
     `;
 
     const result = await runShell(script, { cwd: workDir, timeoutMs: 10_000 });
 
     if (result.exitCode !== 0) {
-      return { ok: false, error: `git revert failed (exit ${result.exitCode}): ${result.combined.slice(0, 200)}` };
+      return {
+        ok: false,
+        error: `git revert failed (exit ${result.exitCode}): ${result.combined.slice(0, 200)}`,
+      };
     }
 
     return { ok: true, error: null };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+async function resolveHead(workDir: string): Promise<string | null> {
+  try {
+    const rev = await runShell("git rev-parse --verify --short=7 HEAD", {
+      cwd: workDir,
+      timeoutMs: 5_000,
+    });
+
+    const out = rev.stdout.trim();
+
+    return rev.exitCode === 0 && out.length >= 7 ? out : null;
+  } catch {
+    return null;
   }
 }
 

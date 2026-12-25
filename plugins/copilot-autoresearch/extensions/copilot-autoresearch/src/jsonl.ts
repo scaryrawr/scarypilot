@@ -202,10 +202,7 @@ function runFrom(entry: AutoresearchRunEntry, segment: number): ReconstructedRun
   };
 }
 
-function registerSecondaryMetrics(
-  state: ReconstructedJsonlState,
-  metrics: MetricMap,
-): void {
+function registerSecondaryMetrics(state: ReconstructedJsonlState, metrics: MetricMap): void {
   for (const name of Object.keys(metrics)) {
     if (state.secondaryMetrics.find((m) => m.name === name)) continue;
     state.secondaryMetrics.push({ name, unit: inferMetricUnit(name) });
@@ -222,9 +219,7 @@ export function parseJsonlEntry(line: string): JsonlEntry | null {
   }
 }
 
-export function isAutoresearchConfigEntry(
-  entry: JsonValue,
-): entry is AutoresearchConfigEntry {
+export function isAutoresearchConfigEntry(entry: JsonValue): entry is AutoresearchConfigEntry {
   return Value.Check(AutoresearchConfigEntrySchema, entry);
 }
 

@@ -1,11 +1,8 @@
+import type { ToolResultObject } from "@github/copilot-sdk";
+
 export type ImageOperation = "generate" | "edit";
 
-export type ImageSize =
-  | "auto"
-  | "square"
-  | "portrait"
-  | "landscape"
-  | `${number}x${number}`;
+export type ImageSize = "auto" | "square" | "portrait" | "landscape" | `${number}x${number}`;
 
 export interface AdvancedImageOptions {
   steps?: number;
@@ -74,4 +71,15 @@ export class OmlxToolError extends Error {
     this.name = "OmlxToolError";
     this.code = code;
   }
+}
+
+export function toolFailure(cause: unknown, fallbackCode: string): ToolResultObject {
+  const failure =
+    cause instanceof OmlxToolError
+      ? cause
+      : new OmlxToolError(fallbackCode, cause instanceof Error ? cause.message : String(cause));
+
+  const message = `${failure.code}: ${failure.message}`;
+
+  return { resultType: "failure", error: message, textResultForLlm: `❌ ${message}` };
 }

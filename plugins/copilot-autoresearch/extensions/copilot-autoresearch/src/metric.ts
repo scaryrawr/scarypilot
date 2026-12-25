@@ -50,10 +50,17 @@ export function isAutoresearchShCommand(command: string): boolean {
     cmd = cmd.replace(/^(?:env|time|nice|nohup)(?:\s+-\S+(?:\s+\d+)?)*\s+/, "");
   } while (cmd !== prev);
 
-  const startsWithScript =
-    /^(?:(?:bash|sh|source)\s+(?:-\w+\s+)*)?(?:\/|\.{1,2}\/|[\w.-]+\/)*(?:autoresearch\.sh|\.auto\/measure\.sh)(?:\s|$)/.test(
-      cmd,
-    );
+  const script = String.raw`(?:autoresearch\.sh|\.auto/measure\.sh)`;
+
+  const scriptPath = [
+    String.raw`(?:/|\.{1,2}/|[\w.-]+/)*${script}`,
+    String.raw`"(?:[^"]*/)?${script}"`,
+    String.raw`'(?:[^']*/)?${script}'`,
+  ].join("|");
+
+  const startsWithScript = new RegExp(
+    String.raw`^(?:(?:bash|sh|source)\s+(?:-\w+\s+)*)?(?:${scriptPath})(?:\s|$)`,
+  ).test(cmd);
 
   if (!startsWithScript) return false;
 
@@ -61,4 +68,9 @@ export function isAutoresearchShCommand(command: string): boolean {
   // Allowed: positional args / flags / quoted strings.
   // Disallowed: ; && || | & ` $( etc.
   return !/[;&|`]|\$\(/.test(cmd);
+}
+
+/** Quote a shell argument only when it contains characters outside a safe set. */
+export function shellQuoteArg(arg: string): string {
+  return /^[\w./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`;
 }

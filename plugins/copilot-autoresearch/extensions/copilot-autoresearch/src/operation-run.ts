@@ -11,7 +11,7 @@ import {
   validateWorkDir,
 } from "./paths.ts";
 import { runShellStreaming } from "./spawn.ts";
-import { isAutoresearchShCommand, parseMetricLines } from "./metric.ts";
+import { isAutoresearchShCommand, shellQuoteArg } from "./metric.ts";
 import { reconstructJsonlState } from "./jsonl.ts";
 import { findBaselineMetric } from "./confidence.ts";
 import { formatNum, formatElapsed } from "./format.ts";
@@ -35,198 +35,212 @@ export async function runExperiment(
   args: RunArgs,
   signal?: AbortSignal,
 ): Promise<string> {
-      if (!ctx.runtime.autoresearchMode) {
-        throw new ExperimentError("❌ Autoresearch mode is off. Start it with `/autoresearch <goal>`.");
-      }
+  if (!ctx.runtime.autoresearchMode) {
+    throw new ExperimentError("❌ Autoresearch mode is off. Start it with `/autoresearch <goal>`.");
+  }
 
-      const cwd = ctx.cwdRef.get();
-      const workDirError = validateWorkDir(cwd);
+  const cwd = ctx.cwdRef.get();
+  const workDirError = validateWorkDir(cwd);
 
-      if (workDirError) throw new ExperimentError(`❌ ${workDirError}`);
-      const workDir = resolveWorkDir(cwd);
-      const journalPath = autoresearchJsonlPath(workDir);
-      const state = reconstructJsonlState(fs.existsSync(journalPath) ? fs.readFileSync(journalPath, "utf-8") : "");
-      const maxIterations = readMaxIterations(cwd);
+  if (workDirError) throw new ExperimentError(`❌ ${workDirError}`);
+  const workDir = resolveWorkDir(cwd);
+  const journalPath = autoresearchJsonlPath(workDir);
 
-      const segmentRuns = state.results.filter(
-        (run) => run.segment === state.currentSegment,
-      ).length;
+  const state = reconstructJsonlState(
+    fs.existsSync(journalPath) ? fs.readFileSync(journalPath, "utf-8") : "",
+  );
 
-      if (maxIterations !== null && segmentRuns >= maxIterations) {
-        ctx.runtime.autoresearchMode = false;
-        ctx.persist();
+  const maxIterations = readMaxIterations(cwd);
 
-        throw new ExperimentError(`🛑 Maximum experiments reached (${maxIterations}). Start a new segment with init_experiment before running again.`);
-      }
+  const segmentRuns = state.results.filter((run) => run.segment === state.currentSegment).length;
 
-      // Benchmark-script gate — when present, the agent MUST invoke it.
-      const scriptPath = autoresearchScriptPath(workDir);
+  if (maxIterations !== null && segmentRuns >= maxIterations) {
+    ctx.runtime.autoresearchMode = false;
+    ctx.persist();
 
-      if (fs.existsSync(scriptPath) && !isAutoresearchShCommand(args.command)) {
-        throw new ExperimentError([
-          `❌ ${scriptPath} exists — you must run it instead of a custom command.`,
-          ``,
-          `Found: ${scriptPath}`,
-          `Your command: ${args.command}`,
-          ``,
-          `Use: run_experiment({ command: "bash ${scriptPath}" })`,
-        ].join("\n"));
-      }
+    throw new ExperimentError(
+      `🛑 Maximum experiments reached (${maxIterations}). Start a new segment with init_experiment before running again.`,
+    );
+  }
 
-      const timeoutMs = (args.timeout_seconds ?? DEFAULT_TIMEOUT_S) * 1000;
-      ctx.onRunStarting?.(args.command);
-      clearLastOutput(ctx.runtime);
+  // Benchmark-script gate — when present, the agent MUST invoke it.
+  const scriptPath = autoresearchScriptPath(workDir);
 
-      ctx.log(`Running experiment: ${args.command}`);
-      ctx.progress?.(`Autoresearch · running 0s · ${args.command}`);
+  if (fs.existsSync(scriptPath) && !isAutoresearchShCommand(args.command)) {
+    throw new ExperimentError(
+      [
+        `❌ ${scriptPath} exists — you must run it instead of a custom command.`,
+        ``,
+        `Found: ${scriptPath}`,
+        `Your command: ${args.command}`,
+        ``,
+        `Use: run_experiment({ command: "bash ${shellQuoteArg(scriptPath)}" })`,
+      ].join("\n"),
+    );
+  }
 
-      let result;
+  const timeoutMs = (args.timeout_seconds ?? DEFAULT_TIMEOUT_S) * 1000;
+  ctx.onRunStarting?.(args.command);
+  clearLastOutput(ctx.runtime);
 
-      try {
-        result = await runShellStreaming(args.command, {
+  ctx.log(`Running experiment: ${args.command}`);
+  ctx.progress?.(`Autoresearch · running 0s · ${args.command}`);
+
+  let result;
+
+  try {
+    result = await runShellStreaming(args.command, {
+      cwd: workDir,
+      timeoutMs,
+      signal,
+      maxBytes: STREAM_MAX_BYTES,
+      maxLines: STREAM_MAX_LINES,
+      onTick: ctx.progress
+        ? (elapsedMs, tail) => {
+            const latest = latestOutputLine(tail);
+            const suffix = latest ? ` · ${latest}` : "";
+            ctx.progress?.(`Autoresearch · running ${formatElapsed(elapsedMs)}${suffix}`);
+          }
+        : undefined,
+    });
+  } catch (e) {
+    throw new ExperimentError(`💥 Failed to spawn: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  const durationSeconds = result.durationMs / 1000;
+
+  const benchmarkPassed = result.exitCode === 0 && !result.killed && !signal?.aborted;
+
+  const fullOutputPath = ensureFullOutput(result);
+  ctx.runtime.lastOutputPath = fullOutputPath ?? null;
+
+  // Backpressure checks
+  let checksPass: boolean | null = null;
+  let checksTimedOut = false;
+  let checksOutput = "";
+  let checksDurationSeconds = 0;
+  const checksPath = autoresearchChecksPath(workDir);
+
+  if (benchmarkPassed && fs.existsSync(checksPath)) {
+    const checksTimeoutMs = (args.checks_timeout_seconds ?? DEFAULT_CHECKS_TIMEOUT_S) * 1000;
+
+    try {
+      const checksResult = await runShellStreaming(
+        { script: checksPath },
+        {
           cwd: workDir,
-          timeoutMs,
+          timeoutMs: checksTimeoutMs,
           signal,
           maxBytes: STREAM_MAX_BYTES,
           maxLines: STREAM_MAX_LINES,
-          onTick: ctx.progress
-            ? (elapsedMs, tail) => {
-                const latest = latestOutputLine(tail);
-                const suffix = latest ? ` · ${latest}` : "";
-                ctx.progress?.(`Autoresearch · running ${formatElapsed(elapsedMs)}${suffix}`);
-              }
-            : undefined,
-        });
-      } catch (e) {
-        throw new ExperimentError(`💥 Failed to spawn: ${e instanceof Error ? e.message : String(e)}`);
-      }
-
-      const durationSeconds = result.durationMs / 1000;
-
-      const benchmarkPassed =
-        result.exitCode === 0 && !result.killed && !signal?.aborted;
-
-      const fullOutputPath = ensureFullOutput(result);
-      ctx.runtime.lastOutputPath = fullOutputPath ?? null;
-
-      // Backpressure checks
-      let checksPass: boolean | null = null;
-      let checksTimedOut = false;
-      let checksOutput = "";
-      let checksDurationSeconds = 0;
-      const checksPath = autoresearchChecksPath(workDir);
-
-      if (benchmarkPassed && fs.existsSync(checksPath)) {
-        const checksTimeoutMs = (args.checks_timeout_seconds ?? DEFAULT_CHECKS_TIMEOUT_S) * 1000;
-
-        try {
-          const checksResult = await runShellStreaming({ script: checksPath }, {
-            cwd: workDir,
-            timeoutMs: checksTimeoutMs,
-            signal,
-            maxBytes: STREAM_MAX_BYTES,
-            maxLines: STREAM_MAX_LINES,
-          });
-
-          checksDurationSeconds = checksResult.durationMs / 1000;
-          checksTimedOut = checksResult.killed;
-          checksPass = checksResult.exitCode === 0 && !checksResult.killed;
-          checksOutput = llmTail(checksResult.combined);
-
-          if (checksResult.fullOutputPath) fs.unlinkSync(checksResult.fullOutputPath);
-        } catch (e) {
-          checksPass = false;
-          checksOutput = e instanceof Error ? e.message : String(e);
-        }
-      }
-
-      if (signal?.aborted) {
-        clearLastOutput(ctx.runtime);
-        ctx.runtime.lastRunChecks = null;
-        ctx.runtime.lastRunDurationSeconds = null;
-        ctx.onRunCompleted?.("aborted");
-        ctx.persist();
-        ctx.log("Experiment aborted.", "warning");
-
-        return "🛑 Experiment aborted — no result recorded.";
-      }
-
-      ctx.runtime.lastRunChecks =
-        checksPass === null
-          ? null
-          : { pass: checksPass, output: checksOutput, durationSeconds: checksDurationSeconds };
-      ctx.runtime.lastRunDurationSeconds = durationSeconds;
-      ctx.onRunCompleted?.(
-        result.killed ? "timeout" : !benchmarkPassed ? "failed"
-          : checksPass === false ? "checks_failed" : "passed",
+        },
       );
-      ctx.persist();
 
-      // Parse METRIC lines
-      const parsed = parseMetricLines(result.stdout);
-      const baseline = findBaselineMetric(state.results, state.currentSegment);
-      const parsedPrimary = parsed.get(state.metricName) ?? null;
-      const secondary = [...parsed.entries()].filter(([k]) => k !== state.metricName);
+      checksDurationSeconds = checksResult.durationMs / 1000;
+      checksTimedOut = checksResult.killed;
+      checksPass = checksResult.exitCode === 0 && !checksResult.killed;
+      checksOutput = llmTail(checksResult.combined);
 
-      let header: string;
+      if (checksResult.fullOutputPath) fs.unlinkSync(checksResult.fullOutputPath);
+    } catch (e) {
+      checksPass = false;
+      checksOutput = e instanceof Error ? e.message : String(e);
+    }
+  }
 
-      if (result.killed) {
-        header = `⏰ TIMEOUT after ${durationSeconds.toFixed(1)}s`;
-      } else if (!benchmarkPassed) {
-        header = `💥 FAILED (exit ${result.exitCode}) in ${durationSeconds.toFixed(1)}s`;
-      } else if (checksTimedOut) {
-        header = `✅ Benchmark PASSED in ${durationSeconds.toFixed(1)}s\n⏰ CHECKS TIMEOUT (${checksPath}) after ${checksDurationSeconds.toFixed(1)}s\nLog this as 'checks_failed' — the benchmark metric is valid but checks timed out.`;
-      } else if (checksPass === false) {
-        header = `✅ Benchmark PASSED in ${durationSeconds.toFixed(1)}s\n💥 CHECKS FAILED (${checksPath}) in ${checksDurationSeconds.toFixed(1)}s\nLog this as 'checks_failed' — the benchmark metric is valid but correctness checks did not pass.`;
-      } else if (checksPass === true) {
-        header = `✅ PASSED in ${durationSeconds.toFixed(1)}s\n✅ Checks passed in ${checksDurationSeconds.toFixed(1)}s`;
-      } else {
-        header = `✅ PASSED in ${durationSeconds.toFixed(1)}s`;
-      }
+  if (signal?.aborted) {
+    clearLastOutput(ctx.runtime);
+    ctx.runtime.lastRunChecks = null;
+    ctx.runtime.lastRunDurationSeconds = null;
+    ctx.onRunCompleted?.("aborted");
+    ctx.persist();
+    ctx.log("Experiment aborted.", "warning");
 
-      const lines: string[] = [header];
+    return "🛑 Experiment aborted — no result recorded.";
+  }
 
-      if (baseline !== null) {
-        lines.push(`📊 Current baseline ${state.metricName}: ${formatNum(baseline, state.metricUnit)}`);
-      }
+  ctx.runtime.lastRunChecks =
+    checksPass === null
+      ? null
+      : { pass: checksPass, output: checksOutput, durationSeconds: checksDurationSeconds };
+  ctx.runtime.lastRunDurationSeconds = durationSeconds;
+  ctx.onRunCompleted?.(
+    result.killed
+      ? "timeout"
+      : !benchmarkPassed
+        ? "failed"
+        : checksPass === false
+          ? "checks_failed"
+          : "passed",
+  );
+  ctx.persist();
 
-      if (parsed.size > 0) {
-        lines.push("");
-        const summary: string[] = [];
+  const parsed = result.metrics;
+  const baseline = findBaselineMetric(state.results, state.currentSegment);
+  const parsedPrimary = parsed.get(state.metricName) ?? null;
+  const secondary = [...parsed.entries()].filter(([k]) => k !== state.metricName);
 
-        if (parsedPrimary !== null) {
-          summary.push(`★ ${state.metricName}=${formatNum(parsedPrimary, state.metricUnit)}`);
-        }
+  let header: string;
 
-        for (const [name, value] of secondary) {
-          const def = state.secondaryMetrics.find((m) => m.name === name);
-          summary.push(`${name}=${formatNum(value, def?.unit ?? "")}`);
-        }
+  if (result.killed) {
+    header = `⏰ TIMEOUT after ${durationSeconds.toFixed(1)}s`;
+  } else if (!benchmarkPassed) {
+    header = `💥 FAILED (exit ${result.exitCode}) in ${durationSeconds.toFixed(1)}s`;
+  } else if (checksTimedOut) {
+    header = `✅ Benchmark PASSED in ${durationSeconds.toFixed(1)}s\n⏰ CHECKS TIMEOUT (${checksPath}) after ${checksDurationSeconds.toFixed(1)}s\nLog this as 'checks_failed' — the benchmark metric is valid but checks timed out.`;
+  } else if (checksPass === false) {
+    header = `✅ Benchmark PASSED in ${durationSeconds.toFixed(1)}s\n💥 CHECKS FAILED (${checksPath}) in ${checksDurationSeconds.toFixed(1)}s\nLog this as 'checks_failed' — the benchmark metric is valid but correctness checks did not pass.`;
+  } else if (checksPass === true) {
+    header = `✅ PASSED in ${durationSeconds.toFixed(1)}s\n✅ Checks passed in ${checksDurationSeconds.toFixed(1)}s`;
+  } else {
+    header = `✅ PASSED in ${durationSeconds.toFixed(1)}s`;
+  }
 
-        lines.push(`📐 Parsed metrics: ${summary.join("  ")}`);
-        const secondaryJson = secondary.map(([k, v]) => `"${k}": ${v}`).join(", ");
-        lines.push(
-          `Use directly in log_experiment → metric: ${parsedPrimary ?? "?"}, metrics: { ${secondaryJson} }`,
-        );
-      }
+  const lines: string[] = [header];
 
-      lines.push("", llmTail(result.stdout));
+  if (baseline !== null) {
+    lines.push(`📊 Current baseline ${state.metricName}: ${formatNum(baseline, state.metricUnit)}`);
+  }
 
-      if (result.totalLines > MAX_LINES || result.totalBytes > MAX_BYTES) {
-        lines.push(
-          "",
-          `[Showing last ${MAX_LINES} lines (of ${result.totalLines}) — output is ${formatBytes(result.totalBytes)}${fullOutputPath ? `; retained${result.fullOutputTruncated ? " first 100 MB" : " in full"} at ${fullOutputPath}` : ""}]`,
-        );
-      }
+  if (parsed.size > 0) {
+    lines.push("");
+    const summary: string[] = [];
 
-      if (checksPass === false) {
-        const tail = llmTail(checksOutput);
-        lines.push("", "── Checks output (last 10 lines / 4 KB) ──", tail);
-      }
+    if (parsedPrimary !== null) {
+      summary.push(`★ ${state.metricName}=${formatNum(parsedPrimary, state.metricUnit)}`);
+    }
 
-      ctx.log(`Experiment ${benchmarkPassed ? "passed" : "failed"} in ${formatElapsed(result.durationMs)}`);
+    for (const [name, value] of secondary) {
+      const def = state.secondaryMetrics.find((m) => m.name === name);
+      summary.push(`${name}=${formatNum(value, def?.unit ?? "")}`);
+    }
 
-      return lines.join("\n");
+    lines.push(`📐 Parsed metrics: ${summary.join("  ")}`);
+    const secondaryJson = secondary.map(([k, v]) => `"${k}": ${v}`).join(", ");
+    lines.push(
+      `Use directly in log_experiment → metric: ${parsedPrimary ?? "?"}, metrics: { ${secondaryJson} }`,
+    );
+  }
+
+  lines.push("", llmTail(result.stdout));
+
+  if (result.totalLines > MAX_LINES || result.totalBytes > MAX_BYTES) {
+    lines.push(
+      "",
+      `[Showing last ${MAX_LINES} lines (of ${result.totalLines}) — output is ${formatBytes(result.totalBytes)}${fullOutputPath ? `; retained${result.fullOutputTruncated ? " first 100 MB" : " in full"} at ${fullOutputPath}` : ""}]`,
+    );
+  }
+
+  if (checksPass === false) {
+    const tail = llmTail(checksOutput);
+    lines.push("", "── Checks output (last 10 lines / 4 KB) ──", tail);
+  }
+
+  ctx.log(
+    `Experiment ${benchmarkPassed ? "passed" : "failed"} in ${formatElapsed(result.durationMs)}`,
+  );
+
+  return lines.join("\n");
 }
 
 export function clearLastOutput(runtime: ExperimentRuntime): void {
@@ -269,11 +283,12 @@ function formatBytes(bytes: number): string {
 }
 
 function latestOutputLine(output: string): string {
-  const line = output
-    .split("\n")
-    .map((candidate) => candidate.trim())
-    .filter(Boolean)
-    .at(-1) ?? "";
+  const line =
+    output
+      .split("\n")
+      .map((candidate) => candidate.trim())
+      .filter(Boolean)
+      .at(-1) ?? "";
 
   return line.length > 120 ? `${line.slice(0, 117)}…` : line;
 }

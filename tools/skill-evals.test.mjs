@@ -246,6 +246,12 @@ test("duplicate ids and malformed trigger cases fail inventory", async (t) => {
   await put(root, filename, JSON.stringify(suite));
   await put(root, `${skill}/evals/trigger-evals.json`, '[{"query":"Hi","should_trigger":"yes"}]');
   await assert.rejects(inventory(root), /Invalid trigger case/);
+
+  await put(root, `${skill}/evals/trigger-evals.json`, "null");
+  await assert.rejects(inventory(root), /Invalid trigger suite/);
+  await put(root, `${skill}/evals/trigger-evals.json`, "[]");
+  await put(root, filename, "null");
+  await assert.rejects(inventory(root), /Invalid task suite/);
 });
 
 test("policy cannot silently authorize execution or unknown cases", async (t) => {

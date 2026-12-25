@@ -633,3 +633,68 @@ it("preserves image content and metadata when hooks only append context", async 
     runtime.dispose();
   }
 });
+
+it("matches lifecycle hooks against the same normalized values sent in the payload", async () => {
+  const { root, ctx } = await fixture();
+  const runtime = new HookRuntime(vi.fn());
+
+  const echo = (key: string) =>
+    `node -e 'let i="";process.stdin.on("data",c=>i+=c).on("end",()=>process.stdout.write(JSON.stringify({additionalContext:JSON.parse(i).${key}})))'`;
+
+  try {
+    runtime.load([
+      plugin(root, {
+        hooks: {
+          sessionStart: [
+            { matcher: "new", command: echo("source") },
+            { matcher: "clear", command: emit({ additionalContext: "raw" }) },
+          ],
+          sessionEnd: [
+            { matcher: "user_exit", command: `printf user_exit >> "$PLUGIN_ROOT/ended"` },
+            { matcher: "other", command: `printf other >> "$PLUGIN_ROOT/ended"` },
+          ],
+          notification: [
+            { matcher: "elicitation_dialog", command: echo("notification_type") },
+            { matcher: "permission_prompt", command: emit({ additionalContext: "wrong" }) },
+          ],
+        },
+      }),
+    ]);
+    expect((await runtime.run("SessionStart", { source: "clear" }, ctx)).context).toBe("new");
+    await runtime.run("SessionEnd", { reason: "other" }, ctx);
+    expect(await readFile(path.join(root, "ended"), "utf8")).toBe("user_exit");
+    expect(
+      (await runtime.run("Notification", { notification_type: "elicitation_dialog" }, ctx)).context,
+    ).toBe("elicitation_dialog");
+  } finally {
+    runtime.dispose();
+  }
+});
+
+it("decodes UTF-8 hook output split across chunks", async () => {
+  const { root, ctx } = await fixture();
+  const runtime = new HookRuntime(vi.fn());
+  const bytes = Buffer.from(JSON.stringify({ additionalContext: "héllo €" }));
+  const split = bytes.indexOf(0xe2) + 1;
+
+  try {
+    runtime.load([
+      plugin(root, {
+        hooks: {
+          sessionStart: [
+            {
+              exec: process.execPath,
+              args: [
+                "-e",
+                `const b=Buffer.from(${JSON.stringify(bytes.toString("base64"))},"base64");process.stdout.write(b.subarray(0,${split}),()=>setTimeout(()=>process.stdout.write(b.subarray(${split})),50));`,
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    expect((await runtime.run("SessionStart", { source: "startup" }, ctx)).context).toBe("héllo €");
+  } finally {
+    runtime.dispose();
+  }
+});

@@ -9,7 +9,8 @@ import { bridgeNativeRun } from "../src/windows-execution.ts";
 
 const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
 
-const command = (program: string) => `${quote(process.execPath.replaceAll("\\", "/"))} -e ${quote(program)}`;
+const command = (program: string) =>
+  `${quote(process.execPath.replaceAll("\\", "/"))} -e ${quote(program)}`;
 
 const directories: string[] = [];
 
@@ -25,9 +26,14 @@ function fixture() {
 
 function bridge(overrides: Partial<Parameters<typeof bridgeNativeRun>[0]> = {}) {
   const streams = bridgeNativeRun({
-    started: Promise.resolve(null), closed: Promise.resolve({ exitCode: 0, killed: false }),
-    read: async () => null, write: async () => {}, endInput: async () => {},
-    stop() {}, discard() {}, ...overrides,
+    started: Promise.resolve(null),
+    closed: Promise.resolve({ exitCode: 0, killed: false }),
+    read: async () => null,
+    write: async () => {},
+    endInput: async () => {},
+    stop() {},
+    discard() {},
+    ...overrides,
   });
 
   bridges.push(streams);
@@ -42,7 +48,8 @@ afterEach(() => {
     streams.stderr.destroy();
   }
 
-  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
   vi.unstubAllEnvs();
 });
 
@@ -91,41 +98,52 @@ describe("native stream adapter credits", () => {
     expect(endInput).toHaveBeenCalledOnce();
   });
 
-  it.each(["read", "write", "endInput"] as const)("propagates %s failures through real stream errors", async (operation) => {
-    const failure = new Error(`native ${operation} failed`);
+  it.each(["read", "write", "endInput"] as const)(
+    "propagates %s failures through real stream errors",
+    async (operation) => {
+      const failure = new Error(`native ${operation} failed`);
 
-    const streams = bridge({
-      [operation]: () => Promise.reject(failure),
-    });
+      const streams = bridge({
+        [operation]: () => Promise.reject(failure),
+      });
 
-    const stream = operation === "read" ? streams.stdout : streams.stdin;
+      const stream = operation === "read" ? streams.stdout : streams.stdin;
 
-    if (!stream) throw new Error("Missing bridge stream");
-    const done = finished(stream, { cleanup: true });
+      if (!stream) throw new Error("Missing bridge stream");
+      const done = finished(stream, { cleanup: true });
 
-    if (operation === "read") streams.stdout.resume();
-    else if (operation === "write") streams.stdin?.end("input");
-    else streams.stdin?.end();
+      if (operation === "read") streams.stdout.resume();
+      else if (operation === "write") streams.stdin?.end("input");
+      else streams.stdin?.end();
 
-    await expect(done).rejects.toBe(failure);
-  });
+      await expect(done).rejects.toBe(failure);
+    },
+  );
 });
 
 const runners = [
   { name: "buffered", run: runShell },
-  { name: "streaming", run: (text: string, options: Parameters<typeof runShell>[1]) =>
-    runShellStreaming(text, { ...options, maxBytes: 8 * 1024 * 1024, maxLines: 100 }) },
+  {
+    name: "streaming",
+    run: (text: string, options: Parameters<typeof runShell>[1]) =>
+      runShellStreaming(text, { ...options, maxBytes: 8 * 1024 * 1024, maxLines: 100 }),
+  },
 ];
 
 describe.each(runners)("$name real execution transport", ({ run }) => {
   it("delivers multi-megabyte UTF-8 JSON exactly and closes stdin", async () => {
     const input = { text: "🙂λ".repeat(400_000) };
     const bytes = Buffer.from(JSON.stringify(input));
-    const program = "const a=[]; process.stdin.on('data',b=>a.push(b)); process.stdin.on('end',()=>{const b=Buffer.concat(a); process.stdout.write(b.length+'|'+require('node:crypto').createHash('sha256').update(b).digest('hex'))})";
+
+    const program =
+      "const a=[]; process.stdin.on('data',b=>a.push(b)); process.stdin.on('end',()=>{const b=Buffer.concat(a); process.stdout.write(b.length+'|'+require('node:crypto').createHash('sha256').update(b).digest('hex'))})";
+
     const result = await run(command(program), { stdinJson: input, timeoutMs: 10_000 });
     expect(result.killed).toBe(false);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toBe(`${bytes.length}|${createHash("sha256").update(bytes).digest("hex")}`);
+    expect(result.stdout).toBe(
+      `${bytes.length}|${createHash("sha256").update(bytes).digest("hex")}`,
+    );
   });
 
   it("drains saturated stdout and stderr without dropping bytes", async () => {
@@ -150,11 +168,15 @@ describe.each(runners)("$name real execution transport", ({ run }) => {
     const directory = fixture();
     const ready = path.join(directory, "ready");
     const controller = new AbortController();
-    const program = "require('node:fs').writeFileSync('ready','ready'); process.stdin.pause(); setInterval(()=>{},1000)";
+
+    const program =
+      "require('node:fs').writeFileSync('ready','ready'); process.stdin.pause(); setInterval(()=>{},1000)";
 
     const pending = run(command(program), {
-      cwd: directory, stdinJson: { bytes: "x".repeat(4 * 1024 * 1024) },
-      signal: controller.signal, timeoutMs: 1800,
+      cwd: directory,
+      stdinJson: { bytes: "x".repeat(4 * 1024 * 1024) },
+      signal: controller.signal,
+      timeoutMs: 1800,
     });
 
     void pending.catch(() => {});
@@ -181,11 +203,18 @@ describe.each(runners)("$name real execution transport", ({ run }) => {
 
   it("rejects a real input-pipe failure and closes experiment ownership", async () => {
     const directory = fixture();
-    const program = "const fs=require('node:fs'); fs.writeFileSync('ready.writing',String(process.pid)); fs.renameSync('ready.writing','ready'); process.exit(23)";
+
+    const program =
+      "const fs=require('node:fs'); fs.writeFileSync('ready.writing',String(process.pid)); fs.renameSync('ready.writing','ready'); process.exit(23)";
 
     const outcome = await run(command(program), {
-      cwd: directory, stdinJson: { bytes: "x".repeat(4 * 1024 * 1024) }, timeoutMs: 1800,
-    }).then(() => null, (error: Error) => error);
+      cwd: directory,
+      stdinJson: { bytes: "x".repeat(4 * 1024 * 1024) },
+      timeoutMs: 1800,
+    }).then(
+      () => null,
+      (error: Error) => error,
+    );
 
     expect(outcome).toBeInstanceOf(Error);
     const pid = Number(readFileSync(path.join(directory, "ready"), "utf8"));
@@ -195,8 +224,15 @@ describe.each(runners)("$name real execution transport", ({ run }) => {
 
 describe("real private execution streams", () => {
   it("resumes after a slow consumer without unbounded Node output buffering", async () => {
-    const program = "const b=Buffer.alloc(65536,120); (async()=>{for(let n=0;n<64;n++)if(!process.stdout.write(b))await new Promise(r=>process.stdout.once('drain',r))})()";
-    const execution = startBash(["-c", command(program)], { startedAt: Date.now(), timeoutMs: 10_000 }, "ignore");
+    const program =
+      "const b=Buffer.alloc(65536,120); (async()=>{for(let n=0;n<64;n++)if(!process.stdout.write(b))await new Promise(r=>process.stdout.once('drain',r))})()";
+
+    const execution = startBash(
+      ["-c", command(program)],
+      { startedAt: Date.now(), timeoutMs: 10_000 },
+      "ignore",
+    );
+
     const result = execution.closed;
     void result.catch(() => {});
     execution.stderr.resume();
@@ -215,16 +251,28 @@ describe("real private execution streams", () => {
     }
   });
 
-  it.runIf(process.platform === "win32")("kills remaining job members on normal root exit without changing its status", async () => {
-    const directory = fixture();
-    const worker = "require('node:fs').writeFileSync('ready',String(process.pid)); setTimeout(()=>require('node:fs').writeFileSync('survived','alive'),2500)";
-    const parent = `require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(worker)}],{stdio:'inherit'}); const fs=require('node:fs'); const t=setInterval(()=>{if(fs.existsSync('ready')){clearInterval(t);process.exit(23)}},5)`;
-    writeFileSync(path.join(directory, "parent.cjs"), parent);
-    const result = await runShell(`${quote(process.execPath.replaceAll("\\", "/"))} parent.cjs`, { cwd: directory, timeoutMs: 1800 });
-    expect(result).toMatchObject({ exitCode: 23, killed: false });
-    const pid = Number(readFileSync(path.join(directory, "ready"), "utf8"));
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 1500 });
-    await new Promise((resolve) => setTimeout(resolve, 2600));
-    expect(existsSync(path.join(directory, "survived"))).toBe(false);
-  }, 10_000);
+  it.runIf(process.platform === "win32")(
+    "kills remaining job members on normal root exit without changing its status",
+    async () => {
+      const directory = fixture();
+
+      const worker =
+        "require('node:fs').writeFileSync('ready',String(process.pid)); setTimeout(()=>require('node:fs').writeFileSync('survived','alive'),2500)";
+
+      const parent = `require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(worker)}],{stdio:'inherit'}); const fs=require('node:fs'); const t=setInterval(()=>{if(fs.existsSync('ready')){clearInterval(t);process.exit(23)}},5)`;
+      writeFileSync(path.join(directory, "parent.cjs"), parent);
+
+      const result = await runShell(`${quote(process.execPath.replaceAll("\\", "/"))} parent.cjs`, {
+        cwd: directory,
+        timeoutMs: 1800,
+      });
+
+      expect(result).toMatchObject({ exitCode: 23, killed: false });
+      const pid = Number(readFileSync(path.join(directory, "ready"), "utf8"));
+      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 1500 });
+      await new Promise((resolve) => setTimeout(resolve, 2600));
+      expect(existsSync(path.join(directory, "survived"))).toBe(false);
+    },
+    10_000,
+  );
 });

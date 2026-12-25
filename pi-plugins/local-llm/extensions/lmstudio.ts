@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import { loadProviderConfig } from "./config.ts";
-import { fetchModelCatalog } from "./discovery.ts";
+import { fetchModelCatalog, positiveLength } from "./discovery.ts";
 
 const DEFAULT_BASE_URL = "http://localhost:1234";
 
@@ -16,6 +16,7 @@ const LmStudioModelsSchema = Type.Object({
   models: Type.Array(
     Type.Object({
       key: Type.String(),
+      type: Type.Optional(Type.String()),
       display_name: Type.Optional(Type.String()),
       max_context_length: Type.Optional(Type.Number()),
     }),
@@ -38,18 +39,23 @@ const lmstudio = async function (pi: ExtensionAPI) {
     baseUrl: `${baseUrl}/v1`,
     apiKey,
     api: "openai-completions",
-    models: payload.models.map((model) => {
-      const contextLength = model.max_context_length ?? DEFAULT_CONTEXT_LENGTH;
+    // LM Studio lists embedding models alongside chat models; they cannot serve completions.
+    models: payload.models.flatMap((model) => {
+      if (model.type === "embedding") return [];
 
-      return {
-        id: model.key,
-        name: model.display_name ?? model.key,
-        reasoning: true,
-        input: ["text", "image"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: contextLength,
-        maxTokens: Math.min(MAX_TOKENS_CEILING, Math.floor(contextLength / 4)),
-      };
+      const contextLength = positiveLength(model.max_context_length) ?? DEFAULT_CONTEXT_LENGTH;
+
+      return [
+        {
+          id: model.key,
+          name: model.display_name ?? model.key,
+          reasoning: true,
+          input: ["text", "image"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: contextLength,
+          maxTokens: Math.max(1, Math.min(MAX_TOKENS_CEILING, Math.floor(contextLength / 4))),
+        },
+      ];
     }),
   });
 };

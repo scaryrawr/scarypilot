@@ -32,7 +32,10 @@ with Pi's permissions. Review resulting guidance changes before committing.
   in-memory turn monitor. Extension input and the reflection sentinel never
   re-arm reflection.
 - `tool_result`: failed and successful local `bash` validation operations are
-  correlated using command hashes and minimized repo-local targets.
+  correlated using command hashes and minimized repo-local targets. A command
+  counts as validation only when a shell segment invokes a validator (for
+  example `pnpm test`, `npx vitest`, `pytest`, or a `check`/`test` script), not
+  when validation words merely appear as arguments.
 - `agent_settled`: after automatic retries, compaction retries, and queued
   continuations finish, reflection starts only if the turn has qualifying evidence.
 

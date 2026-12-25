@@ -1,15 +1,33 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, test } from "node:test";
 
-const script = fileURLToPath(new URL("../../plugins/screen-record/skills/screen-record/scripts/screen-record.mjs", import.meta.url));
+const script = fileURLToPath(
+  new URL(
+    "../../plugins/screen-record/skills/screen-record/scripts/screen-record.mjs",
+    import.meta.url,
+  ),
+);
 
-const preload = pathToFileURL(fileURLToPath(new URL("./fixtures/recorder-spawn.mjs", import.meta.url))).href;
+const preload = pathToFileURL(
+  fileURLToPath(new URL("./fixtures/recorder-spawn.mjs", import.meta.url)),
+).href;
 
 const fixtures = [];
 
@@ -31,17 +49,33 @@ async function fixture(environment = {}) {
   const output = path.join(root, "raw.mp4");
 
   const environmentForRun = {
-    ...process.env, NODE_OPTIONS: `--import=${preload}`,
-    TMPDIR: root, TMP: root, TEMP: root, OMLX_BASE_URL: "http://127.0.0.1:1", OMLX_API_KEY: "",
+    ...process.env,
+    NODE_OPTIONS: `--import=${preload}`,
+    TMPDIR: root,
+    TMP: root,
+    TEMP: root,
+    OMLX_BASE_URL: "http://127.0.0.1:1",
+    OMLX_API_KEY: "",
     ...environment,
   };
 
   const recordings = [];
 
-  const invoke = (command, options = [], extra = {}) => spawnSync("node",
-    [script, command, "--output", output, ...options], {
-      encoding: "utf8", timeout: 20_000, env: { ...environmentForRun, ...extra },
-    });
+  const invoke = (command, options = [], extra = {}) =>
+    spawnSync(
+      "node",
+      [
+        script,
+        command,
+        ...(["start", "status", "stop"].includes(command) ? ["--output", output] : []),
+        ...options,
+      ],
+      {
+        encoding: "utf8",
+        timeout: 20_000,
+        env: { ...environmentForRun, ...extra },
+      },
+    );
 
   const start = (options = []) => {
     const result = invoke("start", ["--video-input", "0", ...options]);
@@ -61,7 +95,9 @@ async function fixture(environment = {}) {
 function discoveryPath(state) {
   const suffix = `.${state.recordingId}.json`;
 
-  return state.statePath.endsWith(suffix) ? state.statePath.slice(0, -suffix.length) : state.statePath;
+  return state.statePath.endsWith(suffix)
+    ? state.statePath.slice(0, -suffix.length)
+    : state.statePath;
 }
 
 async function legacyRecording({ root, output, recordings, environmentForRun }) {
@@ -70,14 +106,18 @@ async function legacyRecording({ root, output, recordings, environmentForRun }) 
   const key = createHash("sha256").update(output).digest("hex").slice(0, 16);
 
   const config = {
-    output, state: path.join(legacyRoot, `${key}.json`),
-    stop: path.join(legacyRoot, `${key}.stop`), log: path.join(legacyRoot, `${key}.log`),
+    output,
+    state: path.join(legacyRoot, `${key}.json`),
+    stop: path.join(legacyRoot, `${key}.stop`),
+    log: path.join(legacyRoot, `${key}.log`),
   };
 
   const legacyScript = fileURLToPath(new URL("./fixtures/legacy-recorder.mjs", import.meta.url));
 
   const started = spawnSync("node", [legacyScript, "start", JSON.stringify(config)], {
-    env: environmentForRun, encoding: "utf8", timeout: 20_000,
+    env: environmentForRun,
+    encoding: "utf8",
+    timeout: 20_000,
   });
 
   assert.equal(started.status, 0, started.stderr);
@@ -92,10 +132,12 @@ afterEach(async () => {
     for (const recording of recordings) {
       invoke("stop", [
         ...(recording.recordingId ? ["--recording-id", recording.recordingId] : []),
-        "--timeout", "2",
+        "--timeout",
+        "2",
       ]);
 
-      for (let attempt = 0; attempt < 30 && running(recording.ffmpegPid); attempt++) await delay(100);
+      for (let attempt = 0; attempt < 30 && running(recording.ffmpegPid); attempt++)
+        await delay(100);
       assert.equal(running(recording.ffmpegPid), false, "Fixture FFmpeg must exit before cleanup");
     }
 
@@ -152,9 +194,18 @@ test("recording references reject invalid, missing or mismatched generation stat
 
   try {
     for (const [reference, error] of [
-      [{ kind: "recording-reference", recordingId: "../outside" }, /unsupported recording reference/],
-      [{ kind: "recording-reference", recordingId: state.recordingId, path: "/outside" }, /unsupported recording reference/],
-      [{ kind: "recording-reference", recordingId: randomUUID() }, /referenced recording state is missing/],
+      [
+        { kind: "recording-reference", recordingId: "../outside" },
+        /unsupported recording reference/,
+      ],
+      [
+        { kind: "recording-reference", recordingId: state.recordingId, path: "/outside" },
+        /unsupported recording reference/,
+      ],
+      [
+        { kind: "recording-reference", recordingId: randomUUID() },
+        /referenced recording state is missing/,
+      ],
     ]) {
       await writeFile(sharedState, JSON.stringify(reference));
       const result = invoke("status");
@@ -173,36 +224,51 @@ test("recording references reject invalid, missing or mismatched generation stat
   }
 });
 
-test("ID-less legacy recordings stop after their worker removes state", { skip: process.platform === "win32" }, async () => {
-  const context = await fixture();
-  const { output, invoke } = context;
-  const state = await legacyRecording(context);
-  assert.equal(state.recordingId, undefined);
-  assert.equal(JSON.parse(invoke("status").stdout).status, "recording");
-  const stopped = invoke("stop");
-  assert.equal(stopped.status, 0, stopped.stderr);
-  assert.deepEqual(JSON.parse(stopped.stdout), { status: "stopped", output });
-  assert.equal(running(state.workerPid), false);
-  assert.equal(running(state.ffmpegPid), false);
-  assert.equal(JSON.parse(invoke("status").stdout).status, "not-recording");
-});
+test(
+  "ID-less legacy recordings stop after their worker removes state",
+  { skip: process.platform === "win32" },
+  async () => {
+    const context = await fixture();
+    const { output, invoke } = context;
+    const state = await legacyRecording(context);
+    assert.equal(state.recordingId, undefined);
+    assert.equal(JSON.parse(invoke("status").stdout).status, "recording");
+    const stopped = invoke("stop");
+    assert.equal(stopped.status, 0, stopped.stderr);
+    assert.deepEqual(JSON.parse(stopped.stdout), { status: "stopped", output });
+    assert.equal(running(state.workerPid), false);
+    assert.equal(running(state.ffmpegPid), false);
+    assert.equal(JSON.parse(invoke("status").stdout).status, "not-recording");
+  },
+);
 
 for (const operation of ["stat", "read"]) {
-  test(`legacy state deletion during ${operation} recovers, but permission errors remain explicit`,
-    { skip: process.platform === "win32" }, async () => {
+  test(
+    `legacy state deletion during ${operation} recovers, but permission errors remain explicit`,
+    { skip: process.platform === "win32" },
+    async () => {
       const deniedContext = await fixture();
       await legacyRecording(deniedContext);
-      const denied = deniedContext.invoke("stop", [], { RECORDER_FIXTURE_MODE: `legacy-state-${operation}-EACCES` });
+
+      const denied = deniedContext.invoke("stop", [], {
+        RECORDER_FIXTURE_MODE: `legacy-state-${operation}-EACCES`,
+      });
+
       assert.equal(denied.status, 1);
       assert.match(denied.stderr, /invalid recording state.*fixture state.*failed/);
       const context = await fixture();
       const state = await legacyRecording(context);
-      const stopped = context.invoke("stop", [], { RECORDER_FIXTURE_MODE: `legacy-state-${operation}-ENOENT` });
+
+      const stopped = context.invoke("stop", [], {
+        RECORDER_FIXTURE_MODE: `legacy-state-${operation}-ENOENT`,
+      });
+
       assert.equal(stopped.status, 0, stopped.stderr);
       assert.deepEqual(JSON.parse(stopped.stdout), { status: "stopped", output: context.output });
       assert.equal(running(state.workerPid), false);
       assert.equal(running(state.ffmpegPid), false);
-    });
+    },
+  );
 }
 
 test("wrong or missing identity cannot stop an active or finalized replacement recording", async () => {
@@ -244,15 +310,26 @@ test("status is read-only for stale state and startup locks cannot trigger an au
   const { root, output, invoke } = await fixture();
   const initial = invoke("status");
   assert.equal(JSON.parse(initial.stdout).status, "not-recording");
-  const directory = (await readdir(root)).find((name) => name.startsWith("scarypilot-screen-record"));
+
+  const directory = (await readdir(root)).find((name) =>
+    name.startsWith("scarypilot-screen-record"),
+  );
+
   assert.ok(directory);
   const id = createHash("sha256").update(output).digest("hex").slice(0, 16);
   const statePath = path.join(root, directory, `${id}.json`);
   const logPath = path.join(root, directory, `${id}.log`);
 
   const stale = {
-    status: "recording", output, recordingId: "stale-identity", workerPid: process.pid, ffmpegPid: process.pid,
-    startedAt: "2000-01-01T00:00:00Z", updatedAt: "2000-01-01T00:00:00Z", statePath, logPath,
+    status: "recording",
+    output,
+    recordingId: "stale-identity",
+    workerPid: process.pid,
+    ffmpegPid: process.pid,
+    startedAt: "2000-01-01T00:00:00Z",
+    updatedAt: "2000-01-01T00:00:00Z",
+    statePath,
+    logPath,
   };
 
   const bytes = JSON.stringify(stale);
@@ -283,14 +360,25 @@ test("worker startup failures retain identity and explicit error state without c
   assert.equal(state.exitCode, 3);
   assert.match(await readFile(state.logPath, "utf8"), /fixture capture denied/);
   const entries = await readdir(path.dirname(state.statePath));
-  assert.equal(entries.some((entry) => entry.endsWith(".lock")), false);
+  assert.equal(
+    entries.some((entry) => entry.endsWith(".lock")),
+    false,
+  );
   assert.ok((await stat(root)).isDirectory());
 });
 
 test("replacement ownership cannot be overwritten by the original worker or adopted during stop", async () => {
   const { invoke, start } = await fixture();
   const state = start();
-  const replacement = { ...state, recordingId: "replacement-identity", status: "stopped", endedAt: new Date().toISOString(), exitCode: 0 };
+
+  const replacement = {
+    ...state,
+    recordingId: "replacement-identity",
+    status: "stopped",
+    endedAt: new Date().toISOString(),
+    exitCode: 0,
+  };
+
   const sharedState = discoveryPath(state);
   await writeFile(sharedState.replace(/\.json$/, ".lock"), replacement.recordingId);
   await writeFile(sharedState, JSON.stringify(replacement));
@@ -298,8 +386,14 @@ test("replacement ownership cannot be overwritten by the original worker or adop
   assert.equal(stop.status, 1);
   assert.match(stop.stderr, /identity does not match/);
   await delay(400);
-  assert.equal(JSON.parse(await readFile(sharedState, "utf8")).recordingId, replacement.recordingId);
-  assert.equal(await readFile(sharedState.replace(/\.json$/, ".lock"), "utf8"), replacement.recordingId);
+  assert.equal(
+    JSON.parse(await readFile(sharedState, "utf8")).recordingId,
+    replacement.recordingId,
+  );
+  assert.equal(
+    await readFile(sharedState.replace(/\.json$/, ".lock"), "utf8"),
+    replacement.recordingId,
+  );
 });
 
 for (const publicationStatus of ["recording", "stopped"]) {
@@ -313,22 +407,34 @@ for (const publicationStatus of ["recording", "stopped"]) {
       const recordingId = randomUUID();
 
       const replacement = {
-        ...state, recordingId, status: "stopped", endedAt: new Date().toISOString(), exitCode: 0,
+        ...state,
+        recordingId,
+        status: "stopped",
+        endedAt: new Date().toISOString(),
+        exitCode: 0,
         statePath: reference ? `${sharedState}.${recordingId}.json` : sharedState,
       };
 
       const bytes = JSON.stringify(replacement);
 
       const discoveryBytes = reference
-        ? JSON.stringify({ kind: "recording-reference", recordingId }) : bytes;
+        ? JSON.stringify({ kind: "recording-reference", recordingId })
+        : bytes;
 
       if (reference) await writeFile(replacement.statePath, bytes);
-      await writeFile(marker, JSON.stringify({
-        publicationStatus, recordingId, discoveryPath: sharedState, discoveryBytes,
-        lockPath: sharedState.replace(/\.json$/, ".lock"),
-      }));
+      await writeFile(
+        marker,
+        JSON.stringify({
+          publicationStatus,
+          recordingId,
+          discoveryPath: sharedState,
+          discoveryBytes,
+          lockPath: sharedState.replace(/\.json$/, ".lock"),
+        }),
+      );
 
-      if (publicationStatus === "stopped") context.invoke("stop", ["--recording-id", state.recordingId]);
+      if (publicationStatus === "stopped")
+        context.invoke("stop", ["--recording-id", state.recordingId]);
 
       for (let attempt = 0; attempt < 40 && running(state.workerPid); attempt++) await delay(100);
       assert.equal(running(state.workerPid), false, "Original worker must exit after replacement");
@@ -346,11 +452,18 @@ for (const publicationStatus of ["recording", "stopped"]) {
 test("a replacement appearing during stop is detected before polling or returning its state", async () => {
   const { invoke, start } = await fixture();
   const state = start();
-  const stopped = invoke("stop", ["--recording-id", state.recordingId], { RECORDER_FIXTURE_MODE: "stop-replacement" });
+
+  const stopped = invoke("stop", ["--recording-id", state.recordingId], {
+    RECORDER_FIXTURE_MODE: "stop-replacement",
+  });
+
   assert.equal(stopped.status, 1);
   assert.match(stopped.stderr, /identity changed during stop.*replacement state was preserved/);
   await delay(400);
-  assert.equal(JSON.parse(await readFile(discoveryPath(state), "utf8")).recordingId, "replacement-during-stop");
+  assert.equal(
+    JSON.parse(await readFile(discoveryPath(state), "utf8")).recordingId,
+    "replacement-during-stop",
+  );
 });
 
 test("capture-only doctor and device discovery are bounded offline probes, not permission checks", async () => {
@@ -361,22 +474,38 @@ test("capture-only doctor and device discovery are bounded offline probes, not p
   const devices = invoke("devices", ["--json"]);
   assert.equal(devices.status, 0, devices.stderr);
   assert.equal(JSON.parse(devices.stdout).permissionsVerified, false);
-  const overflow = invoke("doctor", ["--capture-only"], { RECORDER_FIXTURE_MODE: "diagnostic-timeout" });
+
+  const overflow = invoke("doctor", ["--capture-only"], {
+    RECORDER_FIXTURE_MODE: "diagnostic-timeout",
+  });
+
   assert.equal(overflow.status, 1);
   assert.match(overflow.stderr, /could not check ffmpeg/);
 });
 
 test("simulated Windows discovery derives selection IDs and rejects stale or conflicting window captures", async () => {
   const window = {
-    hwnd: "0x1234", processId: 123, processStartTime: "100", threadId: 456, className: "Fixture",
-    title: "Fixture window", processName: "Fixture", clientWidth: 321, clientHeight: 181,
-    windowLeft: 1, windowTop: 2, windowWidth: 340, windowHeight: 220, foreground: false,
+    hwnd: "0x1234",
+    processId: 123,
+    processStartTime: "100",
+    threadId: 456,
+    className: "Fixture",
+    title: "Fixture window",
+    processName: "Fixture",
+    clientWidth: 321,
+    clientHeight: 181,
+    windowLeft: 1,
+    windowTop: 2,
+    windowWidth: 340,
+    windowHeight: 220,
+    foreground: false,
   };
 
   const snapshot = JSON.stringify({ windows: [window], uninspectableCount: 0 });
 
   const { output, invoke, recordings } = await fixture({
-    RECORDER_FIXTURE_DISCOVERY_PLATFORM: "win32", RECORDER_FIXTURE_WINDOWS_JSON: snapshot,
+    RECORDER_FIXTURE_DISCOVERY_PLATFORM: "win32",
+    RECORDER_FIXTURE_WINDOWS_JSON: snapshot,
     RECORDER_FIXTURE_MODE: "argument-contract",
   });
 
@@ -386,15 +515,25 @@ test("simulated Windows discovery derives selection IDs and rejects stale or con
   assert.equal(result.permissionsVerified, false);
   const windowId = result.windows[0].windowId;
   assert.match(windowId, /^w1_[A-Za-z0-9_-]{43}$/);
-  const restricted = invoke("windows", ["--json"], { RECORDER_FIXTURE_MODE: "powershell-restricted" });
+
+  const restricted = invoke("windows", ["--json"], {
+    RECORDER_FIXTURE_MODE: "powershell-restricted",
+  });
+
   assert.equal(restricted.status, 1);
   assert.match(restricted.stderr, /Restricted execution policy/);
 
-  for (const options of [["--window-id", "invalid"], ["--window-id", windowId, "--region", "1,2,100,100"]]) {
+  for (const options of [
+    ["--window-id", "invalid"],
+    ["--window-id", windowId, "--region", "1,2,100,100"],
+  ]) {
     assert.equal(invoke("start", options).status, 1);
   }
 
-  const stale = invoke("start", ["--window-id", windowId], { RECORDER_FIXTURE_WINDOWS_JSON: JSON.stringify({ windows: [], uninspectableCount: 0 }) });
+  const stale = invoke("start", ["--window-id", windowId], {
+    RECORDER_FIXTURE_WINDOWS_JSON: JSON.stringify({ windows: [], uninspectableCount: 0 }),
+  });
+
   assert.equal(stale.status, 1);
   assert.match(stale.stderr, /stale or unavailable/);
   const started = invoke("start", ["--window-id", windowId]);

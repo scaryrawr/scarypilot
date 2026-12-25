@@ -4,20 +4,35 @@ import type { Static } from "@sinclair/typebox";
 
 function fixture() {
   const control = {
-    read: vi.fn<(channel: number) => void>(), write: vi.fn<(bytes: Uint8Array) => void>(),
-    endInput: vi.fn<() => void>(), stop: vi.fn<() => void>(), discard: vi.fn<() => void>(),
+    read: vi.fn<(channel: number) => void>(),
+    write: vi.fn<(bytes: Uint8Array) => void>(),
+    endInput: vi.fn<() => void>(),
+    stop: vi.fn<() => void>(),
+    discard: vi.fn<() => void>(),
   };
 
   const notify = vi.fn<Parameters<Static<typeof NativeAddon>["begin"]>[1]>();
 
   const api: Static<typeof NativeAddon> = {
-    nodeApiVersion: 8, protocolVersion: 2,
-    begin: (_spec, callback) => { notify.mockImplementation(callback);
+    nodeApiVersion: 8,
+    protocolVersion: 2,
+    begin: (_spec, callback) => {
+      notify.mockImplementation(callback);
 
- return control; },
+      return control;
+    },
   };
 
-  const run = createNativeRun(api, { executable: "bash", argv: [], cwd: "", env: [], path: "", input: true, cancelled: false });
+  const run = createNativeRun(api, {
+    executable: "bash",
+    argv: [],
+    cwd: "",
+    env: [],
+    path: "",
+    input: true,
+    cancelled: false,
+  });
+
   void run.started.catch(() => {});
   void run.closed.catch(() => {});
 
@@ -69,7 +84,14 @@ describe("JS-owned native promises", () => {
 
   it("preserves native failure identity and recovery details on every pending receipt", async () => {
     const { run, notify } = fixture();
-    const failure = Object.assign(new Error("cleanup failed"), { stage: "IoCleanupUnconfirmed", win32Code: 5, pid: 123, cleanupStage: "StopJob" });
+
+    const failure = Object.assign(new Error("cleanup failed"), {
+      stage: "IoCleanupUnconfirmed",
+      win32Code: 5,
+      pid: 123,
+      cleanupStage: "StopJob",
+    });
+
     const pending = [run.started, run.closed, run.read(1), run.read(2), run.endInput()];
     const observed = Promise.allSettled(pending);
     notify({ kind: "failed", error: failure });
@@ -80,7 +102,9 @@ describe("JS-owned native promises", () => {
 
   it("clears a rejected synchronous native request without stranding its credit", async () => {
     const { run, control, notify } = fixture();
-    control.write.mockImplementationOnce(() => { throw new Error("BoundedInputChunk"); });
+    control.write.mockImplementationOnce(() => {
+      throw new Error("BoundedInputChunk");
+    });
     expect(() => run.write(Buffer.alloc(65537))).toThrow("BoundedInputChunk");
     const write = run.write(Buffer.from("valid"));
     notify({ kind: "io", channel: 0 });
@@ -97,7 +121,10 @@ describe("JS-owned native promises", () => {
     expect(control.discard).toHaveBeenCalledOnce();
 
     for (const result of results) {
-      expect(result).toMatchObject({ status: "rejected", reason: { message: expect.stringContaining("ownership cleanup is unconfirmed") } });
+      expect(result).toMatchObject({
+        status: "rejected",
+        reason: { message: expect.stringContaining("ownership cleanup is unconfirmed") },
+      });
     }
   });
 });

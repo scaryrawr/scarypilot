@@ -212,7 +212,7 @@ export function fingerprint(root) {
 
     marker(`path:${relative}`);
 
-    let stats = null;
+    let stats;
 
     try {
       stats = statSync(file);
@@ -229,7 +229,7 @@ export function fingerprint(root) {
     // budget makes the whole fingerprint incomplete instead of quietly weakening it.
     if (stats.size > budget) return null;
 
-    let bytes = null;
+    let bytes;
 
     try {
       bytes = readFileSync(file);
@@ -462,9 +462,141 @@ function invocations(text) {
     .filter(Boolean);
 }
 
+const TYPESCRIPT_COMPILER = /(?:^|[\s/])(?:tsc|tsgo|vue-tsc)(?:$|\s)/;
+const TYPESCRIPT_SOURCE = /\.(?:[cm]?tsx?|vue)$/i;
+const CHANGES_DIRECTORY = /^(?:cd|pushd)(?:$|\s)/;
+
+// tsconfig files are JSONC: drop comments and trailing commas outside strings before parsing.
+function readJsonc(file) {
+  let text;
+
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+
+  const stripped = text
+    .replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match) =>
+      match.startsWith('"') ? match : "",
+    )
+    .replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, (match) => (match.startsWith('"') ? match : ""));
+
+  try {
+    const parsed = JSON.parse(stripped);
+
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function tsconfigFile(target) {
+  if (existsSync(target) && statSync(target).isDirectory())
+    return path.join(target, "tsconfig.json");
+
+  return existsSync(target) || target.endsWith(".json") ? target : `${target}.json`;
+}
+
+// Returns the effective `noEmit` (`undefined` when no config in the chain sets it), or null
+// when the config or an inherited base cannot be read. Only relative `extends` are followed
+// because package bases are not resolved here.
+function configNoEmit(file, seen = new Set()) {
+  if (seen.has(file)) return null;
+  seen.add(file);
+
+  const config = readJsonc(file);
+
+  if (!config) return null;
+
+  const own = config.compilerOptions?.noEmit;
+
+  if (typeof own === "boolean") return own;
+
+  const bases = config.extends === undefined ? [] : [config.extends].flat();
+
+  for (const base of bases.toReversed()) {
+    if (typeof base !== "string" || !base.startsWith(".")) return null;
+
+    const inherited = configNoEmit(tsconfigFile(path.resolve(path.dirname(file), base)), seen);
+
+    if (inherited !== undefined) return inherited;
+  }
+
+  return undefined;
+}
+
+// `tsc -b` builds every referenced project as well, so each one must be emit-free too.
+function buildEmits(file, seen = new Set()) {
+  if (seen.has(file)) return false;
+  seen.add(file);
+
+  if (configNoEmit(file) !== true) return true;
+
+  const references = readJsonc(file)?.references ?? [];
+
+  if (!Array.isArray(references)) return true;
+
+  return references.some(
+    (reference) =>
+      typeof reference?.path !== "string" ||
+      buildEmits(tsconfigFile(path.resolve(path.dirname(file), reference.path)), seen),
+  );
+}
+
+// The TypeScript compiler writes JavaScript and declarations unless `--noEmit` is passed or
+// the config it reads sets `noEmit`, so a typecheck script is only run when it cannot emit.
+// A preceding `cd` hides which config is read, and named source files bypass the config.
+function compilerEmits(call, root, movedDirectory) {
+  if (!TYPESCRIPT_COMPILER.test(call)) return false;
+
+  const words = (call.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((word) =>
+    word.replace(/^(['"])(.*?)\1$/s, "$2"),
+  );
+
+  const lower = words.map((word) => word.toLowerCase());
+  const flag = lower.indexOf("--noemit");
+
+  if (flag !== -1) return lower[flag + 1] === "false";
+
+  if (movedDirectory || root === null) return true;
+
+  const compiler = words.findIndex((word) => TYPESCRIPT_COMPILER.test(` ${word}`));
+  const rest = words.slice(compiler + 1);
+  const build = rest.findIndex((word) => word === "-b" || word === "--build");
+
+  if (build !== -1) {
+    const projects = rest.slice(build + 1).filter((word) => !word.startsWith("-"));
+
+    return (projects.length ? projects : ["."]).some((project) =>
+      buildEmits(tsconfigFile(path.resolve(root, project))),
+    );
+  }
+
+  if (rest.some((word) => TYPESCRIPT_SOURCE.test(word))) return true;
+
+  const project = rest.findIndex((word) => word === "-p" || word === "--project");
+
+  if (project !== -1 && !rest[project + 1]) return true;
+
+  const config = tsconfigFile(path.resolve(root, project === -1 ? "." : rest[project + 1]));
+
+  return configNoEmit(config) !== true;
+}
+
+function bodyEmits(calls, root) {
+  let movedDirectory = false;
+
+  return calls.some((call) => {
+    if (CHANGES_DIRECTORY.test(call)) movedDirectory = true;
+
+    return compilerEmits(call, root, movedDirectory);
+  });
+}
+
 // Every invocation in the chain must stand on its own: a lint script forwarding to
 // `dprint fmt .`, or a check script hiding behind `prettier --check .`, is never run.
-function checksOnly(bodies, requireCheckMode = false) {
+function checksOnly(bodies, root, requireCheckMode = false) {
   const groups = bodies.map((body) => invocations(body));
 
   if (groups.some((calls) => calls === null)) return false;
@@ -472,7 +604,9 @@ function checksOnly(bodies, requireCheckMode = false) {
   const calls = groups.flat();
 
   const safe =
-    calls.length > 0 && calls.every((call) => !writesIn(call) && !passesWriterFlag(call));
+    calls.length > 0 &&
+    calls.every((call) => !writesIn(call) && !passesWriterFlag(call)) &&
+    !groups.some((group) => bodyEmits(group, root));
 
   if (!safe) return false;
 
@@ -538,7 +672,7 @@ function scriptBodies(scripts, name, depth = 0, seen = new Set()) {
   return bodies;
 }
 
-function readChecker(scripts, names) {
+function readChecker(root, scripts, names) {
   for (const name of names) {
     if (FIXER_NAME.test(name)) continue;
 
@@ -548,9 +682,9 @@ function readChecker(scripts, names) {
 
     if (bodies.some((body) => FIXER_NAME.test(body))) continue;
 
-    if (!checksOnly(bodies)) continue;
+    if (!checksOnly(bodies, root)) continue;
 
-    return { name, body: scripts[name].trim(), bodies };
+    return { name, bodies };
   }
 
   return null;
@@ -588,18 +722,18 @@ function jsChecks(root) {
   const scripts = typeof declared === "object" && declared ? declared : {};
   const checks = [];
 
-  const formatCheck = readChecker(scripts, [
+  const formatCheck = readChecker(root, scripts, [
     "fmt:check",
     "format:check",
     "check:fmt",
     "check:format",
   ]);
 
-  const formatWrite = readChecker(scripts, ["fmt", "format"]);
+  const formatWrite = readChecker(root, scripts, ["fmt", "format"]);
   const wrapper = dprintCheck(scripts, manager);
 
   if (formatCheck) checks.push({ name: "format", command: manager.run(formatCheck.name) });
-  else if (formatWrite && checksOnly(formatWrite.bodies, true))
+  else if (formatWrite && checksOnly(formatWrite.bodies, root, true))
     checks.push({ name: "format", command: manager.run(formatWrite.name) });
   else if (wrapper) checks.push({ name: "format", command: wrapper });
   else if (!formatWrite && managerName === "bun" && existsSync(path.join(root, "bunfig.toml")))
@@ -611,19 +745,19 @@ function jsChecks(root) {
       scope: "files",
     });
 
-  const lint = readChecker(scripts, ["lint", "lint:check", "check:lint"]);
+  const lint = readChecker(root, scripts, ["lint", "lint:check", "check:lint"]);
 
   if (lint) checks.push({ name: "lint", command: manager.run(lint.name) });
 
-  const typecheck = readChecker(scripts, ["typecheck", "type-check"]);
+  const typecheck = readChecker(root, scripts, ["typecheck", "type-check"]);
 
   if (typecheck) checks.push({ name: "typecheck", command: manager.run(typecheck.name) });
 
-  const test = readChecker(scripts, ["test", "test:unit"]);
+  const test = readChecker(root, scripts, ["test", "test:unit"]);
 
   if (test) checks.push({ name: "test", command: manager.run(test.name) });
   else if (!lint && !typecheck) {
-    const check = readChecker(scripts, ["check"]);
+    const check = readChecker(root, scripts, ["check"]);
 
     if (check) checks.push({ name: "check", command: manager.run(check.name) });
   }
@@ -732,7 +866,8 @@ export function renderCheck(check, files) {
 
   if (files.length > MAX_SCOPED_FILES) return repositoryScan(check.command);
 
-  const selected = files.map(quote).join(" ");
+  // Quoting does not stop a tool from reading `-example.go` as an option.
+  const selected = files.map((file) => quote(file.startsWith("-") ? `./${file}` : file)).join(" ");
 
   if (!selected) return null;
 
@@ -1040,7 +1175,7 @@ export function evaluateStop(
   if (/^(?:1|true|yes|on)$/i.test(env.QUALITY_GATE_DISABLE ?? ""))
     return allow("disabled by QUALITY_GATE_DISABLE");
 
-  let config = null;
+  let config;
 
   try {
     config = loadConfig(root);

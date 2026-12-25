@@ -154,4 +154,41 @@ describe("TurnMonitor", () => {
 
     expect(monitor.hasEvidence).toBe(false);
   });
+
+  it("does not treat validation words in arbitrary shell text as validation", () => {
+    const monitor = new TurnMonitor();
+    monitor.start("Implement the feature.");
+    monitor.recordFailure("echo test ./package.json && false", "failed", cwd);
+    monitor.recordFailure("echo test ./package.json && false", "failed", cwd);
+    monitor.recordSuccess("echo test ./package.json && true", cwd);
+
+    expect(monitor.hasEvidence).toBe(false);
+  });
+
+  it.each([
+    ["cd src && npx vitest run ./example.test.ts --bad", "npx vitest run ./example.test.ts"],
+    ["CI=1 ./scripts/check.sh --bad", "CI=1 ./scripts/check.sh"],
+    ["uv run pytest tests --bad", "uv run pytest tests"],
+    ["node tools/check-bundles.mjs --bad", "node tools/check-bundles.mjs"],
+  ])("recognizes validator invocations: %s", (failed, recovered) => {
+    const monitor = new TurnMonitor();
+    monitor.start("Validate the change.");
+    monitor.recordFailure(failed, "Usage: validator [options]", cwd);
+    monitor.recordSuccess(recovered, cwd);
+
+    expect(monitor.claimReflection()).toBe(true);
+  });
+
+  it("recognizes usage diagnostics only at line start", () => {
+    const monitor = new TurnMonitor();
+    monitor.start("Validate the change.");
+    monitor.recordFailure("pnpm test --bad", "error: missing value\nusage: pnpm test", cwd);
+    monitor.recordSuccess("pnpm test", cwd);
+    expect(monitor.claimReflection()).toBe(true);
+
+    monitor.start("Validate the change.");
+    monitor.recordFailure("pnpm test --bad", "expected disk usage: 5 MiB", cwd);
+    monitor.recordSuccess("pnpm test", cwd);
+    expect(monitor.hasEvidence).toBe(false);
+  });
 });

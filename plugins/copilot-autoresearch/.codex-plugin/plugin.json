@@ -1,7 +1,7 @@
 {
   "name": "autoresearch",
   "description": "Set up measurable experiment loops with shared skills and a bundled Node CLI.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": {
     "name": "Mike Wallio",
     "url": "https://github.com/scaryrawr"

@@ -22,6 +22,19 @@ function patchChanges(patch) {
   const changes = [];
   let current;
 
+  const closeHunk = () => {
+    if (current.rows.length > 0)
+      current.hunks.push({
+        rows: current.rows,
+        anchors: current.anchors,
+        endOfFile: current.endOfFile,
+      });
+
+    current.rows = [];
+    current.anchors = [];
+    current.endOfFile = false;
+  };
+
   for (const line of patch.split(/\r?\n/)) {
     const header = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(line);
 
@@ -31,6 +44,8 @@ function patchChanges(patch) {
         sourceFile: header[2],
         created: header[1] === "Add",
         rows: [],
+        anchors: [],
+        endOfFile: false,
         hunks: [],
       };
 
@@ -44,20 +59,29 @@ function patchChanges(patch) {
     }
 
     if (line.startsWith("@@") && current) {
-      if (current.rows.length > 0) current.hunks.push(current.rows);
-      current.rows = [];
+      if (current.rows.length > 0) closeHunk();
+
+      const anchor = line.slice(2).replace(/^ /, "");
+
+      if (anchor.trim()) current.anchors.push(anchor);
+      continue;
+    }
+
+    if (line === "*** End of File" && current) {
+      current.endOfFile = true;
       continue;
     }
 
     if (line.startsWith("***")) continue;
 
-    if (current && /^[ +\-]/.test(line)) {
+    if (current && /^[ +-]/.test(line)) {
       current.rows.push({ kind: line[0], text: line.slice(1) });
     }
   }
 
   return changes.map((change) => {
-    if (change.rows.length > 0) change.hunks.push(change.rows);
+    current = change;
+    closeHunk();
 
     return {
       file: change.file,
@@ -66,7 +90,7 @@ function patchChanges(patch) {
       hunks: change.hunks,
       content: change.created
         ? change.hunks
-            .flat()
+            .flatMap((hunk) => hunk.rows)
             .filter((row) => row.kind === "+")
             .map((row) => row.text)
             .join("\n")
@@ -145,13 +169,36 @@ export function proposedChanges(toolName, args) {
   return [{ file, sourceFile: file, created: false, before, after }];
 }
 
-function locate(lines, fragment) {
+// apply_patch narrows repeated context with `@@ <line>` anchors, each searched after the
+// previous one, and with `*** End of File`, which pins the hunk to the end of the file.
+function locate(lines, fragment, { anchors = [], endOfFile = false } = {}) {
   if (fragment.length === 0) throw new Error("edit has no matching context");
 
-  const matches = [];
+  let matches = [];
 
   for (let index = 0; index <= lines.length - fragment.length; index++) {
     if (fragment.every((line, offset) => line === lines[index + offset])) matches.push(index);
+  }
+
+  if (endOfFile) {
+    const end = lines.at(-1) === "" ? lines.length - 1 : lines.length;
+
+    matches = matches.filter((index) => index + fragment.length === end);
+  }
+
+  if (anchors.length > 0) {
+    let start = -1;
+
+    for (const anchor of anchors) {
+      start = lines.findIndex((line, index) => index > start && line.trim() === anchor.trim());
+
+      if (start === -1) break;
+    }
+
+    // Like apply_patch, take the first match after the anchor rather than demanding uniqueness.
+    const first = start === -1 ? undefined : matches.find((index) => index > start);
+
+    matches = first === undefined ? [] : [first];
   }
 
   if (matches.length !== 1) throw new Error(`edit context matched ${matches.length} locations`);
@@ -303,10 +350,10 @@ export function projectedEdit(change, text, phase, replaceAll) {
     const deletionAnchors = new Set();
 
     for (const hunk of change.hunks) {
-      const before = hunk.filter((row) => row.kind !== "+").map((row) => row.text);
-      const after = hunk.filter((row) => row.kind !== "-").map((row) => row.text);
+      const before = hunk.rows.filter((row) => row.kind !== "+").map((row) => row.text);
+      const after = hunk.rows.filter((row) => row.kind !== "-").map((row) => row.text);
       const source = phase === "pre" ? before : after;
-      const at = locate(lines, source);
+      const at = locate(lines, source, hunk);
 
       const edits = editedIndices(before, after);
 
@@ -314,11 +361,11 @@ export function projectedEdit(change, text, phase, replaceAll) {
         const shift = after.length - before.length;
 
         for (const set of [touched, deletionAnchors]) {
-          for (const line of [...set]) {
-            if (line <= at + before.length) continue;
-            set.delete(line);
-            set.add(line + shift);
-          }
+          const moved = Array.from(set).filter((line) => line > at + before.length);
+
+          for (const line of moved) set.delete(line);
+
+          for (const line of moved) set.add(line + shift);
         }
       }
 
@@ -520,10 +567,17 @@ export function maskNonCode(text, { jsx = false } = {}) {
 
       const token = text.slice(index, end);
       frame.expression =
-        /^(?:return|throw|case|yield|await|typeof|void|delete|instanceof|in|of|new)$/.test(token);
+        /^(?:return|throw|case|yield|await|typeof|void|delete|instanceof|in|of|new|else|do)$/.test(
+          token,
+        );
+      frame.header = /^(?:if|while|for|with)$/.test(token);
       index = end - 1;
     } else if (!/\s/.test(char)) {
-      frame.expression = !/[)\]}]/.test(char);
+      // A `/` after the `)` of a control-flow header starts a regex statement, not division.
+      if (char === "(") (frame.parens ??= []).push(frame.header === true);
+
+      frame.expression = char === ")" ? frame.parens?.pop() === true : !/[\]}]/.test(char);
+      frame.header = false;
     }
   }
 

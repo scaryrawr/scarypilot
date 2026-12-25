@@ -1,11 +1,17 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ToolInvocation } from "@github/copilot-sdk";
 import { createCwdRef } from "../src/extension-context.ts";
 import { autoresearchConfigPath, autoresearchJsonlPath, ensureParentDir } from "../src/paths.ts";
-import { defaultRuntimeState, loadPersistedRuntime, restoredMode, savePersistedRuntime } from "../src/state.ts";
+import {
+  defaultRuntimeState,
+  loadPersistedRuntime,
+  restoredMode,
+  savePersistedRuntime,
+} from "../src/state.ts";
 import { createInitTool } from "../src/tools-init.ts";
 import { createLogTool } from "../src/tools-log.ts";
 import { createRunTool } from "../src/tools-run.ts";
@@ -115,18 +121,28 @@ describe("run_experiment cancellation", () => {
       const runtime = defaultRuntimeState();
       const controller = new AbortController();
       const measure = path.join(cwd, ".auto", "measure.sh");
-      const pausedScript = "printf started > started\nwhile [ ! -f release ]; do sleep 0.01; done\nprintf late > late\n";
+
+      const pausedScript =
+        "printf started > started\nwhile [ ! -f release ]; do sleep 0.01; done\nprintf late > late\n";
+
       let releaseTimer: ReturnType<typeof setTimeout> | undefined;
       runtime.autoresearchMode = true;
 
       try {
         ensureParentDir(measure);
-        writeFileSync(measure, `${stage === "benchmark" ? pausedScript : ""}printf 'METRIC time=1\\n'\n`);
+        writeFileSync(
+          measure,
+          `${stage === "benchmark" ? pausedScript : ""}printf 'METRIC time=1\\n'\n`,
+        );
         writeFileSync(
           path.join(cwd, ".auto", "checks.sh"),
           stage === "checks" ? pausedScript : "printf checks > checks-ran\n",
         );
-        runtime.lastRunChecks = { pass: false, output: "previous failed checks", durationSeconds: 10 };
+        runtime.lastRunChecks = {
+          pass: false,
+          output: "previous failed checks",
+          durationSeconds: 10,
+        };
         runtime.lastRunDurationSeconds = 10;
         savePersistedRuntime(cwd, invocation.sessionId, runtime);
         const tool = createRunTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });
@@ -312,5 +328,221 @@ describe("restoredMode", () => {
     expect(restoredMode(undefined, true, false)).toBe(true);
     expect(restoredMode(undefined, true, true)).toBe(false);
     expect(restoredMode(undefined, false, false)).toBe(false);
+  });
+});
+
+describe("legacy session layout", () => {
+  it("initializes a prepared legacy session without dropping its configuration", async () => {
+    const cwd = mkTmp();
+    const runtime = defaultRuntimeState();
+    runtime.autoresearchMode = true;
+
+    try {
+      writeFileSync(path.join(cwd, "autoresearch.sh"), "printf 'METRIC time=1\\n'\n");
+      writeFileSync(
+        path.join(cwd, "autoresearch.config.json"),
+        JSON.stringify({ maxIterations: 2 }),
+      );
+      const tool = createInitTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });
+
+      if (!tool.handler) throw new Error("init_experiment must define a handler");
+
+      const result = await tool.handler({ name: "legacy", metric_name: "time" }, invocation);
+
+      expect(result).toContain("Max iterations: 2");
+      expect(existsSync(path.join(cwd, "autoresearch.jsonl"))).toBe(true);
+      expect(existsSync(path.join(cwd, ".auto", "log.jsonl"))).toBe(false);
+    } finally {
+      rmSync(cwd, { recursive: true });
+    }
+  });
+});
+
+describe("run_experiment output handling", () => {
+  it("parses early METRIC lines after heavy later output", async () => {
+    const cwd = mkTmp();
+    const runtime = defaultRuntimeState();
+    runtime.autoresearchMode = true;
+
+    try {
+      const tool = createRunTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });
+
+      if (!tool.handler) throw new Error("run_experiment must define a handler");
+
+      const result = await tool.handler(
+        {
+          command:
+            "printf 'METRIC time=7\\nMETRIC mem=1\\n'; for i in $(seq 1 5000); do echo noise-line-$i; done; echo 'METRIC mem=2'",
+        },
+        invocation,
+      );
+
+      expect(result).toContain("time=7");
+      expect(result).toContain('"mem": 2');
+
+      if (runtime.lastOutputPath) rmSync(runtime.lastOutputPath, { force: true });
+    } finally {
+      rmSync(cwd, { recursive: true });
+    }
+  });
+
+  it("accepts a quoted benchmark path and suggests a shell-safe command", async () => {
+    const root = mkTmp();
+    const cwd = path.join(root, "workspace with spaces");
+    const runtime = defaultRuntimeState();
+    runtime.autoresearchMode = true;
+
+    try {
+      const measure = path.join(cwd, ".auto", "measure.sh");
+      ensureParentDir(measure);
+      writeFileSync(measure, "printf 'METRIC time=3\\n'\n");
+      const tool = createRunTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });
+
+      if (!tool.handler) throw new Error("run_experiment must define a handler");
+
+      const rejected = await tool.handler({ command: "true" }, invocation);
+      const suggestion = /run_experiment\(\{ command: "(.*)" \}\)/.exec(String(rejected))?.[1];
+
+      expect(suggestion).toBe(`bash '${measure}'`);
+
+      for (const command of [suggestion!, `bash "${measure}"`]) {
+        const result = await tool.handler({ command }, invocation);
+        expect(result).toContain("✅ PASSED");
+      }
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  });
+});
+
+describe("log_experiment automatic Git", () => {
+  function gitRepo(): string {
+    const cwd = mkTmp();
+
+    const git = (args: string) =>
+      execSync(`git ${args}`, { cwd, stdio: "pipe", encoding: "utf8" }).trim();
+
+    git("init -q");
+    git("config user.email test@example.com");
+    git("config user.name Test");
+    git("config commit.gpgsign false");
+    writeFileSync(path.join(cwd, ".gitignore"), ".auto/\n");
+    writeFileSync(path.join(cwd, "code.txt"), "original\n");
+    git("add -A");
+    git("commit -q -m initial");
+
+    return cwd;
+  }
+
+  function logTool(cwd: string) {
+    const runtime = defaultRuntimeState();
+    runtime.autoresearchMode = true;
+
+    const tool = createLogTool({
+      cwdRef: createCwdRef(cwd),
+      runtime,
+      log: () => {},
+      onLogged: () => {},
+    });
+
+    if (!tool.handler) throw new Error("log_experiment must define a handler");
+
+    return tool.handler;
+  }
+
+  const head = (cwd: string) =>
+    execSync("git rev-parse --short=7 HEAD", { cwd, encoding: "utf8" }).trim();
+
+  it("discards staged candidate changes so the next keep does not commit them", async () => {
+    const cwd = gitRepo();
+
+    try {
+      const log = logTool(cwd);
+      writeFileSync(path.join(cwd, "code.txt"), "candidate\n");
+      writeFileSync(path.join(cwd, "added.txt"), "candidate\n");
+      execSync("git add code.txt added.txt", { cwd });
+
+      const result = await log(
+        { commit: "0000000", metric: 5, status: "discard", description: "staged" },
+        invocation,
+      );
+
+      expect(result).toContain("reverted changes");
+      expect(readFileSync(path.join(cwd, "code.txt"), "utf8")).toBe("original\n");
+      expect(existsSync(path.join(cwd, "added.txt"))).toBe(false);
+      expect(execSync("git status --porcelain", { cwd, encoding: "utf8" })).toBe("");
+      expect(existsSync(autoresearchJsonlPath(cwd))).toBe(true);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("records HEAD for a keep on a clean tree", async () => {
+    const cwd = gitRepo();
+
+    try {
+      const log = logTool(cwd);
+      await log(
+        { commit: "0000000", metric: 5, status: "keep", description: "clean keep" },
+        invocation,
+      );
+
+      const entries = readFileSync(autoresearchJsonlPath(cwd), "utf8").trim().split("\n");
+      expect(JSON.parse(entries.at(-1)!).commit).toBe(head(cwd));
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("fails a clean keep when HEAD cannot be confirmed", async () => {
+    const cwd = mkTmp();
+
+    try {
+      execSync("git init -q", { cwd });
+      writeFileSync(path.join(cwd, ".gitignore"), "*\n");
+
+      const result = await logTool(cwd)(
+        { commit: "0000000", metric: 5, status: "keep", description: "unborn" },
+        invocation,
+      );
+
+      expect(result).toContain("HEAD");
+      expect(existsSync(autoresearchJsonlPath(cwd))).toBe(false);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("logs a crash without secondary metrics that were never measured", async () => {
+    const cwd = mkTmp();
+
+    try {
+      const log = logTool(cwd);
+      await log(
+        {
+          commit: "0000000",
+          metric: 10,
+          status: "keep",
+          description: "baseline",
+          metrics: { mem: 4 },
+        },
+        invocation,
+      );
+
+      const crash = await log(
+        { commit: "0000000", metric: 0, status: "crash", description: "crashed" },
+        invocation,
+      );
+
+      const discard = await log(
+        { commit: "0000000", metric: 9, status: "discard", description: "measured" },
+        invocation,
+      );
+
+      expect(crash).toContain("Logged #2: crash");
+      expect(discard).toContain("Missing secondary metrics: mem");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });

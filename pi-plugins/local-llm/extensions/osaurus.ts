@@ -29,7 +29,7 @@ const osaurus = async function (pi: ExtensionAPI) {
   const baseUrl = config?.baseUrl ?? DEFAULT_BASE_URL;
   const apiKey = config?.apiKey ?? DEFAULT_API_KEY;
   const contextLength = config?.contextLength ?? DEFAULT_CONTEXT_LENGTH;
-  const maxTokens = Math.min(MAX_TOKENS_CEILING, Math.floor(contextLength / 4));
+  const maxTokens = Math.max(1, Math.min(MAX_TOKENS_CEILING, Math.floor(contextLength / 4)));
 
   const payload = await fetchModelCatalog(`${baseUrl}/api/tags`, apiKey, OsaurusTagsSchema);
 

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 
@@ -108,9 +109,9 @@ function parseSupervisorMessage(value: unknown): SupervisorMessage {
   return value;
 }
 
-function chunkText(chunk: unknown): string | undefined {
+function chunkText(chunk: unknown, decoder: StringDecoder): string | undefined {
   if (typeof chunk === "string") return chunk;
-  if (Buffer.isBuffer(chunk)) return chunk.toString("utf8");
+  if (Buffer.isBuffer(chunk)) return decoder.write(chunk);
   return undefined;
 }
 
@@ -138,6 +139,8 @@ export class SupervisorClient {
   private readonly log: SupervisorLogger;
   private nextRequestId = 1;
   private stdoutBuffer = "";
+  private readonly stdoutDecoder = new StringDecoder("utf8");
+  private readonly stderrDecoder = new StringDecoder("utf8");
   private sawStderr = false;
   private acceptingRequests = true;
   private exited = false;
@@ -160,6 +163,7 @@ export class SupervisorClient {
       this.child.stderr.on("data", (chunk) => this.onStderr(chunk));
       this.child.on("error", (error) => this.onProcessError(error));
       this.child.on("exit", (code, signal) => this.onProcessExit(code, signal));
+      this.child.on("close", () => this.onProcessClose());
     } catch (error) {
       this.child = null;
       this.acceptingRequests = false;
@@ -220,11 +224,15 @@ export class SupervisorClient {
   }
 
   private onStdout(chunk: unknown): void {
-    const text = chunkText(chunk);
+    const text = chunkText(chunk, this.stdoutDecoder);
     if (text === undefined) {
       this.emitLog("Ignored non-text supervisor output", "warning");
       return;
     }
+    this.appendStdout(text);
+  }
+
+  private appendStdout(text: string): void {
     this.stdoutBuffer += text;
     const lines = this.stdoutBuffer.split("\n");
     this.stdoutBuffer = lines.pop() ?? "";
@@ -234,7 +242,7 @@ export class SupervisorClient {
   }
 
   private onStderr(chunk: unknown): void {
-    const text = chunkText(chunk);
+    const text = chunkText(chunk, this.stderrDecoder);
     if (text === undefined) {
       this.emitLog("Ignored non-text supervisor stderr output", "warning");
       return;
@@ -304,6 +312,14 @@ export class SupervisorClient {
     this.failure ??= new Error(
       `Supervisor exited before responding (code=${String(exitCode)}, signal=${String(exitSignal)})`,
     );
+  }
+
+  // Responses written before exit may still be buffered in stdout until "close".
+  private onProcessClose(): void {
+    this.exited = true;
+    this.acceptingRequests = false;
+    this.appendStdout(`${this.stdoutDecoder.end()}\n`);
+    this.failure ??= new Error("Supervisor closed before responding");
     this.rejectPending(this.failure);
   }
 

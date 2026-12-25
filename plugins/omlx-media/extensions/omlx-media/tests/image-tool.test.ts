@@ -1,35 +1,37 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Type } from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
+import type { Tool, ToolInvocation } from "@github/copilot-sdk";
+import { createOmlxSpeechTool } from "../src/audio-tools.ts";
 import { createOmlxImageTool } from "../src/image-tool.ts";
 
-const ToolParametersSchema = Type.Object({
-  type: Type.String(),
-  required: Type.Array(Type.String()),
-  additionalProperties: Type.Boolean(),
-  properties: Type.Object({
-    prompt: Type.Object({ type: Type.String() }, { additionalProperties: true }),
-    sources: Type.Object({
-      type: Type.String(),
-      minItems: Type.Number(),
-    }, { additionalProperties: true }),
-  }, { additionalProperties: true }),
-}, { additionalProperties: true });
+async function assertTypedFailure<T>(tool: Tool<T>, args: T, message: string): Promise<void> {
+  assert.ok(tool.handler);
 
-describe("omlx_image tool", () => {
-  it("keeps a compact single-operation schema", () => {
-    const tool = createOmlxImageTool();
-    const parameters = Value.Parse(ToolParametersSchema, tool.parameters);
+  const invocation: ToolInvocation = {
+    sessionId: "test",
+    toolCallId: "test",
+    toolName: tool.name,
+    arguments: args,
+  };
 
-    assert.equal(tool.name, "omlx_image");
-    assert.equal(parameters.type, "object");
-    assert.deepEqual(parameters.required, ["prompt", "output"]);
-    assert.equal(parameters.additionalProperties, false);
-    const properties = parameters.properties;
-    assert.equal(properties.prompt.type, "string");
-    assert.equal(properties.sources.type, "array");
-    assert.equal(properties.sources.minItems, 1);
-    assert.equal("operation" in properties, false);
+  assert.deepEqual(await tool.handler(args, invocation), {
+    resultType: "failure",
+    error: message,
+    textResultForLlm: `❌ ${message}`,
+  });
+}
+
+describe("image and speech tool handlers", () => {
+  it("return typed failures for validation errors", async () => {
+    await assertTypedFailure(
+      createOmlxImageTool(),
+      { prompt: "a fox", output: "fox.png" },
+      "ABSOLUTE_PATH_REQUIRED: Path must be absolute: fox.png",
+    );
+    await assertTypedFailure(
+      createOmlxSpeechTool(),
+      { input: "hello", output: "voice.wav" },
+      "ABSOLUTE_PATH_REQUIRED: Path must be absolute: voice.wav",
+    );
   });
 });

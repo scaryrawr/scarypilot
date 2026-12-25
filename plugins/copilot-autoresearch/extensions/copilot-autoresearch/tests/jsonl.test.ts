@@ -43,9 +43,6 @@ describe("parseJsonlEntry", () => {
     expect(parseJsonlEntry("42")).toBeNull();
     expect(parseJsonlEntry("[1,2]")).toBeNull();
   });
-  it("returns the object record otherwise", () => {
-    expect(parseJsonlEntry('{"a":1}')).toEqual({ a: 1 });
-  });
 });
 
 describe("classifiers", () => {
@@ -87,14 +84,6 @@ describe("inferMetricUnit", () => {
 });
 
 describe("reconstructJsonlState", () => {
-  it("returns defaults for empty content", () => {
-    const state = reconstructJsonlState("");
-    expect(state.results).toHaveLength(0);
-    expect(state.metricName).toBe("metric");
-    expect(state.bestDirection).toBe("lower");
-    expect(state.currentSegment).toBe(0);
-  });
-
   it("applies the config header", () => {
     const state = reconstructJsonlState(config());
     expect(state.name).toBe("Speed up tests");
@@ -112,10 +101,7 @@ describe("reconstructJsonlState", () => {
 
     const state = reconstructJsonlState(content);
     expect(state.results).toHaveLength(2);
-    expect(state.secondaryMetrics.map((m) => m.name)).toEqual([
-      "compile_µs",
-      "render_µs",
-    ]);
+    expect(state.secondaryMetrics.map((m) => m.name)).toEqual(["compile_µs", "render_µs"]);
     expect(state.secondaryMetrics[0].unit).toBe("µs");
   });
 

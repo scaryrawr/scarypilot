@@ -60,7 +60,8 @@ attributed. The pre-edit hook checks new executable code only, and blocks
 newly introduced chained assertions (`as unknown as`) and unknown-only type
 aliases (`type Json = unknown`).
 Multiline forms are included. Comments, strings, JSX text and attributes,
-generated files, vendor/build output, and files
+generated files (marked by `@generated`, "automatically generated", or "do not
+edit" in the comments that open the file), vendor/build output, and files
 outside the current workspace are excluded. A denial gives the agent a short
 reason and remediation rather than adding guidance to every tool call.
 

@@ -502,6 +502,55 @@ test("writer commands and fixer aliases are never selected", () => {
   ]);
 });
 
+test("TypeScript compiler scripts are selected only when they cannot emit", () => {
+  const typecheckFor = (name, script, files = {}) => {
+    const directory = plain(name);
+
+    write(directory, {
+      "package.json": JSON.stringify({ scripts: { typecheck: script } }),
+      ...files,
+    });
+
+    return planChecks(directory, ["js"]).find((check) => check.name === "typecheck");
+  };
+
+  const emitting = { "tsconfig.json": '{ "compilerOptions": { "outDir": "dist" } }' };
+
+  // Comments and trailing commas are valid tsconfig syntax.
+  const silent = {
+    "tsconfig.json": '{\n  // checked only\n  "compilerOptions": { "noEmit": true, },\n}',
+  };
+
+  assert.equal(typecheckFor("tsc-emit", "tsc", emitting), undefined);
+  assert.equal(typecheckFor("tsc-missing-config", "tsc"), undefined);
+  assert.equal(typecheckFor("tsc-npx-emit", "npx tsc -p tsconfig.json", emitting), undefined);
+  assert.equal(typecheckFor("tsc-build-emit", "tsc -b", emitting), undefined);
+  assert.equal(typecheckFor("vue-tsc-emit", "vue-tsc", emitting), undefined);
+  assert.equal(typecheckFor("tsc-cd", "cd app && tsc", { "app/tsconfig.json": "{}" }), undefined);
+
+  assert.equal(
+    typecheckFor("tsc-ref-emit", "tsc -b", {
+      "tsconfig.json":
+        '{ "compilerOptions": { "noEmit": true }, "references": [{ "path": "./lib" }] }',
+      "lib/tsconfig.json": "{}",
+    }),
+    undefined,
+    "a referenced project that emits is built by tsc -b",
+  );
+
+  assert.ok(typecheckFor("tsc-flag", "tsc --noEmit", emitting));
+  assert.ok(typecheckFor("tsgo-flag", "tsgo --noEmit", emitting));
+  assert.ok(typecheckFor("tsc-config", "tsc", silent));
+  assert.ok(typecheckFor("tsc-build-config", "tsc -b", silent));
+
+  assert.ok(
+    typecheckFor("tsc-extends", "tsc -p tsconfig.check.json", {
+      "tsconfig.base.json": '{ "compilerOptions": { "noEmit": true } }',
+      "tsconfig.check.json": '{ "extends": "./tsconfig.base.json" }',
+    }),
+  );
+});
+
 test("dprint wrappers are translated into a package-manager check run", () => {
   const wrapper = plain("js-dprint");
 
@@ -621,6 +670,14 @@ test("scoped commands widen to a repository scan instead of running bare", () =>
       "it's/b.ts",
     ]),
     `bun fmt --check 'src/a.ts' 'it'\\''s/b.ts'`,
+  );
+  assert.equal(
+    renderCheck({ name: "gofmt", command: "gofmt -l {files}", scope: "files" }, [
+      "-example.go",
+      "--help",
+    ]),
+    "gofmt -l './-example.go' './--help'",
+    "a dash-prefixed path must not be read as an option",
   );
   assert.equal(
     renderCheck({ name: "fmt", command: "bun fmt --check {files}", scope: "files" }, []),

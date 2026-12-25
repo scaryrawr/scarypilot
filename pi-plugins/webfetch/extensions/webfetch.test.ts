@@ -136,3 +136,57 @@ it("rejects unsupported protocols before fetching", async () => {
   await expect(webfetch({ url: "file:///etc/passwd" })).rejects.toThrow("HTTP and HTTPS");
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("enforces the decoded limit by streaming when Content-Length describes encoded bytes", async () => {
+  const body = new TextEncoder().encode("decoded");
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(body, {
+        headers: { "content-encoding": "gzip", "content-length": String(LIMIT + 1) },
+      }),
+  );
+
+  expect((await webfetch({ url: "https://example.com" })).content).toEqual([
+    { type: "text", text: "decoded" },
+  ]);
+});
+
+it("decodes text with the declared charset and falls back to UTF-8", async () => {
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x20, 0x80]), {
+        headers: { "content-type": 'text/plain; charset="windows-1252"' },
+      }),
+  );
+  expect((await webfetch({ url: "https://example.com" })).content).toEqual([
+    { type: "text", text: "café €" },
+  ]);
+
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response("naïve", { headers: { "content-type": "text/plain; charset=x-unknown" } }),
+  );
+  expect((await webfetch({ url: "https://example.com" })).content).toEqual([
+    { type: "text", text: "naïve" },
+  ]);
+});
+
+it("cancels HTTP error bodies and preserves the HTTP error when cancellation fails", async () => {
+  for (const fail of [false, true]) {
+    const cancel = vi.fn(() => {
+      if (fail) throw new Error("cancel failed");
+    });
+
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response(body, { status: 404, statusText: "Not Found" }),
+    );
+
+    await expect(webfetch({ url: "https://example.com/missing" })).rejects.toThrow("Not Found");
+    expect(cancel).toHaveBeenCalledOnce();
+  }
+});

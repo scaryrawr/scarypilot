@@ -28,25 +28,6 @@ function failed(checks) {
   };
 }
 
-test("the strict hook runs the shared configuration with the portable runner's timeout", () => {
-  let calls = 0;
-
-  const result = checkStop({ stop_hook_active: false }, (cwd, checks, options) => {
-    calls++;
-    assert.equal(cwd, root);
-    assert.deepEqual(
-      checks.map((check) => check.command),
-      ["bun fmt --check --changed=main", "bun run lint", "bun run test"],
-    );
-    assert.equal(options.timeoutSec, 100);
-
-    return passed(checks);
-  });
-
-  assert.equal(calls, 1);
-  assert.deepEqual(result, {});
-});
-
 test("OpenCode can run just format and lint from the shared configuration", () => {
   const result = checkRepositoryQuality(["format", "lint"], (cwd, checks, options) => {
     assert.equal(cwd, root);

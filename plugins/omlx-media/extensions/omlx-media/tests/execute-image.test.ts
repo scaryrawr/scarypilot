@@ -15,7 +15,9 @@ async function workspace(): Promise<string> {
 }
 
 afterEach(async () => {
-  await Promise.all(workspaces.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  await Promise.all(
+    workspaces.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+  );
 });
 
 async function rejectsWithCode<Result>(promise: Promise<Result>, code: string): Promise<void> {
@@ -92,6 +94,7 @@ describe("executeImage", () => {
       if (url.endsWith("/v1/models/status")) {
         return Response.json({
           models: [
+            { id: "text-only", engine_type: "image", loaded: true, tasks: ["text-to-image"] },
             { id: "mage-flow", engine_type: "image", loaded: true },
             { id: "flux-klein-edit", engine_type: "image", loaded: true, tasks: ["edit"] },
           ],
@@ -100,7 +103,7 @@ describe("executeImage", () => {
 
       const body = JSON.parse(String(init?.body));
       assert.match(url, /\/v1\/images\/edits$/);
-      assert.equal(body.model, "mage-flow");
+      assert.equal(body.model, "flux-klein-edit");
       assert.match(body.images[0].image_url, /^data:image\/png;base64,/);
       assert.match(body.mask.image_url, /^data:image\/png;base64,/);
       assert.equal(body.image_strength, 0.4);
@@ -123,8 +126,40 @@ describe("executeImage", () => {
     );
 
     assert.equal(result.operation, "edit");
-    assert.equal(result.model, "mage-flow");
+    assert.equal(result.model, "flux-klein-edit");
     assert.equal(await readFile(path.join(root, "edited.png"), "utf8"), "edited");
+  });
+
+  it("never edits with generation-only models and falls back to generic image metadata", async () => {
+    const root = await workspace();
+    await writeFile(path.join(root, "source.png"), Buffer.from("source"));
+    const textOnly = { id: "text-only", engine_type: "image", loaded: true, tasks: ["generation"] };
+
+    const edit = (models: unknown[], model?: string) =>
+      executeImage(
+        {
+          prompt: "recolor",
+          sources: [path.join(root, "source.png")],
+          model,
+          output: path.join(root, `edited-${models.length}-${model ?? "auto"}.png`),
+        },
+        {
+          environment: { OMLX_BASE_URL: "http://omlx.test" },
+          fetchImplementation: async (input: string | URL | Request, init?: RequestInit) => {
+            if (String(input).endsWith("/v1/models/status")) return Response.json({ models });
+            const body = JSON.parse(String(init?.body));
+
+            return Response.json({
+              data: [{ b64_json: Buffer.from(body.model).toString("base64") }],
+            });
+          },
+        },
+      );
+
+    await rejectsWithCode(edit([textOnly]), "NO_CAPABLE_MODEL");
+    await rejectsWithCode(edit([textOnly], "text-only"), "MODEL_CAPABILITY_MISMATCH");
+    const generic = await edit([textOnly, { id: "generic", model_type: "image", loaded: true }]);
+    assert.equal(generic.model, "generic");
   });
 
   it("uses an explicit model when model discovery is unavailable", async () => {
@@ -168,30 +203,35 @@ describe("executeImage", () => {
   it("rejects image responses without decodable image data", async () => {
     const root = await workspace();
 
-    await rejectsWithCode(
-      executeImage(
-        { prompt: "a fox", model: "image-model", output: path.join(root, "fox.png") },
-        {
-          environment: { OMLX_BASE_URL: "http://omlx.test" },
-          fetchImplementation: async (input: string | URL | Request) => {
-            if (String(input).endsWith("/v1/models/status")) {
-              return Response.json({
-                models: [
-                  {
-                    id: "image-model",
-                    model_type: "image",
-                    capabilities: ["generation"],
-                  },
-                ],
-              });
-            }
+    for (const [index, item] of [{}, { b64_json: "YWJj!!!!" }, { b64_json: "" }].entries()) {
+      const output = path.join(root, `fox-${index}.png`);
 
-            return Response.json({ data: [{}] });
+      await rejectsWithCode(
+        executeImage(
+          { prompt: "a fox", model: "image-model", output },
+          {
+            environment: { OMLX_BASE_URL: "http://omlx.test" },
+            fetchImplementation: async (input: string | URL | Request) => {
+              if (String(input).endsWith("/v1/models/status")) {
+                return Response.json({
+                  models: [
+                    {
+                      id: "image-model",
+                      model_type: "image",
+                      capabilities: ["generation"],
+                    },
+                  ],
+                });
+              }
+
+              return Response.json({ data: [item] });
+            },
           },
-        },
-      ),
-      "INVALID_RESPONSE",
-    );
+        ),
+        "INVALID_RESPONSE",
+      );
+      await assert.rejects(readFile(output), { code: "ENOENT" });
+    }
   });
 
   it("does not bypass authentication failures for an explicit model", async () => {
@@ -222,10 +262,7 @@ describe("executeImage", () => {
     };
 
     await rejectsWithCode(
-      executeImage(
-        { prompt: "a fox", output: "../fox.png" },
-        { fetchImplementation: unusedFetch },
-      ),
+      executeImage({ prompt: "a fox", output: "../fox.png" }, { fetchImplementation: unusedFetch }),
       "ABSOLUTE_PATH_REQUIRED",
     );
 

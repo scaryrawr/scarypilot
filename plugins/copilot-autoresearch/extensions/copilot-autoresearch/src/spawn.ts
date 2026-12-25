@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import * as crypto from "node:crypto";
 import { startBash, type ProcessControl } from "./execution.ts";
+import { parseMetricLines } from "./metric.ts";
 
 export { killTree, ProcessTerminationError, type ProcessControl } from "./execution.ts";
 
@@ -40,7 +41,12 @@ export function runShell(
 
   return new Promise((resolve, reject) => {
     const input = opts.stdinJson !== undefined ? JSON.stringify(opts.stdinJson) : undefined;
-    const child = startBash(args, { ...opts, startedAt: t0 }, opts.stdinJson !== undefined ? "pipe" : "ignore");
+
+    const child = startBash(
+      args,
+      { ...opts, startedAt: t0 },
+      opts.stdinJson !== undefined ? "pipe" : "ignore",
+    );
 
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
@@ -59,8 +65,18 @@ export function runShell(
       child.stderr?.removeListener("data", captureStderr);
       stdoutChunks.length = 0;
       stderrChunks.length = 0;
-      void Promise.resolve(cleanup).then(() => reject(error), (cause: Error) =>
-        reject(cause === error ? error : new AggregateError([error, cause], `${error.message} Execution cleanup was not confirmed: ${cause.message}`)));
+      void Promise.resolve(cleanup).then(
+        () => reject(error),
+        (cause: Error) =>
+          reject(
+            cause === error
+              ? error
+              : new AggregateError(
+                  [error, cause],
+                  `${error.message} Execution cleanup was not confirmed: ${cause.message}`,
+                ),
+          ),
+      );
     };
 
     child.stdout.on("error", fail);
@@ -105,7 +121,12 @@ export interface StreamingRunResult extends SpawnResult {
   totalLines: number;
   fullOutputPath?: string;
   fullOutputTruncated: boolean;
+  /** METRIC values from every complete stdout line, independent of the tail. */
+  metrics: Map<string, number>;
 }
+
+/** Longest stdout line considered for METRIC parsing; longer lines cannot be metrics. */
+const MAX_METRIC_LINE_BYTES = 4 * 1024;
 
 export function runShellStreaming(
   command: string | { script: string },
@@ -116,7 +137,12 @@ export function runShellStreaming(
 
   return new Promise((resolve, reject) => {
     const input = opts.stdinJson !== undefined ? JSON.stringify(opts.stdinJson) : undefined;
-    const child = startBash(args, { ...opts, startedAt: t0 }, opts.stdinJson !== undefined ? "pipe" : "ignore");
+
+    const child = startBash(
+      args,
+      { ...opts, startedAt: t0 },
+      opts.stdinJson !== undefined ? "pipe" : "ignore",
+    );
 
     const chunks: Buffer[] = [];
     let totalBytes = 0;
@@ -128,6 +154,46 @@ export function runShellStreaming(
     let fullOutputTruncated = false;
     const maxOutputFileBytes = opts.maxOutputFileBytes ?? 100 * 1024 * 1024;
     const maxKept = Math.max(opts.maxBytes * 2, 16 * 1024);
+    const metrics = new Map<string, number>();
+    let partialLine: Buffer[] = [];
+    let partialBytes = 0;
+    let partialOverflow = false;
+
+    const parseLine = (line: Buffer) => {
+      for (const [name, value] of parseMetricLines(line.toString("utf-8")))
+        metrics.set(name, value);
+    };
+
+    const scanMetrics = (data: Buffer) => {
+      let start = 0;
+      let nl: number;
+
+      while ((nl = data.indexOf(0x0a, start)) !== -1) {
+        const piece = data.subarray(start, nl);
+
+        if (!partialOverflow && partialBytes + piece.length <= MAX_METRIC_LINE_BYTES)
+          parseLine(Buffer.concat([...partialLine, piece]));
+        partialLine = [];
+        partialBytes = 0;
+        partialOverflow = false;
+        start = nl + 1;
+      }
+
+      const rest = data.subarray(start);
+
+      if (rest.length === 0 || partialOverflow) return;
+
+      if (partialBytes + rest.length > MAX_METRIC_LINE_BYTES) {
+        partialOverflow = true;
+        partialLine = [];
+        partialBytes = 0;
+
+        return;
+      }
+
+      partialLine.push(Buffer.from(rest));
+      partialBytes += rest.length;
+    };
 
     const writeRetainedOutput = (data: Buffer) => {
       if (fullOutputFd === undefined) return;
@@ -206,6 +272,7 @@ export function runShellStreaming(
     };
 
     child.stdout?.on("data", handleData);
+    child.stdout?.on("data", scanMetrics);
     child.stderr?.on("data", handleData);
 
     const tick = opts.onTick
@@ -224,6 +291,7 @@ export function runShellStreaming(
 
       const cleanup = child.dispose();
       child.stdout?.removeListener("data", handleData);
+      child.stdout?.removeListener("data", scanMetrics);
       child.stderr?.removeListener("data", handleData);
       chunks.length = 0;
       const fd = fullOutputFd;
@@ -256,8 +324,18 @@ export function runShellStreaming(
         }
       }
 
-      void Promise.resolve(cleanup).then(() => reject(failure), (cause: Error) =>
-        reject(cause === failure ? failure : new AggregateError([failure, cause], `${failure.message} Execution cleanup was not confirmed: ${cause.message}`)));
+      void Promise.resolve(cleanup).then(
+        () => reject(failure),
+        (cause: Error) =>
+          reject(
+            cause === failure
+              ? failure
+              : new AggregateError(
+                  [failure, cause],
+                  `${failure.message} Execution cleanup was not confirmed: ${cause.message}`,
+                ),
+          ),
+      );
     };
 
     child.stdout.on("error", fail);
@@ -267,11 +345,12 @@ export function runShellStreaming(
 
       if (tick) clearInterval(tick);
 
+      if (!partialOverflow && partialBytes > 0) parseLine(Buffer.concat(partialLine));
+
       const fullText = Buffer.concat(chunks).toString("utf-8");
       const allLines = fullText.split("\n");
 
-      const totalLines =
-        totalBytes === 0 ? 0 : lineBreaks + (lastByteWasNewline ? 0 : 1);
+      const totalLines = totalBytes === 0 ? 0 : lineBreaks + (lastByteWasNewline ? 0 : 1);
 
       const lastLines = allLines.slice(-opts.maxLines);
       let tail = lastLines.join("\n");
@@ -297,6 +376,7 @@ export function runShellStreaming(
           totalLines,
           fullOutputPath,
           fullOutputTruncated,
+          metrics,
         });
       };
 

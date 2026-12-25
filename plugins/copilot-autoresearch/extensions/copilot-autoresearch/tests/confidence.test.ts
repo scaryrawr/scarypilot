@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { computeConfidence, findBaselineMetric, findBaselineSecondary, findBestMetric, isBetter, sortedMedian } from "../src/confidence.ts";
+import {
+  computeConfidence,
+  findBaselineMetric,
+  findBaselineSecondary,
+  findBestMetric,
+  isBetter,
+  sortedMedian,
+} from "../src/confidence.ts";
 import type { ReconstructedRun } from "../src/jsonl.ts";
 
 const run = (overrides: Partial<ReconstructedRun> = {}): ReconstructedRun => ({
@@ -78,6 +85,17 @@ describe("computeConfidence", () => {
     // values [100, 95, 90, 80]; median 92.5; deviations [7.5, 2.5, 2.5, 12.5]; MAD = 5
     // baseline=100; bestKept=80; delta=20; confidence=20/5 = 4
     expect(computeConfidence(results, 0, "lower")).toBeCloseTo(4, 3);
+  });
+  it("keeps zero-valued measurements and excludes crashes by status", () => {
+    const results = [
+      run({ run: 1, metric: 4 }),
+      run({ run: 2, metric: 2, status: "discard" }),
+      run({ run: 3, metric: 0, status: "crash" }),
+      run({ run: 4, metric: 0, status: "keep" }),
+    ];
+
+    // values [4, 2, 0]; median 2; MAD 2; baseline 4; best kept 0 → 4 / 2
+    expect(computeConfidence(results, 0, "lower")).toBeCloseTo(2, 3);
   });
 });
 

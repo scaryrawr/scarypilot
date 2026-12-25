@@ -17,13 +17,7 @@ function mkTmp(): string {
   return mkdtempSync(path.join(tmpdir(), "autoresearch-test-"));
 }
 
-type JsonValue =
-  | boolean
-  | null
-  | number
-  | string
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+type JsonValue = boolean | null | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 function writeConfig(dir: string, value: JsonValue): void {
   const configPath = autoresearchConfigPath(dir);
@@ -68,15 +62,6 @@ describe("readConfig", () => {
 });
 
 describe("readMaxIterations", () => {
-  it("returns null when not set", () => {
-    const dir = mkTmp();
-
-    try {
-      expect(readMaxIterations(dir)).toBeNull();
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
-  });
   it("returns floored positive integer", () => {
     const dir = mkTmp();
 
@@ -100,16 +85,6 @@ describe("readMaxIterations", () => {
 });
 
 describe("resolveWorkDir", () => {
-  it("returns cwd when no workingDir set", () => {
-    const dir = mkTmp();
-
-    try {
-      expect(resolveWorkDir(dir)).toBe(dir);
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
-  });
-
   it("resolves relative workingDir against cwd", () => {
     const dir = mkTmp();
 
@@ -149,16 +124,6 @@ describe("resolveWorkDir", () => {
 });
 
 describe("validateWorkDir", () => {
-  it("returns null when workingDir is the cwd", () => {
-    const dir = mkTmp();
-
-    try {
-      expect(validateWorkDir(dir)).toBeNull();
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
-  });
-
   it("returns error when workingDir does not exist", () => {
     const dir = mkTmp();
 

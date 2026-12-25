@@ -14,19 +14,29 @@ export function parseCliInput(text: string, model: string) {
   }
 
   if (!Value.Check(CliInputSchema, value)) {
-    throw new DecisionError("Invalid CLI input. Supply state (text, an object, or an array) or images, named questions with 2–26 choice/score criteria, and optional boolean truncate. Images accept only supplied padded base64 or data:image/...;base64,... strings, never file paths or path objects.");
+    throw new DecisionError(
+      "Invalid CLI input. Supply state (text, an object, or an array) or images, named questions with 2–26 choice/score criteria, and optional boolean truncate. Images accept only supplied padded base64 or data:image/...;base64,... strings, never file paths or path objects.",
+    );
   }
 
-  if ((value.state === undefined || (typeof value.state === "string" && !value.state.trim())) && !value.images?.length) {
+  if (
+    (value.state === undefined || (typeof value.state === "string" && !value.state.trim())) &&
+    !value.images?.length
+  ) {
     throw new DecisionError("Input must contain state (text, an object, or an array) or images.");
   }
 
   for (const [name, question] of Object.entries(value.questions)) {
     if (question.type === "noul") continue;
-    const count = question.type === "choice" ? Object.keys(question.criteria).length : question.criteria.length;
 
-    if (count < 2 || count > 26 ||
-        (question.type === "score" && question.criteria.some((label) => !label.trim()))) {
+    const count =
+      question.type === "choice" ? Object.keys(question.criteria).length : question.criteria.length;
+
+    if (
+      count < 2 ||
+      count > 26 ||
+      (question.type === "score" && question.criteria.some((label) => !label.trim()))
+    ) {
       throw new DecisionError(`Question ${JSON.stringify(name)} requires 2–26 nonempty criteria.`);
     }
   }
@@ -69,9 +79,11 @@ export async function main(args = process.argv.slice(2)) {
     return;
   }
 
-  if (command !== "run" && command !== "models") throw new DecisionError(`Unknown command: ${command}`);
+  if (command !== "run" && command !== "models")
+    throw new DecisionError(`Unknown command: ${command}`);
 
-  if (command === "models" && flags.length) throw new DecisionError("Models does not accept arguments.");
+  if (command === "models" && flags.length)
+    throw new DecisionError("Models does not accept arguments.");
 
   const { values } = parseArgs({
     args: flags,
@@ -91,23 +103,33 @@ export async function main(args = process.argv.slice(2)) {
     const models = await client.listInstalled();
 
     if (!models.length) {
-      console.log("No models found on OMLX endpoint. Install a decision model separately, then retry.");
+      console.log(
+        "No models found on OMLX endpoint. Install a decision model separately, then retry.",
+      );
 
       return;
     }
 
     console.log("DECISION MODELS (server-reported model_type=decision or engine_type=decision):");
-    const decisions = models.filter((model) => model.model_type === "decision" || model.engine_type === "decision");
+
+    const decisions = models.filter(
+      (model) => model.model_type === "decision" || model.engine_type === "decision",
+    );
 
     for (const model of decisions) {
-      console.log(`  - ${model.id}${model.model_alias ? ` (alias: ${model.model_alias})` : ""}${model.unavailable_reason ? ` (unavailable: ${model.unavailable_reason})` : ""}`);
+      console.log(
+        `  - ${model.id}${model.model_alias ? ` (alias: ${model.model_alias})` : ""}${model.unavailable_reason ? ` (unavailable: ${model.unavailable_reason})` : ""}`,
+      );
     }
 
-    if (!decisions.length) console.log("  None available. Install a decision model separately, then retry.");
+    if (!decisions.length)
+      console.log("  None available. Install a decision model separately, then retry.");
     console.log("\nALL MODELS:");
 
     for (const model of models) {
-      console.log(`  - ${model.id} (${model.model_type}${model.loaded === undefined ? "" : model.loaded ? ", loaded" : ", not loaded"})`);
+      console.log(
+        `  - ${model.id} (${model.model_type}${model.loaded === undefined ? "" : model.loaded ? ", loaded" : ", not loaded"})`,
+      );
     }
 
     return;

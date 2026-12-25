@@ -24,7 +24,7 @@ const REPO_SURFACE_PATTERN =
   /\b(?:repo(?:sitory)?|agents?\.md|claude\.md|copilot instructions?|skill\.md|readme(?:\.md)?|package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|pyproject\.toml|cargo\.toml|go\.mod|manifest|config(?:uration)? file|setup instructions?|install(?:ation)? instructions?|workflow file|project convention|npm|pnpm|yarn|bun|gradle|maven|cargo|pytest|rspec)\b/iu;
 
 const USAGE_ERROR_PATTERN =
-  /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|\busage:\b|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/iu;
+  /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|^\s*usage:|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/imu;
 
 interface FailedOperation {
   readonly commandDigest: string;
@@ -177,18 +177,108 @@ function normalizeCommand(command: string): string {
   return command.trim().replace(/\s+/gu, " ");
 }
 
-function isValidationCommand(command: string): boolean {
-  const normalized = normalizeCommand(command);
+const VALIDATION_WORD =
+  /^(?:test|tests|check|lint|typecheck|build|validate|verify|vet|clippy)(?::[\w:-]+)?$/iu;
 
-  return (
-    /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|lint|typecheck|check|build)\b/iu.test(
-      normalized,
-    ) ||
-    /\b(?:pytest|rspec|cargo\s+(?:test|check)|go\s+test|gradle\w*\s+(?:test|check|build)|mvn\w*\s+(?:test|verify)|make\s+(?:test|check|lint|build)|python3?\s+-m\s+json\.tool)\b/iu.test(
-      normalized,
-    ) ||
-    /\b(?:test|check|lint|typecheck|build|validate)\b/iu.test(normalized)
-  );
+const VALIDATION_NAME =
+  /(?:^|[-_.])(?:tests?|check|lint|typecheck|build|validate|verify)(?:[-_.]|$)/iu;
+
+const VALIDATOR_TOOLS = new Set([
+  "biome",
+  "eslint",
+  "jest",
+  "mypy",
+  "oxlint",
+  "pyright",
+  "pytest",
+  "rspec",
+  "ruff",
+  "shellcheck",
+  "tsc",
+  "tsrs",
+  "vitest",
+]);
+
+const SUBCOMMAND_RUNNERS = new Set([
+  "bun",
+  "cargo",
+  "deno",
+  "dotnet",
+  "go",
+  "just",
+  "make",
+  "mvn",
+  "mvnw",
+  "npm",
+  "pnpm",
+  "turbo",
+  "yarn",
+]);
+
+const INTERPRETERS = new Set([
+  "bash",
+  "bun",
+  "deno",
+  "node",
+  "python",
+  "python3",
+  "ruby",
+  "sh",
+  "zsh",
+]);
+
+const WRAPPERS = new Set(["bunx", "command", "env", "exec", "npx", "time", "uvx"]);
+
+/** Whether any shell segment invokes a validator, rather than merely mentioning a validation word. */
+function isValidationCommand(command: string): boolean {
+  return command.split(/&&|\|\||[;|&\n]/u).some((segment) => isValidatorInvocation(segment));
+}
+
+function isValidatorInvocation(segment: string): boolean {
+  const words = segment
+    .trim()
+    .split(/\s+/u)
+    .map((word) => word.replace(/^["']+|["']+$/gu, ""))
+    .filter(Boolean);
+
+  while (words.length > 0) {
+    const [first = "", second = ""] = words;
+
+    if (/^\w+=/u.test(first) || WRAPPERS.has(first)) words.shift();
+    else if (
+      (first === "uv" && second === "run") ||
+      (/^(?:pnpm|yarn)$/u.test(first) && /^(?:exec|dlx)$/u.test(second))
+    )
+      words.splice(0, 2);
+    else break;
+  }
+
+  const [executable = "", ...args] = words;
+  const name = path.posix.basename(executable.replaceAll("\\", "/")).toLowerCase();
+
+  if (VALIDATOR_TOOLS.has(name)) return true;
+
+  if (SUBCOMMAND_RUNNERS.has(name) || name.startsWith("gradle")) {
+    const subcommand = args.find((arg) => !arg.startsWith("-") && arg !== "run");
+
+    if (subcommand && VALIDATION_WORD.test(subcommand)) return true;
+  }
+
+  if (INTERPRETERS.has(name)) {
+    if (args.includes("--test")) return true;
+
+    const module = args[args.indexOf("-m") + 1];
+
+    if (args.includes("-m") && module && /^(?:pytest|unittest|mypy|json\.tool)$/u.test(module))
+      return true;
+
+    const script = args.find((arg) => !arg.startsWith("-"));
+
+    if (script && !args.includes("-m") && !args.includes("-c") && !args.includes("-e"))
+      return VALIDATION_NAME.test(path.posix.basename(script));
+  }
+
+  return executable.includes("/") && VALIDATION_NAME.test(name);
 }
 
 function isUrlLike(candidate: string): boolean {

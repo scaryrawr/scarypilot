@@ -14,23 +14,38 @@ if (!["write", "check"].includes(mode) || process.argv.length > 3) {
 async function walk(relative) {
   const entries = await readdir(path.join(directory, relative), { withFileTypes: true });
 
-  const nested = await Promise.all(entries.map((entry) => {
-    const file = path.posix.join(relative, entry.name);
+  const nested = await Promise.all(
+    entries.map((entry) => {
+      const file = path.posix.join(relative, entry.name);
 
-    return entry.isDirectory() ? walk(file) : [file];
-  }));
+      return entry.isDirectory() ? walk(file) : [file];
+    }),
+  );
 
   return nested.flat().sort();
 }
 
 async function digest(files) {
-  return Object.fromEntries(await Promise.all(files.sort().map(async (file) => [
-    file,
-    createHash("sha256").update((await readFile(path.join(directory, file), "utf8")).replace(/\r\n/g, "\n")).digest("hex"),
-  ])));
+  return Object.fromEntries(
+    await Promise.all(
+      files.sort().map(async (file) => [
+        file,
+        createHash("sha256")
+          .update((await readFile(path.join(directory, file), "utf8")).replace(/\r\n/g, "\n"))
+          .digest("hex"),
+      ]),
+    ),
+  );
 }
 
-const inputs = ["extension.mjs", "package.json", "package-lock.json", "tsdown.config.mjs", ...await walk("src")];
+const inputs = [
+  "extension.mjs",
+  "package.json",
+  "package-lock.json",
+  "tsdown.config.mjs",
+  ...(await walk("src")),
+];
+
 const outputs = await walk("dist");
 
 assert.ok(outputs.includes("dist/extension.mjs") && outputs.includes("dist/cli.mjs"));
@@ -40,8 +55,13 @@ for (const file of outputs.filter((file) => file.endsWith(".mjs"))) {
 
   for (const match of source.matchAll(/(?:from\s*|import\s*\()\s*["']([^"']+)["']/g)) {
     const specifier = match[1];
-    assert.ok(specifier.startsWith(".") || specifier.startsWith("node:") || specifier.startsWith("@github/copilot-sdk/") || specifier === "@github/copilot-sdk",
-      `Unbundled runtime import ${specifier} in ${file}`);
+    assert.ok(
+      specifier.startsWith(".") ||
+        specifier.startsWith("node:") ||
+        specifier.startsWith("@github/copilot-sdk/") ||
+        specifier === "@github/copilot-sdk",
+      `Unbundled runtime import ${specifier} in ${file}`,
+    );
   }
 }
 
@@ -50,6 +70,11 @@ const serialized = `${JSON.stringify(manifest, null, 2)}\n`;
 const file = path.join(directory, "bundle-manifest.json");
 
 if (mode === "write") await writeFile(file, serialized);
-else assert.equal((await readFile(file, "utf8")).replace(/\r\n/g, "\n"), serialized, "Stale bundle. Run npm run build.");
+else
+  assert.equal(
+    (await readFile(file, "utf8")).replace(/\r\n/g, "\n"),
+    serialized,
+    "Stale bundle. Run npm run build.",
+  );
 
 console.log(`omlx-decisions bundle ${mode === "write" ? "recorded" : "verified"}`);

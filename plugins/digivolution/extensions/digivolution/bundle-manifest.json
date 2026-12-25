@@ -2,14 +2,14 @@
   "version": 1,
   "inputs": {
     "extension.mjs": "f5fac73e0d348827c3757f7b4780bf90fb5e306d28be08400022a3054dc577eb",
-    "package-lock.json": "4daa2b101cd6774ff932130a2db3dcca45d74debbcd1a5948df9fa816eabec15",
-    "package.json": "cc7316bbea6855d9af4661a328a4d3fb4f8b64149ea7d7461f41bf9997dc1831",
+    "package-lock.json": "72f7fd7710381fbb7e291518af94b405653d95d6ca967e7b2577ae56a2c5efa0",
+    "package.json": "3570b274082ae5b364cd92a477241e204e5b2b4f5b4a47964aa1b36c6b3972df",
     "src/extension.ts": "8cd26ee6a84822056a6be46fd0259d10eb31d87d55f444e05e5d7df99af01df6",
-    "src/register.ts": "a43c748d8b63a79e121d60ac51abd6cafeadea3648c0b18dc09792eb5a6219e7",
-    "src/turn-monitor.ts": "6cb5ef1331128aaad353750a8c65656b1e51f4d0f038bc0f50cd33a5809090d5",
+    "src/register.ts": "cbcf1691d1a3668db1d0af50612d6600090828631e1f12bfb20f534a1e02b3c2",
+    "src/turn-monitor.ts": "958dc9c71ae609780e0cd90151d6e3f2b03975a2bdd1ffd0992691d413765cd3",
     "tsdown.config.mjs": "a44c5d47e261163227db70cf4cb3c4bca2c5aa2747b88a79cfd6754bb376d1d5"
   },
   "outputs": {
-    "dist/extension.mjs": "46c4e83f471db5ad16084bd055baf85b382618e6399e40336d1a45ceafeb5043"
+    "dist/extension.mjs": "9065a48b0034ec9fde2fb4cb0daae53625c45f776db40dc5d54094b5e4f98e03"
   }
 }

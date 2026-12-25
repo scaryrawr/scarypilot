@@ -21,9 +21,7 @@
       "name": "edit-provided-base-image",
       "prompt": "Edit the provided base image by replacing the central blue square with a shiny red apple icon while preserving the green circle, orange triangle, grid, and border as much as possible. Use any available image edit-capable model exposed by $OMLX_BASE_URL; do not ask me to pick the model. Save the artifact as edited-red-apple.png under the output directory you were given, then report the path and model used.",
       "expected_output": "An edited PNG image derived from the provided deterministic base fixture is saved in the eval output directory and the final answer identifies the output path and model used.",
-      "files": [
-        "evals/files/edit-base.png"
-      ],
+      "files": ["evals/files/edit-base.png"],
       "expectations": [
         "The agent uses the copied eval input image as the source image for the edit, not a newly generated replacement image.",
         "The native tool discovers a capable edit model internally, or the legacy fallback selects an available image edit model from $OMLX_BASE_URL/v1/models/status.",

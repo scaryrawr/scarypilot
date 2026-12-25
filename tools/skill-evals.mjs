@@ -84,11 +84,13 @@ async function validateTree(root, relative) {
   }
 }
 
+const missing = Symbol("missing");
+
 async function optionalJson(root, relative) {
   try {
     return JSON.parse(await readFile(await confined(root, relative), "utf8"));
   } catch (error) {
-    if (error.code === "ENOENT") return null;
+    if (error.code === "ENOENT") return missing;
 
     throw error;
   }
@@ -144,12 +146,12 @@ async function suiteInventory(root, skillPath, name) {
   const triggerPath = `${skillPath}/evals/trigger-evals.json`;
   const task = await optionalJson(root, taskPath);
   const trigger = await optionalJson(root, triggerPath);
-  const tasks = task === null ? [] : task.evals;
-  const triggers = trigger ?? [];
+  const tasks = task === missing ? [] : task?.evals;
+  const triggers = trigger === missing ? [] : trigger;
 
-  if (task !== null) {
+  if (task !== missing) {
     requireCondition(
-      task.skill_name === name && Array.isArray(tasks) && tasks.length > 0,
+      task?.skill_name === name && Array.isArray(tasks) && tasks.length > 0,
       `Invalid task suite: ${taskPath}`,
     );
   }

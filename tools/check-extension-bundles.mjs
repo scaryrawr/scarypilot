@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { EOL } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { hashBundleFile } from "./bundle-hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -16,145 +16,179 @@ const extensions = [
   "plugins/omlx-decisions/extensions/omlx-decisions",
 ];
 
-const [mode = "check", selected] = process.argv.slice(2);
-
-if (!["check", "write"].includes(mode) || (selected && !extensions.includes(selected))) {
-  throw new Error("Usage: node tools/check-extension-bundles.mjs <check|write> [extension path]");
+export function importSpecifiers(source) {
+  return Array.from(
+    source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+)["']/g),
+    (match) => match[1],
+  );
 }
 
-const discovered = [];
+async function main() {
+  const [mode = "check", selected] = process.argv.slice(2);
 
-for (const parent of ["plugins", "external_plugins"]) {
-  for (const plugin of await readdir(path.join(root, parent), { withFileTypes: true })) {
-    if (!plugin.isDirectory()) continue;
+  if (!["check", "write"].includes(mode) || (selected && !extensions.includes(selected))) {
+    throw new Error("Usage: node tools/check-extension-bundles.mjs <check|write> [extension path]");
+  }
 
-    const extensionRoot = path.join(root, parent, plugin.name, "extensions");
+  const discovered = [];
 
-    if (!existsSync(extensionRoot)) continue;
+  for (const parent of ["plugins", "external_plugins"]) {
+    for (const plugin of await readdir(path.join(root, parent), { withFileTypes: true })) {
+      if (!plugin.isDirectory()) continue;
 
-    for (const entry of await readdir(extensionRoot, { withFileTypes: true })) {
-      if (entry.isDirectory() && existsSync(path.join(extensionRoot, entry.name, "extension.mjs"))) {
-        discovered.push(relativePath(root, path.join(extensionRoot, entry.name)));
+      const extensionRoot = path.join(root, parent, plugin.name, "extensions");
+
+      if (!existsSync(extensionRoot)) continue;
+
+      for (const entry of await readdir(extensionRoot, { withFileTypes: true })) {
+        if (
+          entry.isDirectory() &&
+          existsSync(path.join(extensionRoot, entry.name, "extension.mjs"))
+        ) {
+          discovered.push(relativePath(root, path.join(extensionRoot, entry.name)));
+        }
       }
     }
   }
-}
 
-const expected = [...extensions];
+  const expected = [...extensions];
 
-if (JSON.stringify(discovered.sort()) !== JSON.stringify(expected.sort())) {
-  throw new Error(`Extension inventory changed: expected ${expected}, found ${discovered}`);
-}
-
-for (const extension of selected ? [selected] : expected) {
-  const lock = JSON.parse(await readFile(path.join(root, extension, "package-lock.json"), "utf8"));
-  const sdk = lock.packages["node_modules/@github/copilot-sdk"];
-
-  for (const [name, version] of Object.entries(sdk.optionalDependencies)) {
-    const platform = lock.packages[`node_modules/${name}`];
-
-    if (platform?.version !== version || !platform.resolved || !platform.integrity) {
-      throw new Error(`${extension}: SDK platform package ${name}@${version} is not fully locked`);
-    }
+  if (JSON.stringify(discovered.sort()) !== JSON.stringify(expected.sort())) {
+    throw new Error(`Extension inventory changed: expected ${expected}, found ${discovered}`);
   }
-}
 
-for (const extension of selected ? [selected] : extensions) {
-  const directory = path.join(root, extension);
-
-  const inputs = [
-    "extension.mjs",
-    "package.json",
-    "tsdown.config.mjs",
-    ...(await walk(path.join(directory, "src"))).map((file) => path.relative(directory, file)),
-  ];
-
-  if (existsSync(path.join(directory, "package-lock.json"))) inputs.push("package-lock.json");
-
-  if (extension === "plugins/screen-record/extensions/screen-record") {
-    inputs.push(
-      "../../skills/screen-record/scripts/screen-record.mjs",
-      "../../skills/screen-record/scripts/windows-enumerate.ps1",
-      "../../skills/screen-record/scripts/sapi-narrate.ps1",
+  for (const extension of selected ? [selected] : expected) {
+    const lock = JSON.parse(
+      await readFile(path.join(root, extension, "package-lock.json"), "utf8"),
     );
-  }
 
-  if (extension === "plugins/copilot-autoresearch/extensions/copilot-autoresearch") {
-    const { resources } = await import(pathToFileURL(path.join(directory, "native", "resources.mjs")));
-    const { verifyInstalledResources } = await import(pathToFileURL(path.join(directory, "native", "assemble.mjs")));
+    const sdk = lock.packages["node_modules/@github/copilot-sdk"];
 
-    const native = await resources();
+    for (const [name, version] of Object.entries(sdk.optionalDependencies)) {
+      const platform = lock.packages[`node_modules/${name}`];
 
-    inputs.push(...native.inputs);
-
-    for (const file of native.outputs) {
-      if (!existsSync(path.join(directory, file))) {
-        throw new Error(`${extension}: missing native resource ${file}; restore verified Windows artifacts and run npm run build`);
-      }
-    }
-
-    await verifyInstalledResources();
-  }
-
-  const outputs = await walk(path.join(directory, "dist"));
-
-  if (!outputs.length || !outputs.includes(path.join(directory, "dist", "extension.mjs"))) {
-    throw new Error(`${extension}: missing dist/extension.mjs; run npm run build`);
-  }
-
-  for (const file of outputs.filter((entry) => entry.endsWith(".mjs"))) {
-    const source = await readFile(file, "utf8");
-
-    for (const match of source.matchAll(/(?:from\s*|import\s*\()\s*["']([^"']+)["']/g)) {
-      const specifier = match[1];
-
-      if (
-        !specifier.startsWith(".") &&
-        !specifier.startsWith("node:") &&
-        specifier !== "@github/copilot-sdk" &&
-        !specifier.startsWith("@github/copilot-sdk/")
-      ) {
-        throw new Error(`${extension}: ${file} imports unbundled runtime dependency ${specifier}`);
+      if (platform?.version !== version || !platform.resolved || !platform.integrity) {
+        throw new Error(
+          `${extension}: SDK platform package ${name}@${version} is not fully locked`,
+        );
       }
     }
   }
 
-  const manifest = {
-    version: 1,
-    inputs: await digest(inputs.map((file) => path.resolve(directory, file)), directory),
-    outputs: await digest(outputs, directory),
-  };
+  for (const extension of selected ? [selected] : extensions) {
+    const directory = path.join(root, extension);
 
-  const serialized = `${JSON.stringify(manifest, null, 2)}\n`;
-  const manifestPath = path.join(directory, "bundle-manifest.json");
+    const inputs = [
+      "extension.mjs",
+      "package.json",
+      "tsdown.config.mjs",
+      ...(await walk(path.join(directory, "src"))).map((file) => path.relative(directory, file)),
+    ];
 
-  if (mode === "write") {
-    await writeManifest(manifestPath, serialized);
-  } else if ((await readFile(manifestPath, "utf8")).replace(/\r\n/g, "\n") !== serialized) {
-    throw new Error(`${extension}: stale bundle; run npm run build and commit dist/ and bundle-manifest.json`);
+    if (existsSync(path.join(directory, "package-lock.json"))) inputs.push("package-lock.json");
+
+    if (extension === "plugins/screen-record/extensions/screen-record") {
+      inputs.push(
+        "../../skills/screen-record/scripts/screen-record.mjs",
+        "../../skills/screen-record/scripts/windows-enumerate.ps1",
+        "../../skills/screen-record/scripts/sapi-narrate.ps1",
+      );
+    }
+
+    if (extension === "plugins/copilot-autoresearch/extensions/copilot-autoresearch") {
+      const { resources } = await import(
+        pathToFileURL(path.join(directory, "native", "resources.mjs"))
+      );
+
+      const { verifyInstalledResources } = await import(
+        pathToFileURL(path.join(directory, "native", "assemble.mjs"))
+      );
+
+      const native = await resources();
+
+      inputs.push(...native.inputs);
+
+      for (const file of native.outputs) {
+        if (!existsSync(path.join(directory, file))) {
+          throw new Error(
+            `${extension}: missing native resource ${file}; restore verified Windows artifacts and run npm run build`,
+          );
+        }
+      }
+
+      await verifyInstalledResources();
+    }
+
+    const outputs = await walk(path.join(directory, "dist"));
+
+    if (!outputs.length || !outputs.includes(path.join(directory, "dist", "extension.mjs"))) {
+      throw new Error(`${extension}: missing dist/extension.mjs; run npm run build`);
+    }
+
+    for (const file of outputs.filter((entry) => entry.endsWith(".mjs"))) {
+      const source = await readFile(file, "utf8");
+
+      for (const specifier of importSpecifiers(source)) {
+        if (
+          !specifier.startsWith(".") &&
+          !specifier.startsWith("node:") &&
+          specifier !== "@github/copilot-sdk" &&
+          !specifier.startsWith("@github/copilot-sdk/")
+        ) {
+          throw new Error(
+            `${extension}: ${file} imports unbundled runtime dependency ${specifier}`,
+          );
+        }
+      }
+    }
+
+    const manifest = {
+      version: 1,
+      inputs: await digest(
+        inputs.map((file) => path.resolve(directory, file)),
+        directory,
+      ),
+      outputs: await digest(outputs, directory),
+    };
+
+    const serialized = `${JSON.stringify(manifest, null, 2)}\n`;
+    const manifestPath = path.join(directory, "bundle-manifest.json");
+
+    if (mode === "write") {
+      await writeManifest(manifestPath, serialized);
+    } else if ((await readFile(manifestPath, "utf8")).replace(/\r\n/g, "\n") !== serialized) {
+      throw new Error(
+        `${extension}: stale bundle; run npm run build and commit dist/ and bundle-manifest.json`,
+      );
+    }
+
+    console.log(`${extension}: bundle ${mode === "write" ? "recorded" : "verified"}`);
   }
+}
 
-  console.log(`${extension}: bundle ${mode === "write" ? "recorded" : "verified"}`);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
 }
 
 async function walk(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
 
-  const children = await Promise.all(entries.map((entry) => {
-    const file = path.join(directory, entry.name);
+  const children = await Promise.all(
+    entries.map((entry) => {
+      const file = path.join(directory, entry.name);
 
-    return entry.isDirectory() ? walk(file) : [file];
-  }));
+      return entry.isDirectory() ? walk(file) : [file];
+    }),
+  );
 
   return children.flat().sort();
 }
 
 async function digest(files, directory) {
   return Object.fromEntries(
-    await Promise.all(files.sort().map(async (file) => [
-      relativePath(directory, file),
-      await hashBundleFile(file),
-    ])),
+    await Promise.all(
+      files.sort().map(async (file) => [relativePath(directory, file), await hashBundleFile(file)]),
+    ),
   );
 }
 

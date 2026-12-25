@@ -55,17 +55,11 @@ const REPO_SURFACE_PATTERN =
   /\b(?:repo(?:sitory)?|agents?\.md|claude\.md|copilot instructions?|skill\.md|readme(?:\.md)?|package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|pyproject\.toml|cargo\.toml|go\.mod|manifest|config(?:uration)? file|setup instructions?|install(?:ation)? instructions?|workflow file|project convention|npm|pnpm|yarn|bun|gradle|maven|cargo|pytest|rspec)\b/i;
 
 const USAGE_ERROR_PATTERN =
-  /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|\busage:\b|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/i;
+  /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|\busage:|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/i;
 
-const PATH_KEYS = new Set([
-  "path",
-  "file",
-  "filename",
-  "cwd",
-  "directory",
-  "workdir",
-  "workingdirectory",
-]);
+const PATH_KEYS = new Set(["path", "file", "filename", "directory"]);
+
+const CWD_KEYS = new Set(["cwd", "workdir", "workingdirectory"]);
 
 const LOCAL_COMMAND_TOOLS = new Set(["bash", "powershell"]);
 
@@ -182,21 +176,8 @@ function isReflectionPrompt(prompt: string): boolean {
   return prompt.trimStart().startsWith(REFLECTION_PROMPT_PREFIX);
 }
 
-function digest(value: JsonValue): string {
-  return createHash("sha256").update(stableSerialize(value)).digest("hex");
-}
-
-function stableSerialize(value: JsonValue): string {
-  if (!Value.Check(JsonObjectSchema, value) && !Array.isArray(value)) {
-    return JSON.stringify(value);
-  }
-
-  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
-
-  return `{${Object.entries(value)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, item]) => `${JSON.stringify(key)}:${stableSerialize(item)}`)
-    .join(",")}}`;
+function digest(value: string): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
 interface CommandOperation {
@@ -205,6 +186,8 @@ interface CommandOperation {
   readonly validationLike: boolean;
 }
 
+// Targets are absolute paths resolved from the invocation's effective directory, so the same
+// relative path run from two packages never correlates as one recovered command.
 function normalizeCommandOperation(input: OperationInput): CommandOperation | undefined {
   if (!Value.Check(JsonValueSchema, input.toolArgs)) return undefined;
 
@@ -212,29 +195,33 @@ function normalizeCommandOperation(input: OperationInput): CommandOperation | un
 
   if (!command) return undefined;
 
-  const candidates = [...explicitPathCandidates(input.toolArgs), ...shellPathCandidates(command)];
+  const root = path.resolve(input.workingDirectory);
+  const directories = argumentValues(input.toolArgs, CWD_KEYS);
 
-  if (candidates.some(isUrlLike)) return undefined;
+  const candidates = [
+    ...argumentValues(input.toolArgs, PATH_KEYS),
+    ...shellPathCandidates(command),
+  ];
+
+  if ([...directories, ...candidates].some(isUrlLike)) return undefined;
+
+  const effective = directories.length > 0 ? confined(directories[0], root) : root;
+
+  if (!effective) return undefined;
+
+  const operation = (target: string): CommandOperation => ({
+    command: normalizeCommand(command),
+    target,
+    validationLike: isValidationCommand(command),
+  });
 
   for (const candidate of candidates) {
-    const normalized = normalizeRepoPath(candidate, input.workingDirectory);
+    const target = confined(candidate, effective, root);
 
-    if (normalized) {
-      return {
-        command: normalizeCommand(command),
-        target: normalized,
-        validationLike: isValidationCommand(command),
-      };
-    }
+    if (target) return operation(target);
   }
 
-  if (candidates.length > 0) return undefined;
-
-  return {
-    command: normalizeCommand(command),
-    target: ".",
-    validationLike: isValidationCommand(command),
-  };
+  return candidates.length > 0 ? undefined : operation(effective);
 }
 
 function commandText(value: JsonValue): string | undefined {
@@ -254,11 +241,11 @@ function commandText(value: JsonValue): string | undefined {
   return undefined;
 }
 
-function explicitPathCandidates(value: JsonValue): string[] {
+function argumentValues(value: JsonValue, keys: ReadonlySet<string>): string[] {
   if (!Value.Check(JsonObjectSchema, value)) return [];
 
   return Object.entries(value).flatMap(([key, item]) =>
-    PATH_KEYS.has(key.toLowerCase()) && Value.Check(StringSchema, item) ? [item] : [],
+    keys.has(key.toLowerCase()) && Value.Check(StringSchema, item) && item ? [item] : [],
   );
 }
 
@@ -266,18 +253,108 @@ function normalizeCommand(command: string): string {
   return command.trim().replace(/\s+/g, " ");
 }
 
-function isValidationCommand(command: string): boolean {
-  const normalized = normalizeCommand(command);
+const VALIDATION_WORD =
+  /^(?:test|tests|check|lint|typecheck|build|validate|verify|vet|clippy)(?::[\w:-]+)?$/iu;
 
-  return (
-    /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|lint|typecheck|check|build)\b/i.test(
-      normalized,
-    ) ||
-    /\b(?:pytest|rspec|cargo\s+(?:test|check)|go\s+test|gradle\w*\s+(?:test|check|build)|mvn\w*\s+(?:test|verify)|make\s+(?:test|check|lint|build)|python3?\s+-m\s+json\.tool)\b/i.test(
-      normalized,
-    ) ||
-    /\b(?:test|check|lint|typecheck|build|validate)\b/i.test(normalized)
-  );
+const VALIDATION_NAME =
+  /(?:^|[-_.])(?:tests?|check|lint|typecheck|build|validate|verify)(?:[-_.]|$)/iu;
+
+const VALIDATOR_TOOLS = new Set([
+  "biome",
+  "eslint",
+  "jest",
+  "mypy",
+  "oxlint",
+  "pyright",
+  "pytest",
+  "rspec",
+  "ruff",
+  "shellcheck",
+  "tsc",
+  "tsrs",
+  "vitest",
+]);
+
+const SUBCOMMAND_RUNNERS = new Set([
+  "bun",
+  "cargo",
+  "deno",
+  "dotnet",
+  "go",
+  "just",
+  "make",
+  "mvn",
+  "mvnw",
+  "npm",
+  "pnpm",
+  "turbo",
+  "yarn",
+]);
+
+const INTERPRETERS = new Set([
+  "bash",
+  "bun",
+  "deno",
+  "node",
+  "python",
+  "python3",
+  "ruby",
+  "sh",
+  "zsh",
+]);
+
+const WRAPPERS = new Set(["bunx", "command", "env", "exec", "npx", "time", "uvx"]);
+
+/** Whether any shell segment invokes a validator, rather than merely mentioning a validation word. */
+function isValidationCommand(command: string): boolean {
+  return command.split(/&&|\|\||[;|&\n]/u).some((segment) => isValidatorInvocation(segment));
+}
+
+function isValidatorInvocation(segment: string): boolean {
+  const words = segment
+    .trim()
+    .split(/\s+/u)
+    .map((word) => word.replace(/^["']+|["']+$/gu, ""))
+    .filter(Boolean);
+
+  while (words.length > 0) {
+    const [first = "", second = ""] = words;
+
+    if (/^\w+=/u.test(first) || WRAPPERS.has(first)) words.shift();
+    else if (
+      (first === "uv" && second === "run") ||
+      (/^(?:pnpm|yarn)$/u.test(first) && /^(?:exec|dlx)$/u.test(second))
+    )
+      words.splice(0, 2);
+    else break;
+  }
+
+  const [executable = "", ...args] = words;
+  const name = path.posix.basename(executable.replaceAll("\\", "/")).toLowerCase();
+
+  if (VALIDATOR_TOOLS.has(name)) return true;
+
+  if (SUBCOMMAND_RUNNERS.has(name) || name.startsWith("gradle")) {
+    const subcommand = args.find((arg) => !arg.startsWith("-") && arg !== "run");
+
+    if (subcommand && VALIDATION_WORD.test(subcommand)) return true;
+  }
+
+  if (INTERPRETERS.has(name)) {
+    if (args.includes("--test")) return true;
+
+    const module = args[args.indexOf("-m") + 1];
+
+    if (args.includes("-m") && module && /^(?:pytest|unittest|mypy|json\.tool)$/u.test(module))
+      return true;
+
+    const script = args.find((arg) => !arg.startsWith("-"));
+
+    if (script && !args.includes("-m") && !args.includes("-c") && !args.includes("-e"))
+      return VALIDATION_NAME.test(path.posix.basename(script));
+  }
+
+  return executable.includes("/") && VALIDATION_NAME.test(name);
 }
 
 function isUrlLike(candidate: string): boolean {
@@ -298,18 +375,13 @@ function shellPathCandidates(value: string): string[] {
     );
 }
 
-function normalizeRepoPath(candidate: string, workingDirectory: string): string | undefined {
+function confined(candidate: string, base: string, root = base): string | undefined {
   if (!candidate || candidate.includes("\0") || isUrlLike(candidate)) return undefined;
 
-  const root = path.resolve(workingDirectory);
-  const resolved = path.resolve(root, candidate);
+  const resolved = path.resolve(base, candidate);
   const relative = path.relative(root, resolved);
 
-  if (!relative) return ".";
+  if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
 
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
-    return undefined;
-  }
-
-  return relative.split(path.sep).join("/");
+  return resolved;
 }

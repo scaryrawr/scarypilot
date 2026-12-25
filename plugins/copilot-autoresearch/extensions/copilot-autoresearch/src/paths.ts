@@ -6,19 +6,9 @@ import { Value } from "@sinclair/typebox/value";
 export const AUTO_DIR = ".auto";
 
 export type SessionFileKind =
-  | "log"
-  | "prompt"
-  | "ideas"
-  | "checks"
-  | "measure"
-  | "config"
-  | "runtime"
-  | "dashboard";
+  "log" | "prompt" | "ideas" | "checks" | "measure" | "config" | "runtime" | "dashboard";
 
-const SESSION_FILE_NAMES: Record<
-  SessionFileKind,
-  { current: string; legacy: string }
-> = {
+const SESSION_FILE_NAMES: Record<SessionFileKind, { current: string; legacy: string }> = {
   log: { current: "log.jsonl", legacy: "autoresearch.jsonl" },
   prompt: { current: "prompt.md", legacy: "autoresearch.md" },
   ideas: { current: "ideas.md", legacy: "autoresearch.ideas.md" },
@@ -34,42 +24,31 @@ export interface SessionFileCandidates {
   legacy: string;
 }
 
-export function sessionFileCandidates(
-  dir: string,
-  kind: SessionFileKind,
-): SessionFileCandidates {
+export function sessionFileCandidates(dir: string, kind: SessionFileKind): SessionFileCandidates {
   return {
     current: path.join(dir, AUTO_DIR, SESSION_FILE_NAMES[kind].current),
     legacy: path.join(dir, SESSION_FILE_NAMES[kind].legacy),
   };
 }
 
-function currentLayoutExists(dir: string): boolean {
-  for (const kind of [
-    "log",
-    "prompt",
-    "ideas",
-    "checks",
-    "measure",
-    "config",
-  ] as const) {
-    if (fs.existsSync(sessionFileCandidates(dir, kind).current)) return true;
-  }
+const LAYOUT_KINDS = ["log", "prompt", "ideas", "checks", "measure", "config"] as const;
 
-  return false;
+function layoutExists(dir: string, layout: keyof SessionFileCandidates): boolean {
+  return LAYOUT_KINDS.some((kind) => fs.existsSync(sessionFileCandidates(dir, kind)[layout]));
 }
 
 /**
- * New sessions write `.auto/*`. Existing flat sessions continue using their
- * legacy files until any `.auto/` directory exists, at which point the current
- * layout wins consistently and stale flat peers are ignored.
+ * New sessions write `.auto/*`. Existing flat sessions, including prepared ones
+ * without a log yet, keep the legacy layout for every file until a current
+ * session file exists, at which point the current layout wins consistently and
+ * stale flat peers are ignored.
  */
 export function sessionFilePath(dir: string, kind: SessionFileKind): string {
   const candidates = sessionFileCandidates(dir, kind);
 
-  if (currentLayoutExists(dir)) return candidates.current;
+  if (layoutExists(dir, "current")) return candidates.current;
 
-  return fs.existsSync(candidates.legacy) ? candidates.legacy : candidates.current;
+  return layoutExists(dir, "legacy") ? candidates.legacy : candidates.current;
 }
 
 export function ensureParentDir(filePath: string): void {
@@ -186,9 +165,5 @@ export function validateWorkDir(cwd: string): string | null {
 function isWithin(root: string, target: string): boolean {
   const relative = path.relative(root, target);
 
-  return (
-    relative !== ".." &&
-    !relative.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relative)
-  );
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }

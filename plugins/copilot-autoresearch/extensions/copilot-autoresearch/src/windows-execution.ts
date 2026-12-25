@@ -18,7 +18,10 @@ const NativeFailure = Type.Object({
 
 export function bashError(error: NodeJS.ErrnoException) {
   return error.code === "ENOENT" || ("stage" in error && error.stage === "BashRequired")
-    ? new Error("Bash is required to run experiments. Install Bash and add it to PATH (Git for Windows Bash on Windows).", { cause: error })
+    ? new Error(
+        "Bash is required to run experiments. Install Bash and add it to PATH (Git for Windows Bash on Windows).",
+        { cause: error },
+      )
     : error;
 }
 
@@ -39,7 +42,11 @@ const Provenance = Type.Object({
   kind: Type.Literal("runtime"),
   crt: Type.Literal("/MT"),
   sources: Type.Object({ fingerprint: Digest }),
-  binary: Type.Object({ sha256: Digest, bytes: Type.Integer({ minimum: 1 }), machine: Type.Integer() }),
+  binary: Type.Object({
+    sha256: Digest,
+    bytes: Type.Integer({ minimum: 1 }),
+    machine: Type.Integer(),
+  }),
 });
 
 let addon: Static<typeof NativeAddon> | undefined;
@@ -48,20 +55,34 @@ function loadAddon() {
   if (addon) return addon;
   const arch = process.arch;
 
-  if (arch !== "x64" && arch !== "arm64") throw new Error(`Unsupported Windows Node architecture: ${arch}`);
+  if (arch !== "x64" && arch !== "arm64")
+    throw new Error(`Unsupported Windows Node architecture: ${arch}`);
   const root = fileURLToPath(new URL("../dist/native/", import.meta.url));
   const directory = path.join(root, `win32-${arch}`);
 
   try {
-    const index = Value.Parse(Index, JSON.parse(readFileSync(path.join(root, "resources.json"), "utf8")));
-    const metadata = Value.Parse(Provenance, JSON.parse(readFileSync(path.join(directory, "provenance.json"), "utf8")));
+    const index = Value.Parse(
+      Index,
+      JSON.parse(readFileSync(path.join(root, "resources.json"), "utf8")),
+    );
+
+    const metadata = Value.Parse(
+      Provenance,
+      JSON.parse(readFileSync(path.join(directory, "provenance.json"), "utf8")),
+    );
+
     const binary = path.join(directory, "owned-job.node");
     const bytes = readFileSync(binary);
     const hash = createHash("sha256").update(bytes).digest("hex");
 
-    if (metadata.arch !== arch || metadata.sources.fingerprint !== index.sourceFingerprint ||
-        hash !== index.binaries[arch] || hash !== metadata.binary.sha256 || bytes.length !== metadata.binary.bytes ||
-        metadata.binary.machine !== (arch === "x64" ? 0x8664 : 0xaa64)) {
+    if (
+      metadata.arch !== arch ||
+      metadata.sources.fingerprint !== index.sourceFingerprint ||
+      hash !== index.binaries[arch] ||
+      hash !== metadata.binary.sha256 ||
+      bytes.length !== metadata.binary.bytes ||
+      metadata.binary.machine !== (arch === "x64" ? 0x8664 : 0xaa64)
+    ) {
       throw new Error("Windows native execution resource integrity/provenance mismatch");
     }
 
@@ -72,19 +93,28 @@ function loadAddon() {
 
     return addon;
   } catch (cause) {
-    throw new Error("Windows owned execution is unavailable. Reinstall the complete copilot-autoresearch plugin; no runtime download or ancestry fallback is permitted.", { cause });
+    throw new Error(
+      "Windows owned execution is unavailable. Reinstall the complete copilot-autoresearch plugin; no runtime download or ancestry fallback is permitted.",
+      { cause },
+    );
   }
 }
 
-export function bridgeNativeRun(run: ReturnType<typeof createNativeRun>): Pick<Execution, "stdin" | "stdout" | "stderr"> {
-  const output = (channel: number) => new Readable({
-    highWaterMark: 65536,
-    read() {
-      void run.read(channel).then((data) => {
-        if (!this.destroyed) this.push(data);
-      }, (error: NodeJS.ErrnoException) => this.destroy(bashError(error)));
-    },
-  });
+export function bridgeNativeRun(
+  run: ReturnType<typeof createNativeRun>,
+): Pick<Execution, "stdin" | "stdout" | "stderr"> {
+  const output = (channel: number) =>
+    new Readable({
+      highWaterMark: 65536,
+      read() {
+        void run.read(channel).then(
+          (data) => {
+            if (!this.destroyed) this.push(data);
+          },
+          (error: NodeJS.ErrnoException) => this.destroy(bashError(error)),
+        );
+      },
+    });
 
   const stdin = new Writable({
     highWaterMark: 65536,
@@ -95,27 +125,40 @@ export function bridgeNativeRun(run: ReturnType<typeof createNativeRun>): Pick<E
         }
       };
 
-      void write().then(() => callback(), (error: NodeJS.ErrnoException) => callback(bashError(error)));
+      void write().then(
+        () => callback(),
+        (error: NodeJS.ErrnoException) => callback(bashError(error)),
+      );
     },
     final(callback) {
-      void run.endInput().then(() => callback(), (error: NodeJS.ErrnoException) => callback(bashError(error)));
+      void run.endInput().then(
+        () => callback(),
+        (error: NodeJS.ErrnoException) => callback(bashError(error)),
+      );
     },
   });
 
   return { stdin, stdout: output(1), stderr: output(2) };
 }
 
-export function startWindowsBash(args: string[], opts: ExecutionOptions, input: "pipe" | "ignore"): Execution {
+export function startWindowsBash(
+  args: string[],
+  opts: ExecutionOptions,
+  input: "pipe" | "ignore",
+): Execution {
   const api = loadAddon();
 
-  const expired = opts.timeoutMs !== undefined && opts.timeoutMs > 0 &&
+  const expired =
+    opts.timeoutMs !== undefined &&
+    opts.timeoutMs > 0 &&
     Date.now() - opts.startedAt >= opts.timeoutMs;
 
   const native = createNativeRun(api, {
     executable: "bash",
     argv: ["bash", ...args],
     cwd: path.resolve(opts.cwd ?? process.cwd()),
-    env: Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+    env: Object.entries(process.env)
+      .filter((entry): entry is [string, string] => entry[1] !== undefined)
       .map(([name, value]) => `${name}=${value}`),
     path: process.env.PATH ?? "",
     input: input === "pipe",
@@ -133,9 +176,10 @@ export function startWindowsBash(args: string[], opts: ExecutionOptions, input: 
 
   const stop = () => native.stop();
 
-  const timer = opts.timeoutMs && opts.timeoutMs > 0
-    ? setTimeout(stop, Math.max(0, opts.timeoutMs - (Date.now() - opts.startedAt)))
-    : undefined;
+  const timer =
+    opts.timeoutMs && opts.timeoutMs > 0
+      ? setTimeout(stop, Math.max(0, opts.timeoutMs - (Date.now() - opts.startedAt)))
+      : undefined;
 
   const cleanup = () => {
     clearTimeout(timer);
@@ -170,9 +214,12 @@ export function startWindowsBash(args: string[], opts: ExecutionOptions, input: 
       streams.stdout.destroy();
       streams.stderr.destroy();
 
-      return native.closed.then(() => {}, (error: Error) => {
-        if (!Value.Check(NativeFailure, error) || error.cleanupStage !== undefined) throw error;
-      });
+      return native.closed.then(
+        () => {},
+        (error: Error) => {
+          if (!Value.Check(NativeFailure, error) || error.cleanupStage !== undefined) throw error;
+        },
+      );
     },
   };
 }

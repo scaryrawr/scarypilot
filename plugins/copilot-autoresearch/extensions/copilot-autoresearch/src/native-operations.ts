@@ -14,8 +14,7 @@ export function nativeContext(ctx: NativeContext, invocation: ToolInvocation): O
     ...ctx,
     git: "automatic",
     changed: broadcastDashboardUpdate,
-    persist: () => savePersistedRuntime(
-      resolveWorkDir(ctx.cwdRef.get()), invocation.sessionId, ctx.runtime,
-    ),
+    persist: () =>
+      savePersistedRuntime(resolveWorkDir(ctx.cwdRef.get()), invocation.sessionId, ctx.runtime),
   };
 }

@@ -7,7 +7,7 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
 
 import { INDIVIDUAL_BASE_URL } from "./constants.js";
-import { populateCopilotModels, toProviderModelConfigs } from "./mapping.js";
+import { toProviderModelConfigs } from "./mapping.js";
 import type { CopilotApiModel, ModelResponse } from "./types.js";
 
 const ZERO_TEST_COST = {
@@ -51,15 +51,14 @@ function payload(models: CopilotApiModel[]): ModelResponse {
   return { data: models };
 }
 
-describe("populateCopilotModels", () => {
-  it("removes built-in Copilot models that are missing or disabled in the payload", () => {
+describe("toProviderModelConfigs", () => {
+  it("removes curated Copilot models that are missing or disabled in the payload", () => {
     const models = [
       piModel("available"),
       piModel("missing-from-api"),
       piModel("disabled-in-api"),
       piModel("policy-disabled"),
       piModel("no-tools"),
-      piModel("other-provider", "openai"),
     ];
 
     const policyDisabled = { ...apiModel("policy-disabled"), policy: { state: "disabled" } };
@@ -69,19 +68,14 @@ describe("populateCopilotModels", () => {
       capabilities: { limits: {}, supports: { tool_calls: false } },
     };
 
-    const result = populateCopilotModels(
-      models,
+    const result = toProviderModelConfigs(
       payload([apiModel("available"), apiModel("disabled-in-api", false), policyDisabled, noTools]),
       "https://new.example.test",
+      models,
     );
 
-    expect(result.map((model) => `${model.provider}:${model.id}`)).toEqual([
-      "openai:other-provider",
-      "github-copilot:available",
-    ]);
-    expect(
-      result.find((model) => model.id === "available" && model.provider === "github-copilot"),
-    ).toMatchObject({
+    expect(result.map((model) => model.id)).toEqual(["available"]);
+    expect(result[0]).toMatchObject({
       api: "anthropic-messages",
       baseUrl: "https://new.example.test",
       contextWindow: 1000,
@@ -95,10 +89,10 @@ describe("populateCopilotModels", () => {
     curated.thinkingLevelMap = { off: null, high: "high" };
     curated.cost = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 
-    const [model] = populateCopilotModels(
-      [curated],
+    const [model] = toProviderModelConfigs(
       payload([apiModel("claude-opus-5.5")]),
       "https://new.example.test",
+      [curated],
     );
 
     expect(model).toMatchObject({
@@ -112,28 +106,16 @@ describe("populateCopilotModels", () => {
   it("falls back to enabled policies when the individual endpoint reports no picker models", () => {
     const enabledByPolicy = { ...apiModel("enabled-only", false), policy: { state: "enabled" } };
 
-    const fallback = populateCopilotModels([], payload([enabledByPolicy]), INDIVIDUAL_BASE_URL);
+    const fallback = toProviderModelConfigs(payload([enabledByPolicy]), INDIVIDUAL_BASE_URL, []);
 
-    const strict = populateCopilotModels(
-      [],
+    const strict = toProviderModelConfigs(
       payload([enabledByPolicy]),
       "https://enterprise.example.test",
+      [],
     );
 
     expect(fallback.map((model) => model.id)).toEqual(["enabled-only"]);
     expect(strict).toEqual([]);
-  });
-});
-
-describe("toProviderModelConfigs", () => {
-  it("uses curated models only as metadata for ids present in the payload", () => {
-    const configs = toProviderModelConfigs(
-      payload([apiModel("gpt-4o")]),
-      "https://new.example.test",
-      [piModel("gpt-4o"), piModel("not-in-payload")],
-    );
-
-    expect(configs.map((config) => config.id)).toEqual(["gpt-4o"]);
   });
 });
 
@@ -166,7 +148,7 @@ describe("payload-only models", () => {
       supports: { tool_calls: true, vision: true },
     });
 
-    const [model] = populateCopilotModels([], payload([vision]), INDIVIDUAL_BASE_URL);
+    const [model] = toProviderModelConfigs(payload([vision]), INDIVIDUAL_BASE_URL, []);
 
     expect(model?.input).toEqual(["text", "image"]);
     expect(model?.inputLimits?.images).toEqual({
@@ -189,7 +171,7 @@ describe("payload-only models", () => {
       },
     );
 
-    const [model] = populateCopilotModels([], payload([priced]), INDIVIDUAL_BASE_URL);
+    const [model] = toProviderModelConfigs(payload([priced]), INDIVIDUAL_BASE_URL, []);
 
     expect(model?.cost).toEqual({ input: 2.5, output: 15, cacheRead: 0.25, cacheWrite: 0 });
   });
@@ -210,10 +192,12 @@ describe("payload-only models", () => {
       { token_prices: { default: { input_price: 999_999 } } },
     );
 
-    const [model] = populateCopilotModels([curated], payload([fromPayload]), INDIVIDUAL_BASE_URL);
+    const [model] = toProviderModelConfigs(payload([fromPayload]), INDIVIDUAL_BASE_URL, [curated]);
 
-    expect(model?.cost).toEqual(curated.cost);
-    expect(model?.thinkingLevelMap).toEqual(curated.thinkingLevelMap);
+    expect(model).toMatchObject({
+      cost: curated.cost,
+      thinkingLevelMap: curated.thinkingLevelMap,
+    });
   });
 
   it("treats adaptive thinking as reasoning support", () => {
@@ -222,9 +206,9 @@ describe("payload-only models", () => {
       supports: { tool_calls: true, adaptive_thinking: true },
     });
 
-    const [model] = populateCopilotModels([], payload([adaptive]), INDIVIDUAL_BASE_URL);
+    const [model] = toProviderModelConfigs(payload([adaptive]), INDIVIDUAL_BASE_URL, []);
 
-    expect(model?.reasoning).toBe(true);
+    expect(model).toMatchObject({ reasoning: true });
   });
 
   it("publishes the curated catalog instead of an empty list for a payload with no usable models", () => {

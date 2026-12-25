@@ -2,16 +2,7 @@ import * as fs from "node:fs";
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { runShell } from "./spawn.ts";
-import {
-  autoresearchRuntimePath,
-  autoresearchChecksPath,
-  autoresearchScriptPath,
-  autoresearchMdPath,
-  autoresearchJsonlPath,
-  autoresearchIdeasPath,
-  ensureParentDir,
-  sessionFileCandidates,
-} from "./paths.ts";
+import { autoresearchRuntimePath, ensureParentDir, sessionFileCandidates } from "./paths.ts";
 
 /** Experiment gates shared by native adapters and the standalone CLI. */
 export interface ExperimentRuntime {
@@ -62,14 +53,16 @@ interface PersistedRuntime {
 
 const PersistedRuntimeSchema = Type.Object({
   autoresearchMode: Type.Optional(Type.Boolean()),
-  lastRunChecks: Type.Optional(Type.Union([
-    Type.Null(),
-    Type.Object({
-      pass: Type.Boolean(),
-      output: Type.String(),
-      durationSeconds: Type.Number(),
-    }),
-  ])),
+  lastRunChecks: Type.Optional(
+    Type.Union([
+      Type.Null(),
+      Type.Object({
+        pass: Type.Boolean(),
+        output: Type.String(),
+        durationSeconds: Type.Number(),
+      }),
+    ]),
+  ),
   lastRunDurationSeconds: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
 });
 
@@ -79,10 +72,7 @@ const PersistedRuntimeSchema = Type.Object({
  * `run_experiment` and `log_experiment` calls. Auto-resume counters stay in
  * memory because they are session-scoped, not iteration-scoped.
  */
-export function loadPersistedRuntime(
-  workDir: string,
-  sessionId: string,
-): PersistedRuntime | null {
+export function loadPersistedRuntime(workDir: string, sessionId: string): PersistedRuntime | null {
   try {
     const p = autoresearchRuntimePath(workDir, sessionId);
 
@@ -119,10 +109,7 @@ export function savePersistedRuntime(
 export function clearPersistedRuntime(workDir: string, sessionId: string): void {
   const legacyPaths = Object.values(sessionFileCandidates(workDir, "runtime"));
 
-  for (const runtimePath of [
-    autoresearchRuntimePath(workDir, sessionId),
-    ...legacyPaths,
-  ]) {
+  for (const runtimePath of [autoresearchRuntimePath(workDir, sessionId), ...legacyPaths]) {
     try {
       if (fs.existsSync(runtimePath)) fs.unlinkSync(runtimePath);
     } catch {
@@ -143,23 +130,4 @@ export async function isGitRepo(workDir: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export function fileExists(p: string): boolean {
-  try {
-    return fs.existsSync(p);
-  } catch {
-    return false;
-  }
-}
-
-export function workDirArtifacts(workDir: string, sessionId: string) {
-  return {
-    runtimePath: autoresearchRuntimePath(workDir, sessionId),
-    checksPath: autoresearchChecksPath(workDir),
-    scriptPath: autoresearchScriptPath(workDir),
-    mdPath: autoresearchMdPath(workDir),
-    jsonlPath: autoresearchJsonlPath(workDir),
-    ideasPath: autoresearchIdeasPath(workDir),
-  };
 }

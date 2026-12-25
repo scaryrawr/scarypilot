@@ -400,8 +400,10 @@ export class HookRuntime {
         stdio: ["pipe", "pipe", "pipe"],
       });
 
-      let stdout = "",
-        stderr = "",
+      const stdoutChunks: Buffer[] = [],
+        stderrChunks: Buffer[] = [];
+
+      let error = "",
         bytes = 0,
         timedOut = false,
         overflow = false;
@@ -444,23 +446,24 @@ export class HookRuntime {
           return;
         }
 
-        if (isError) stderr += chunk.toString();
-        else stdout += chunk.toString();
+        (isError ? stderrChunks : stdoutChunks).push(chunk);
       };
 
       child.stdout.on("data", (chunk: Buffer) => append(chunk, false));
       child.stderr.on("data", (chunk: Buffer) => append(chunk, true));
       child.stdin.on("error", () => {});
-      child.on("error", (error) => {
-        stderr = String(error);
+      child.on("error", (spawnError) => {
+        error = String(spawnError);
       });
       child.on("close", (code) => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", kill);
         this.kills.delete(kill);
         resolve({
-          stdout,
-          stderr: overflow ? "Hook output exceeded 1 MiB" : stderr,
+          stdout: Buffer.concat(stdoutChunks).toString(),
+          stderr: overflow
+            ? "Hook output exceeded 1 MiB"
+            : error || Buffer.concat(stderrChunks).toString(),
           code: overflow ? 1 : (code ?? 1),
           timedOut,
         });
@@ -474,9 +477,20 @@ export class HookRuntime {
     const output: HookOutput = { context: "" };
 
     const invoke = async (hook: Hook): Promise<HookOutput> => {
-      const tool = fields.tool_name ?? "";
+      const normalized: HookFields = { ...fields };
+
+      if (!hook.codex && event === "SessionEnd") normalized.reason = "user_exit";
+
+      if (!hook.codex && event === "SessionStart" && normalized.source === "clear")
+        normalized.source = "new";
+
+      const tool = normalized.tool_name ?? "";
       const canonical = toolAliases[tool] ?? tool;
-      const match = fields.source ?? fields.trigger ?? fields.reason ?? "";
+
+      const match =
+        (event === "Notification"
+          ? normalized.notification_type
+          : (normalized.source ?? normalized.trigger ?? normalized.reason)) ?? "";
 
       if (
         hook.matcher &&
@@ -499,7 +513,7 @@ export class HookRuntime {
         cwd: ctx.cwd,
         hook_event_name: hook.name,
         model: ctx.model?.id ?? "",
-        ...fields,
+        ...normalized,
         timestamp: new Date().toISOString(),
       };
 
@@ -507,11 +521,6 @@ export class HookRuntime {
 
       delete payload.pi_codex_only;
       delete payload.pi_failure_only;
-
-      if (!hook.codex && event === "SessionEnd") payload.reason = "user_exit";
-
-      if (!hook.codex && event === "SessionStart" && payload.source === "clear")
-        payload.source = "new";
 
       if (!hook.codex && fields.tool_response) {
         const response = fields.tool_response;
