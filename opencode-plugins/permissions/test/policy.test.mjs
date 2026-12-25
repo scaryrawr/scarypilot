@@ -81,6 +81,16 @@ test("explicit grep includes check concrete paths under the search root", async 
     aliases(root, "config/.env", local),
   );
 
+  for (const include of [".en\\v", "\\.env", ".\\env"]) {
+    assert.deepEqual(await targets({ include }), aliases(root, "config/.env"));
+    await assert.rejects(grepTargets({ include }, undefined, assert.fail), /native read/u);
+  }
+
+  for (const include of [".en\\*", ".env\\*", ".en\\?"]) {
+    assert.deepEqual(await targets({ include }), []);
+    assert.deepEqual(await grepTargets({ include }, undefined, assert.fail), []);
+  }
+
   const denied = path.join(root, "config/.env");
   const resources = await targets({ include: "config/.env" });
 

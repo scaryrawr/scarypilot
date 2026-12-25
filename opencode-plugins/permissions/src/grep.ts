@@ -28,7 +28,18 @@ export async function grepTargets(
   const target = "path" in input && typeof input.path === "string" ? input.path : ".";
   const include = "include" in input && typeof input.include === "string" ? input.include : "";
 
-  const dotenvInclude = !include.startsWith("!") && targetsDotenv(include);
+  // POSIX ripgrep globs use backslash as an escape. Mask escaped glob
+  // operators in the precheck so literal stars etc. stay literal. The
+  // concrete matcher below still receives the original pattern.
+  const pattern = include.replace(/\\./gsu, (escape) => {
+    const char = escape.slice(1);
+
+    return "*?[]{}!,\\".includes(char) ? "_" : char;
+  });
+
+  const dotenvInclude =
+    !include.startsWith("!") &&
+    (targetsDotenv(pattern) || (process.platform === "win32" && targetsDotenv(include)));
 
   // Check lexical normalization before any filesystem access, including for
   // machine paths whose separator may differ from the server's.
