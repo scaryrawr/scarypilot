@@ -16,6 +16,5 @@
     }
   ],
   "max_blocks": 3,
-  "timeout_sec": 100,
-  "defer_on_concurrent_edits": true
+  "timeout_sec": 100
 }

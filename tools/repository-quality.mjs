@@ -1,26 +1,10 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  changedPaths,
-  changeToken,
-  loadConfig,
-  renderCheck,
-  runChecks,
-} from "../plugins/quality-gate/hooks/checks.mjs";
+import { loadConfig, renderCheck, runChecks } from "../plugins/quality-gate/hooks/checks.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 
-let watched;
-
-// Watches only the files already changed at the first snapshot; a file that starts changing
-// mid-run is not evidence about the files the checks judged.
-export function changedFilesSnapshot() {
-  watched ??= changedPaths(root);
-
-  return changeToken(root, watched);
-}
-
-export function checkRepositoryQuality(names = [], run = runChecks, settle = null) {
+export function checkRepositoryQuality(names = [], run = runChecks) {
   const config = loadConfig(root);
 
   if (!config?.enabled || !config.checks?.length) {
@@ -42,25 +26,9 @@ export function checkRepositoryQuality(names = [], run = runChecks, settle = nul
     command: renderCheck(check, null),
   }));
 
-  const before = settle?.();
   const outcome = run(root, checks, { timeoutSec: config.timeout_sec });
 
   if (outcome.status === "passed" && outcome.results.every((check) => check.status === "passed")) {
-    return {};
-  }
-
-  // Opt-in, by both the host and .quality-gate.json, for read-only checks: changed files that
-  // moved during the run mean another writer is still editing. Only ordinary failures wait; a
-  // timeout or a missing tool says the checks could not run at all.
-  const judged =
-    outcome.status !== "timeout" &&
-    outcome.results.every((check) => check.status !== "unavailable");
-
-  if (settle && config.defer_on_concurrent_edits && judged && settle() !== before) {
-    console.error(
-      "Repository checks ran while files were still changing; judging at a later stop.",
-    );
-
     return {};
   }
 

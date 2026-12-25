@@ -115,45 +115,6 @@ test("subagent stops are left to the parent without running checks", () => {
   assert.deepEqual(result, {});
 });
 
-test("failures found while changed files are still moving wait for a later stop", () => {
-  const tokens = ["before", "after"];
-
-  const result = checkStop(
-    {},
-    (_cwd, checks) => failed(checks),
-    () => tokens.shift(),
-  );
-
-  assert.deepEqual(result, {});
-
-  const settled = checkStop(
-    {},
-    (_cwd, checks) => failed(checks),
-    () => "same",
-  );
-
-  assert.equal(settled.decision, "block");
-
-  const shared = checkRepositoryQuality(["format"], (_cwd, checks) => failed(checks));
-
-  assert.equal(shared.decision, "block", "the OpenCode runner never defers failures");
-
-  for (const outcome of [
-    (checks) => ({ ...passed(checks), results: [{ ...checks[0], status: "unavailable" }] }),
-    () => ({ status: "timeout", results: [], failures: [] }),
-  ]) {
-    const moving = ["before", "after"];
-
-    const blocked = checkStop(
-      {},
-      (_cwd, checks) => outcome(checks),
-      () => moving.shift(),
-    );
-
-    assert.equal(blocked.decision, "block", "checks that could not run are never deferred");
-  }
-});
-
 test("configured command emits blocking JSON for invalid input", () => {
   const config = JSON.parse(readFileSync(path.join(root, ".github/hooks/quality.json"), "utf8"));
   const [hook] = config.hooks.agentStop;
