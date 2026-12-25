@@ -21,7 +21,7 @@ const REPO_SURFACE_PATTERN =
   /\b(?:repo(?:sitory)?|agents?\.md|claude\.md|(?:codex|copilot) instructions?|skill\.md|readme(?:\.md)?|package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|pyproject\.toml|cargo\.toml|go\.mod|manifest|config(?:uration)? file|setup instructions?|install(?:ation)? instructions?|workflow file|project convention|npm|pnpm|yarn|bun|gradle|maven|cargo|pytest|rspec)\b/i;
 
 const USAGE_ERROR_PATTERN =
-  /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|\busage:|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/i;
+  /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|^\s*usage:|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/im;
 
 export function isRepositoryCorrection(prompt) {
   const text = prompt.slice(0, 8192);
@@ -87,17 +87,111 @@ const INTERPRETERS = new Set([
 
 const WRAPPERS = new Set(["bunx", "command", "env", "exec", "npx", "time", "uvx"]);
 
-/** Whether any shell segment invokes a validator, rather than merely mentioning a validation word. */
-export function isValidationCommand(command) {
-  return command.split(/&&|\|\||[;|&\n]/u).some((segment) => isValidatorInvocation(segment));
+const ESCAPABLE = /[\s"'\\;&|$`()<>]/u;
+
+/**
+ * Split a command into words and segments the way a POSIX shell reads them: only unquoted,
+ * unescaped `;`, `&&`, `||`, `|`, `&`, and newlines end a segment. A backslash escapes only shell
+ * metacharacters so Windows paths keep their separators.
+ */
+function shellSegments(command) {
+  const segments = [];
+  let words = [];
+  let word = "";
+  let started = false;
+  let quote = "";
+
+  const endWord = () => {
+    if (started) words.push(word);
+
+    word = "";
+    started = false;
+  };
+
+  const endSegment = (operator) => {
+    endWord();
+    segments.push({ words, operator });
+    words = [];
+  };
+
+  for (let index = 0; index < command.length; index++) {
+    const char = command[index] ?? "";
+    const next = command[index + 1] ?? "";
+
+    if (quote) {
+      if (char === quote) quote = "";
+      else if (quote === '"' && char === "\\" && /["\\$`]/u.test(next)) word += command[++index];
+      else word += char;
+
+      continue;
+    }
+
+    if (char === "\\" && next === "\n") index++;
+    else if (char === "\\" && ESCAPABLE.test(next)) {
+      word += command[++index];
+      started = true;
+    } else if (char === "'" || char === '"') {
+      quote = char;
+      started = true;
+    } else if ((char === "&" || char === "|") && next === char) {
+      endSegment(char + next);
+      index++;
+    } else if (char === "&" && (/[<>]$/u.test(word) || next === ">")) {
+      word += char;
+      started = true;
+    } else if (";|&\n".includes(char)) endSegment(char);
+    else if (/\s/u.test(char)) endWord();
+    else {
+      word += char;
+      started = true;
+    }
+  }
+
+  endSegment("");
+
+  return segments;
+}
+
+const DIRECTORY_CHANGES = /^(?:cd|chdir|pushd|popd|set-location|sl)$/iu;
+
+/**
+ * Returns the directory the first validator in a command runs from, or null when no segment
+ * invokes a validator (rather than merely mentioning a validation word) or the directory cannot
+ * be followed. Only a `cd <dir>` or `pushd <dir>` chained with `&&`, `;`, or a newline is
+ * followed, and it must stay inside `root`.
+ */
+export function validationDirectory(command, base, root) {
+  let directory = base;
+
+  for (const { words, operator } of shellSegments(command)) {
+    const [first = "", target, ...rest] = words;
+
+    if (DIRECTORY_CHANGES.test(first)) {
+      const followable =
+        /^(?:cd|pushd)$/u.test(first) &&
+        target !== undefined &&
+        rest.length === 0 &&
+        !/^[-~]|\$/u.test(target) &&
+        ["&&", ";", "\n"].includes(operator);
+
+      if (!followable) return null;
+
+      directory = path.resolve(directory, target);
+      const relative = path.relative(root, directory);
+
+      if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
+
+      continue;
+    }
+
+    if (isValidatorInvocation(words)) return directory;
+  }
+
+  return null;
 }
 
 function isValidatorInvocation(segment) {
-  const words = segment
-    .trim()
-    .split(/\s+/u)
-    .map((word) => word.replace(/^["']+|["']+$/gu, ""))
-    .filter(Boolean);
+  const words = segment.filter(Boolean);
 
   while (words.length > 0) {
     const [first = "", second = ""] = words;

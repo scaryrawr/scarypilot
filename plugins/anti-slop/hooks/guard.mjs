@@ -565,12 +565,13 @@ export function maskNonCode(text, { jsx = false } = {}) {
 
       while (end < text.length && /[\w$]/.test(text[end])) end++;
 
-      const token = text.slice(index, end);
+      const token = frame.member ? "" : text.slice(index, end);
       frame.expression =
         /^(?:return|throw|case|yield|await|typeof|void|delete|instanceof|in|of|new|else|do)$/.test(
           token,
         );
       frame.header = /^(?:if|while|for|with)$/.test(token);
+      frame.member = false;
       index = end - 1;
     } else if (!/\s/.test(char)) {
       // A `/` after the `)` of a control-flow header starts a regex statement, not division.
@@ -578,6 +579,7 @@ export function maskNonCode(text, { jsx = false } = {}) {
 
       frame.expression = char === ")" ? frame.parens?.pop() === true : !/[\]}]/.test(char);
       frame.header = false;
+      frame.member = char === ".";
     }
   }
 

@@ -35,7 +35,9 @@ with Pi's permissions. Review resulting guidance changes before committing.
   correlated using command hashes and minimized repo-local targets. A command
   counts as validation only when a shell segment invokes a validator (for
   example `pnpm test`, `npx vitest`, `pytest`, or a `check`/`test` script), not
-  when validation words merely appear as arguments.
+  when validation words merely appear as arguments. Shell operators inside
+  quotes do not split a command, and targets are resolved from the directory a
+  leading `cd <dir> &&` enters.
 - `agent_settled`: after automatic retries, compaction retries, and queued
   continuations finish, reflection starts only if the turn has qualifying evidence.
 

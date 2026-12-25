@@ -20,7 +20,6 @@ export const CONFIG_FILE = ".quality-gate.json";
 export const DEFAULT_MAX_BLOCKS = 3;
 export const DEFAULT_TIMEOUT_SEC = 60;
 export const MAX_TIMEOUT_SEC = 100;
-export const DUPLICATE_WINDOW_MS = 5_000;
 
 export const FAMILIES = ["js", "py", "rs", "go"];
 
@@ -463,8 +462,60 @@ function invocations(text) {
 }
 
 const TYPESCRIPT_COMPILER = /(?:^|[\s/])(?:tsc|tsgo|vue-tsc)(?:$|\s)/;
-const TYPESCRIPT_SOURCE = /\.(?:[cm]?tsx?|vue)$/i;
+const COMPILER_NAME = /(?:^|\/)(?:tsc|tsgo|vue-tsc)$/;
 const CHANGES_DIRECTORY = /^(?:cd|pushd)(?:$|\s)/;
+
+// Options that consume the next word, so it is not mistaken for a source file.
+const COMPILER_VALUE_OPTIONS = new Set(
+  [
+    "-p",
+    "--project",
+    "-t",
+    "--target",
+    "-m",
+    "--module",
+    "--lib",
+    "--jsx",
+    "--moduleResolution",
+    "--moduleDetection",
+    "--outDir",
+    "--outFile",
+    "--rootDir",
+    "--rootDirs",
+    "--declarationDir",
+    "--tsBuildInfoFile",
+    "--baseUrl",
+    "--types",
+    "--typeRoots",
+    "--locale",
+    "--newLine",
+    "--jsxFactory",
+    "--jsxFragmentFactory",
+    "--jsxImportSource",
+    "--reactNamespace",
+    "--mapRoot",
+    "--sourceRoot",
+    "--ignoreDeprecations",
+    "--customConditions",
+    "--maxNodeModuleJsDepth",
+    "--moduleSuffixes",
+    "--watchFile",
+    "--watchDirectory",
+    "--fallbackPolling",
+    "--excludeDirectories",
+    "--excludeFiles",
+  ].map((option) => option.toLowerCase()),
+);
+
+// Build mode and these options write files (build info, a new tsconfig, traces, profiles)
+// even when nothing is emitted.
+const COMPILER_WRITING_OPTIONS = new Set([
+  "-b",
+  "--build",
+  "--init",
+  "--generatetrace",
+  "--generatecpuprofile",
+]);
 
 // tsconfig files are JSONC: drop comments and trailing commas outside strings before parsing.
 function readJsonc(file) {
@@ -498,10 +549,10 @@ function tsconfigFile(target) {
   return existsSync(target) || target.endsWith(".json") ? target : `${target}.json`;
 }
 
-// Returns the effective `noEmit` (`undefined` when no config in the chain sets it), or null
-// when the config or an inherited base cannot be read. Only relative `extends` are followed
-// because package bases are not resolved here.
-function configNoEmit(file, seen = new Set()) {
+// Returns the effective value of a compiler option (`undefined` when no config in the chain
+// sets it), or null when the config or an inherited base cannot be read. Only relative
+// `extends` are followed because package bases are not resolved here.
+function configOption(file, name, seen = new Set()) {
   if (seen.has(file)) return null;
   seen.add(file);
 
@@ -509,16 +560,20 @@ function configNoEmit(file, seen = new Set()) {
 
   if (!config) return null;
 
-  const own = config.compilerOptions?.noEmit;
+  const own = config.compilerOptions?.[name];
 
-  if (typeof own === "boolean") return own;
+  if (own !== undefined) return own;
 
   const bases = config.extends === undefined ? [] : [config.extends].flat();
 
   for (const base of bases.toReversed()) {
     if (typeof base !== "string" || !base.startsWith(".")) return null;
 
-    const inherited = configNoEmit(tsconfigFile(path.resolve(path.dirname(file), base)), seen);
+    const inherited = configOption(
+      tsconfigFile(path.resolve(path.dirname(file), base)),
+      name,
+      seen,
+    );
 
     if (inherited !== undefined) return inherited;
   }
@@ -526,62 +581,72 @@ function configNoEmit(file, seen = new Set()) {
   return undefined;
 }
 
-// `tsc -b` builds every referenced project as well, so each one must be emit-free too.
-function buildEmits(file, seen = new Set()) {
-  if (seen.has(file)) return false;
-  seen.add(file);
-
-  if (configNoEmit(file) !== true) return true;
-
-  const references = readJsonc(file)?.references ?? [];
-
-  if (!Array.isArray(references)) return true;
-
-  return references.some(
-    (reference) =>
-      typeof reference?.path !== "string" ||
-      buildEmits(tsconfigFile(path.resolve(path.dirname(file), reference.path)), seen),
-  );
-}
-
-// The TypeScript compiler writes JavaScript and declarations unless `--noEmit` is passed or
-// the config it reads sets `noEmit`, so a typecheck script is only run when it cannot emit.
-// A preceding `cd` hides which config is read, and named source files bypass the config.
+// The TypeScript compiler writes JavaScript and declarations unless `noEmit` is in effect, and
+// writes `.tsbuildinfo` in build mode or when `incremental`/`composite` is on even then. A
+// compiler only runs when none of that can happen; anything that cannot be judged is skipped.
+// A preceding `cd` hides which config is read, and source files named on the command line
+// make the compiler ignore the config, so they need an explicit `--noEmit`.
 function compilerEmits(call, root, movedDirectory) {
-  if (!TYPESCRIPT_COMPILER.test(call)) return false;
+  if (!TYPESCRIPT_COMPILER.test(call.replace(/["']/g, ""))) return false;
 
   const words = (call.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((word) =>
     word.replace(/^(['"])(.*?)\1$/s, "$2"),
   );
 
-  const lower = words.map((word) => word.toLowerCase());
-  const flag = lower.indexOf("--noemit");
+  const compiler = words.findIndex((word) => COMPILER_NAME.test(word));
 
-  if (flag !== -1) return lower[flag + 1] === "false";
+  if (compiler === -1) return true;
+
+  const cli = {};
+  const sources = [];
+  let project;
+
+  for (let index = compiler + 1; index < words.length; index++) {
+    const word = words[index];
+    const option = word.toLowerCase();
+
+    if (!word.startsWith("-")) {
+      sources.push(word);
+      continue;
+    }
+
+    if (option.includes("=") || COMPILER_WRITING_OPTIONS.has(option)) return true;
+
+    if (COMPILER_VALUE_OPTIONS.has(option)) {
+      const value = words[++index];
+
+      if (value === undefined) return true;
+
+      if (option === "-p" || option === "--project") project = value;
+
+      continue;
+    }
+
+    const next = words[index + 1]?.toLowerCase();
+    const value = next === "true" || next === "false" ? next === "true" : true;
+
+    if (next === "true" || next === "false") index++;
+
+    if (option === "--noemit") cli.noEmit = value;
+    else if (option === "-i" || option === "--incremental") cli.incremental = value;
+    else if (option === "--composite") cli.composite = value;
+  }
+
+  if (cli.incremental === true || cli.composite === true) return true;
+
+  if (sources.length > 0) return cli.noEmit !== true;
 
   if (movedDirectory || root === null) return true;
 
-  const compiler = words.findIndex((word) => TYPESCRIPT_COMPILER.test(` ${word}`));
-  const rest = words.slice(compiler + 1);
-  const build = rest.findIndex((word) => word === "-b" || word === "--build");
+  const config = tsconfigFile(path.resolve(root, project ?? "."));
+  const effective = (name) => (name in cli ? cli[name] : configOption(config, name));
 
-  if (build !== -1) {
-    const projects = rest.slice(build + 1).filter((word) => !word.startsWith("-"));
+  if (readJsonc(config) === null) return true;
 
-    return (projects.length ? projects : ["."]).some((project) =>
-      buildEmits(tsconfigFile(path.resolve(root, project))),
-    );
-  }
-
-  if (rest.some((word) => TYPESCRIPT_SOURCE.test(word))) return true;
-
-  const project = rest.findIndex((word) => word === "-p" || word === "--project");
-
-  if (project !== -1 && !rest[project + 1]) return true;
-
-  const config = tsconfigFile(path.resolve(root, project === -1 ? "." : rest[project + 1]));
-
-  return configNoEmit(config) !== true;
+  return (
+    effective("noEmit") !== true ||
+    ["incremental", "composite"].some((name) => ![false, undefined].includes(effective(name)))
+  );
 }
 
 function bodyEmits(calls, root) {
@@ -1072,12 +1137,7 @@ export function readState(dataRoot, root) {
     typeof parsed.watch !== "string" ||
     !Array.isArray(parsed.checks) ||
     typeof parsed.blocks !== "number" ||
-    (parsed.green !== null && typeof parsed.green !== "string") ||
-    (parsed.delivery !== undefined && typeof parsed.delivery !== "string") ||
-    (parsed.blocked_at !== undefined && typeof parsed.blocked_at !== "number") ||
-    (parsed.reported !== undefined &&
-      !parsed.reported.every((failure) => failure && typeof failure.name === "string")) ||
-    (parsed.reported_at !== undefined && typeof parsed.reported_at !== "number")
+    (parsed.green !== null && typeof parsed.green !== "string")
   )
     return null;
 
@@ -1101,7 +1161,7 @@ export function writeState(dataRoot, root, state) {
 // A fingerprint that cannot be computed still needs a token that moves when the work changes,
 // so a blocked budget resets on new edits. Metadata is enough for that: it is never used to
 // reuse or persist a green verdict, which always requires the real fingerprint.
-function changeToken(root, paths) {
+export function changeToken(root, paths) {
   if (paths === null) return "incomplete";
 
   const digest = createHash("sha256");
@@ -1123,33 +1183,6 @@ function changeToken(root, paths) {
   return `incomplete:${digest.digest("hex")}`;
 }
 
-// Hosts name a stop differently: Codex carries a turn id, the native Copilot payload carries a
-// session plus a timestamp and no turn id, and the Claude-compatible alias may carry either form.
-// Identity is taken in that order, and an event with nothing identifying it is never deduplicated,
-// because replaying an old verdict over two different stops would keep the gate blocking without
-// ever spending its budget.
-function stopIdentity(event) {
-  const turn = event?.turn_id ?? event?.turnId ?? "";
-
-  if (typeof turn === "string" && turn.trim()) return `turn:${turn.trim()}`;
-
-  return stopStamp(event?.timestamp ?? event?.hook_event_time ?? event?.hookEventTime);
-}
-
-// Timestamps arrive as epoch milliseconds or as an ISO-ish string, and both forms are read as the
-// same instant so the alias delivery of one stop keeps the same identity.
-function stopStamp(value) {
-  if (typeof value === "number" && Number.isFinite(value)) return `stop:${Math.round(value)}`;
-
-  if (typeof value !== "string" || !value.trim()) return null;
-
-  const text = value.trim();
-  const parsed = Date.parse(text);
-  const millis = Number.isFinite(parsed) ? parsed : Number(text);
-
-  return Number.isFinite(millis) ? `stop:${Math.round(millis)}` : null;
-}
-
 function checkNames(state) {
   return Array.isArray(state?.checks)
     ? state.checks.filter((name) => typeof name === "string")
@@ -1167,7 +1200,6 @@ export function evaluateStop(
     kill = spawnSync,
   } = {},
 ) {
-  const arrival = now();
   const cwd = typeof event?.cwd === "string" && event.cwd ? event.cwd : process.cwd();
   const root = projectRoot(cwd);
   const allow = (note, extra = {}) => ({ block: false, note, root, ...extra });
@@ -1197,8 +1229,9 @@ export function evaluateStop(
   if (!sweep && grouped.size === 0)
     return allow("no checks apply to the changed files", { changed: paths.length });
 
+  const settled = changeToken(root, paths);
   const print = fingerprint(root);
-  const watch = print ?? changeToken(root, paths);
+  const watch = print ?? settled;
   const state = dataRoot ? readState(dataRoot, root) : null;
   const maxBlocks = config?.max_blocks ?? DEFAULT_MAX_BLOCKS;
 
@@ -1220,31 +1253,6 @@ export function evaluateStop(
       checks: checkNames(state),
     });
 
-  // Two deliveries of one stop (Copilot's native name plus the Claude-compatible alias) report
-  // once. The key pairs the stop's own identity - turn id, otherwise the stop timestamp - with the
-  // content fingerprint, and the window is measured from arrival, so a slow suite is neither re-run
-  // nor charged a second attempt. Without a fingerprint or without anything naming the stop, every
-  // attempt is counted, because nothing proves two events are the same stop.
-  const identity = stopIdentity(event);
-
-  const session = event?.session_id ?? event?.sessionId ?? "";
-
-  const delivery =
-    print === null || identity === null ? null : sha256([session, identity, print].join("\0"));
-
-  // The window runs from arrival, widened by the sweep the previous attempt already paid for, so
-  // a second delivery queued behind a slow suite is still recognized as the same stop instead of
-  // a fresh attempt that re-runs the checks and burns another block.
-  if (
-    delivery !== null &&
-    state?.delivery === delivery &&
-    Array.isArray(state.reported) &&
-    typeof state.blocked_at === "number" &&
-    arrival - state.blocked_at <
-      DUPLICATE_WINDOW_MS + Math.max(0, (state.reported_at ?? state.blocked_at) - state.blocked_at)
-  )
-    return verdictFor(state.reported, state.blocks);
-
   const planned = config?.checks ?? planChecks(root, [...grouped.keys()]);
   const runnable = renderPlan(root, planned, { grouped, paths });
 
@@ -1260,10 +1268,17 @@ export function evaluateStop(
     kill,
   });
 
-  const finished = now();
-
   if (outcome.status === "timeout")
     return allow("checks did not finish before the timeout", { incomplete: outcome.results });
+
+  // Checks that write files are never selected, so an already-changed file that moves while they
+  // run means another writer, such as a background agent, is still editing. Its unfinished work is
+  // not this stop's failure: allow without charging the block budget or caching a verdict.
+  if (!sweep && changeToken(root, paths) !== settled)
+    return allow("files changed while checks ran; another agent may still be editing", {
+      failures: outcome.failures,
+      unsettled: true,
+    });
 
   const checked = outcome.results.map((result) => result.name);
   const unavailable = outcome.results.filter((result) => result.status === "unavailable");
@@ -1272,11 +1287,6 @@ export function evaluateStop(
 
   if (outcome.failures.length) {
     stamp.blocks = state?.watch === watch ? state.blocks + 1 : 1;
-    stamp.reported = outcome.failures;
-
-    if (delivery !== null) stamp.delivery = delivery;
-    stamp.blocked_at = arrival;
-    stamp.reported_at = finished;
   } else if (conclusive && print) {
     stamp.green = print;
   }

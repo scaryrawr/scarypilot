@@ -106,6 +106,35 @@ test("repair turns keep blocking beyond the plugin's retry budget until every ch
   }
 });
 
+test("subagent stops are left to the parent without running checks", () => {
+  const result = checkStop(
+    { sessionId: "child", agentId: "child", parentAgentId: "parent", stop_hook_active: false },
+    () => assert.fail("a subagent stop must not run the repository checks"),
+  );
+
+  assert.deepEqual(result, {});
+});
+
+test("failures found while changed files are still moving wait for a later stop", () => {
+  const tokens = ["before", "after"];
+
+  const result = checkRepositoryQuality(
+    [],
+    (_cwd, checks) => failed(checks),
+    () => tokens.shift(),
+  );
+
+  assert.deepEqual(result, {});
+
+  const settled = checkRepositoryQuality(
+    [],
+    (_cwd, checks) => failed(checks),
+    () => "same",
+  );
+
+  assert.equal(settled.decision, "block");
+});
+
 test("configured command emits blocking JSON for invalid input", () => {
   const config = JSON.parse(readFileSync(path.join(root, ".github/hooks/quality.json"), "utf8"));
   const [hook] = config.hooks.agentStop;

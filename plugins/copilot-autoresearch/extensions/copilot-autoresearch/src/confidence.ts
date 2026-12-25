@@ -18,10 +18,9 @@ export function currentResults(results: ReconstructedRun[], segment: number): Re
   return results.filter((r) => r.segment === segment);
 }
 
+/** The first measured (non-crash) result in the segment; crashes carry placeholder metrics. */
 export function findBaselineMetric(results: ReconstructedRun[], segment: number): number | null {
-  const cur = currentResults(results, segment);
-
-  return cur.length > 0 ? cur[0].metric : null;
+  return currentResults(results, segment).find((r) => r.status !== "crash")?.metric ?? null;
 }
 
 export function findBestMetric(

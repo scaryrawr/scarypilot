@@ -57,6 +57,11 @@ describe("isAutoresearchShCommand", () => {
     ["bash '/work space/autoresearch.sh' --fast", true],
     [`bash "/work space/.auto/measure.sh"; evil`, false],
     [`bash "/work space/other.sh"`, false],
+    ["bash 'C:\\Users\\RUNNER~1\\work space\\.auto\\measure.sh'", true],
+    [`bash '/it'\\''s here/.auto/measure.sh'`, true],
+    [`bash "/a\\"b/.auto/measure.sh"`, true],
+    [`bash "$HOME/.auto/measure.sh"`, false],
+    [`bash '/x/.auto/measure.sh'x`, false],
     ["pnpm test", false],
     ["evil.py; autoresearch.sh", false],
     // Chained commands are rejected — the gate must mean "only autoresearch.sh runs".

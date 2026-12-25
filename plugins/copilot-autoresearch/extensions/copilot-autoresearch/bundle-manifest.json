@@ -26,23 +26,23 @@
     "src/cli-state.ts": "8be30bd6d34d18c7e6b7e34e89fa7f1374cc440f8c01bf9c48617246a8d446a2",
     "src/cli.ts": "4e2808adcda66c7ab4830d65444bc0eaec681294318eef6706a993c05d38d8e3",
     "src/command.ts": "6f957f9f80a362442ea7a8bc0fc14054805c0c8d43c11a9a66c23d0f4d6c15f8",
-    "src/confidence.ts": "c0bb4389327a839ebb4c152b64c14f07857c77125fa43b306e6f51ab8047cc4b",
+    "src/confidence.ts": "b20bfc2b450e4b3a19018e1ead39dc490233125f47c180866cafaa6d7d285ce1",
     "src/dashboard.ts": "0a5fd064ba53dc461a11da327d89684e93db749a21c8507ef7d05c560d9cf07f",
-    "src/execution.ts": "01945458d275d673ebf1fa4b37f8e67fb626becb102e0f8bc7058735411e3ed1",
+    "src/execution.ts": "f125eb4c8a227f1a49701dfa3f24480b03334df687ef53e4a101122c69da1db1",
     "src/extension-context.ts": "2e0d4810ccd3bd67885c0f8aa11a10cc08c5592839734d6a0c8df4c4533baabf",
     "src/extension.ts": "1c2f18ca5c64afabe5d0b873c52eba0dc12f6d17e0d7bced0d468df9a5729af6",
     "src/format.ts": "3f5d98c6b451fd05c0261762a10d8aaffde502465d0388702e5c04eb56b90853",
     "src/git.ts": "31a2f44fffed1cda2234d4a2317d97b5cd17f5919381044cc572628c06e53a74",
     "src/jsonl.ts": "829845a82ad7f909fd2a88d29346e6cd28a96a1d3af028395bf9ecd914e1a1e0",
-    "src/metric.ts": "b98b4ffe19b666b7cb091a37f5d0d5e87113dbabb10d41517b3e53866768485d",
+    "src/metric.ts": "1e21ca542fdcff25991529071ed4ab53f39d5e4df16024a53a34f7b771a2ff4f",
     "src/native-operations.ts": "4967de3dc5dbc92a07c30351e547bb66013f015a4a6d03f9e9d42f3d61f14e6e",
     "src/native-run.ts": "3ae723622ad65ff53d771618e7b838896c65d1a42476c6efea94ab4c5ac41643",
     "src/operation-init.ts": "50ac44a53275e2f4b6939f46c1f45af7390f75a3b1fd8fc30ad94fb71abddd27",
     "src/operation-log.ts": "22539fe5b133f38cfa793deaa01e0413aec6be6b2058f001361856b9757bdf05",
-    "src/operation-run.ts": "8d065d5048bfdf6066111e5f10ca03724d8e7b1ba815952bdf65ec990dd3f5f9",
+    "src/operation-run.ts": "80c19369149934387f2002e0ff7daf1d49ef31c638852e97f5b89565a6a92a43",
     "src/operations.ts": "4c1cad45478f97506ef028c1ad06c7f06a3e8e0c148241d0632697eac4dd5e7d",
     "src/paths.ts": "67dccad1cd1f134eaa7970f1c6892aad5939e230266ab2e73a8155687fa624aa",
-    "src/spawn.ts": "ec16187fd7da164752ada9e2fd4fe06c91a8e7922f76b8f31f861c71fe22f910",
+    "src/spawn.ts": "0cc70cd92b3775ec5bece3d97361d91cde0db0da07e2d79599f68937e04d84cf",
     "src/state.ts": "63edc99d80936d585523ce62dad00f7657e26d732b3bdfeac144b3452482320e",
     "src/system-prompt.ts": "3c63cd351d10e80570e6a2404fcfdf295997dc60689515cac3ca9488d8668c41",
     "src/tools-init.ts": "c11c1ee2421bed5c1f964dff514ef0a5aca880a3c7679f48993a4be677e8a465",
@@ -52,8 +52,8 @@
     "tsdown.config.mjs": "6e90617ae3fa69c042f3f8627b576ef0e5471e19c88850569fdcdb7923b8a650"
   },
   "outputs": {
-    "dist/cli.mjs": "01944a0c9541ab8928ad17eb85d515bdacd975c94386e0c3a2115736509e2fc5",
-    "dist/extension.mjs": "41a296d956b5012ee41543d445423ab6beb3423a7b8eb845da96d07a4b184c31",
+    "dist/cli.mjs": "9de4f23526ddc475fd5c6bb27dda3602c258a647419bd91361d948f145a586ff",
+    "dist/extension.mjs": "bd36aa3e3b32cdb3023f841fb273d39290288e8ded233eec7f8d59888f22607f",
     "dist/native/resources.json": "ad31fcc013c3b48e14ac4ec9ca4760843312aafdac4fb373f64fea13d84f72d0",
     "dist/native/win32-arm64/compile.txt": "1f8a78139209981fd5bfb3907dc670244eb9e033a0aa3f3e86a59f54077f4aa0",
     "dist/native/win32-arm64/dependents.txt": "83d3e071bfafcf3cc8442b011489a10b664544022eb6bb84aa629136f64f54a2",
@@ -65,6 +65,6 @@
     "dist/native/win32-x64/imports.txt": "159d3f1afa03f7b4c04fd8bf13742dee53becfdb488dddc09a5ea3879746dc3f",
     "dist/native/win32-x64/owned-job.node": "e6f5d3b3369aaa67067aea7301d0a997933f2aa6b3064ced981e8ec70bf182cd",
     "dist/native/win32-x64/provenance.json": "0395a10d13722468252035e0beb14bf27ef834ab59c86d78109b6ba9b09f6bba",
-    "dist/operation-log-BtERbptY.mjs": "ab6f3b8f17bdb8cc809b8cbc548f997e35d18e140a3af750f8bf757a7d316d25"
+    "dist/operation-log-CiuT7Tj_.mjs": "433ab6f974c2ae6eaf5fbe72f3e67fdf8ec2e5b8b13b4f41dc3076cb4a22ee7f"
   }
 }

@@ -305,6 +305,19 @@ describe("anti-slop preToolUse guard", () => {
       "division after a parenthesized expression still scans its operands",
     );
 
+    assert.equal(
+      (
+        await guard(
+          event(cwd, "create", {
+            path: "src/member.ts",
+            content: "const ratio = checks.if(ok) / (value as unknown as number) / total;\n",
+          }),
+        )
+      ).permissionDecision,
+      "deny",
+      "a member named like a keyword is not a control-flow header",
+    );
+
     const result = await guard(
       event(cwd, "edit", {
         path: "src/template.ts",

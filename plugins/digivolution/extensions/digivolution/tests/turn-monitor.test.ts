@@ -114,6 +114,72 @@ describe("TurnMonitor", () => {
     },
   );
 
+  it("ignores a usage label in the middle of a line", () => {
+    const monitor = new TurnMonitor();
+    monitor.start("Run the correct validation.");
+    monitor.recordFailure(
+      { toolName: "bash", toolArgs: { command: "npm test --bogus" }, workingDirectory: cwd },
+      "expected disk usage: 5 MiB",
+    );
+    monitor.recordSuccess({
+      toolName: "bash",
+      toolArgs: { command: "npm test" },
+      workingDirectory: cwd,
+    });
+
+    expect(monitor.claimReflection()).toBe(false);
+  });
+
+  it("does not split commands at quoted shell operators", () => {
+    const monitor = new TurnMonitor();
+    monitor.start("Investigate the package.");
+
+    for (const command of [
+      "printf '%s\\n' 'notes; pytest tests' ./package.json && false",
+      'printf "%s" "a && pytest" ./package.json && false',
+    ])
+      monitor.recordFailure(
+        { toolName: "bash", toolArgs: { command }, workingDirectory: cwd },
+        "exit status 1",
+      );
+    monitor.recordSuccess({
+      toolName: "bash",
+      toolArgs: { command: "printf '%s\\n' 'notes; pytest tests' ./package.json" },
+      workingDirectory: cwd,
+    });
+
+    expect(monitor.claimReflection()).toBe(false);
+  });
+
+  it("resolves targets from the directory a leading cd enters", () => {
+    const failed = "cd src && npx vitest run ./example.test.ts --bad";
+    const fromRoot = new TurnMonitor();
+    fromRoot.start("Validate the change.");
+    fromRoot.recordFailure(
+      { toolName: "bash", toolArgs: { command: failed }, workingDirectory: cwd },
+      "Usage: vitest [options]",
+    );
+    fromRoot.recordSuccess({
+      toolName: "bash",
+      toolArgs: { command: "npx vitest run ./example.test.ts" },
+      workingDirectory: cwd,
+    });
+    expect(fromRoot.claimReflection()).toBe(false);
+
+    const inSource = new TurnMonitor();
+    inSource.start("Validate the change.");
+    inSource.recordFailure(
+      { toolName: "bash", toolArgs: { command: failed }, workingDirectory: cwd },
+      "Usage: vitest [options]",
+    );
+    inSource.recordSuccess({
+      toolName: "bash",
+      toolArgs: { command: "npx vitest run ./src/example.test.ts" },
+      workingDirectory: cwd,
+    });
+    expect(inSource.claimReflection()).toBe(true);
+  });
+
   it("does not treat a command that only mentions a validation word as validation", () => {
     const monitor = new TurnMonitor();
     monitor.start("Investigate the package.");

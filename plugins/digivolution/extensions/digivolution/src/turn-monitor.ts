@@ -55,7 +55,7 @@ const REPO_SURFACE_PATTERN =
   /\b(?:repo(?:sitory)?|agents?\.md|claude\.md|copilot instructions?|skill\.md|readme(?:\.md)?|package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|pyproject\.toml|cargo\.toml|go\.mod|manifest|config(?:uration)? file|setup instructions?|install(?:ation)? instructions?|workflow file|project convention|npm|pnpm|yarn|bun|gradle|maven|cargo|pytest|rspec)\b/i;
 
 const USAGE_ERROR_PATTERN =
-  /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|\busage:|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/i;
+  /\b(?:unknown|unrecognized|invalid|unsupported|unexpected)\s+(?:option|argument|flag|command)|^\s*usage:|\bno such (?:script|command)\b|\bmissing required (?:argument|option)\b/im;
 
 const PATH_KEYS = new Set(["path", "file", "filename", "directory"]);
 
@@ -198,30 +198,37 @@ function normalizeCommandOperation(input: OperationInput): CommandOperation | un
   const root = path.resolve(input.workingDirectory);
   const directories = argumentValues(input.toolArgs, CWD_KEYS);
 
-  const candidates = [
-    ...argumentValues(input.toolArgs, PATH_KEYS),
-    ...shellPathCandidates(command),
-  ];
-
-  if ([...directories, ...candidates].some(isUrlLike)) return undefined;
-
   const effective = directories.length > 0 ? confined(directories[0], root) : root;
 
-  if (!effective) return undefined;
+  if (!effective || directories.some(isUrlLike)) return undefined;
+
+  const scope = commandScope(command, effective, root);
+
+  if (!scope) return undefined;
+
+  const candidates = [
+    ...argumentValues(input.toolArgs, PATH_KEYS).map((candidate) => ({
+      candidate,
+      base: effective,
+    })),
+    ...scope.candidates,
+  ];
+
+  if (candidates.some(({ candidate }) => isUrlLike(candidate))) return undefined;
 
   const operation = (target: string): CommandOperation => ({
     command: normalizeCommand(command),
     target,
-    validationLike: isValidationCommand(command),
+    validationLike: scope.validationLike,
   });
 
-  for (const candidate of candidates) {
-    const target = confined(candidate, effective, root);
+  for (const { candidate, base } of candidates) {
+    const target = confined(candidate, base, root);
 
     if (target) return operation(target);
   }
 
-  return candidates.length > 0 ? undefined : operation(effective);
+  return candidates.length > 0 ? undefined : operation(scope.directory);
 }
 
 function commandText(value: JsonValue): string | undefined {
@@ -305,17 +312,136 @@ const INTERPRETERS = new Set([
 
 const WRAPPERS = new Set(["bunx", "command", "env", "exec", "npx", "time", "uvx"]);
 
-/** Whether any shell segment invokes a validator, rather than merely mentioning a validation word. */
-function isValidationCommand(command: string): boolean {
-  return command.split(/&&|\|\||[;|&\n]/u).some((segment) => isValidatorInvocation(segment));
+interface ShellSegment {
+  readonly words: string[];
+  readonly operator: string;
 }
 
-function isValidatorInvocation(segment: string): boolean {
-  const words = segment
-    .trim()
-    .split(/\s+/u)
-    .map((word) => word.replace(/^["']+|["']+$/gu, ""))
-    .filter(Boolean);
+const ESCAPABLE = /[\s"'\\;&|$`()<>]/u;
+
+/**
+ * Split a command into words and segments the way a POSIX shell reads them: only unquoted,
+ * unescaped `;`, `&&`, `||`, `|`, `&`, and newlines end a segment. A backslash escapes only shell
+ * metacharacters so Windows paths keep their separators.
+ */
+function shellSegments(command: string): ShellSegment[] {
+  const segments: ShellSegment[] = [];
+  let words: string[] = [];
+  let word = "";
+  let started = false;
+  let quote = "";
+
+  const endWord = (): void => {
+    if (started) words.push(word);
+
+    word = "";
+    started = false;
+  };
+
+  const endSegment = (operator: string): void => {
+    endWord();
+    segments.push({ words, operator });
+    words = [];
+  };
+
+  for (let index = 0; index < command.length; index++) {
+    const char = command[index] ?? "";
+    const next = command[index + 1] ?? "";
+
+    if (quote) {
+      if (char === quote) quote = "";
+      else if (quote === '"' && char === "\\" && /["\\$`]/u.test(next)) word += command[++index];
+      else word += char;
+
+      continue;
+    }
+
+    if (char === "\\" && next === "\n") index++;
+    else if (char === "\\" && ESCAPABLE.test(next)) {
+      word += command[++index];
+      started = true;
+    } else if (char === "'" || char === '"') {
+      quote = char;
+      started = true;
+    } else if ((char === "&" || char === "|") && next === char) {
+      endSegment(char + next);
+      index++;
+    } else if (char === "&" && (/[<>]$/u.test(word) || next === ">")) {
+      word += char;
+      started = true;
+    } else if (";|&\n".includes(char)) endSegment(char);
+    else if (/\s/u.test(char)) endWord();
+    else {
+      word += char;
+      started = true;
+    }
+  }
+
+  endSegment("");
+
+  return segments;
+}
+
+const DIRECTORY_CHANGES = /^(?:cd|chdir|pushd|popd|set-location|sl)$/iu;
+
+interface PathCandidate {
+  readonly candidate: string;
+  readonly base: string;
+}
+
+interface CommandScope {
+  readonly directory: string;
+  readonly candidates: PathCandidate[];
+  readonly validationLike: boolean;
+}
+
+/**
+ * Read which segments invoke a validator and which directory each path is relative to. Only a
+ * `cd <dir>` or `pushd <dir>` chained with `&&`, `;`, or a newline is followed; any other
+ * directory change makes the command's targets unknown.
+ */
+function commandScope(command: string, base: string, root: string): CommandScope | undefined {
+  let directory = base;
+  let validatorDirectory: string | undefined;
+  const candidates: PathCandidate[] = [];
+
+  for (const { words, operator } of shellSegments(command)) {
+    const [first = "", target, ...rest] = words;
+
+    if (DIRECTORY_CHANGES.test(first)) {
+      const followable =
+        /^(?:cd|pushd)$/u.test(first) &&
+        target !== undefined &&
+        rest.length === 0 &&
+        !/^[-~]|\$/u.test(target) &&
+        ["&&", ";", "\n"].includes(operator);
+
+      const next = followable ? confined(target, directory, root) : undefined;
+
+      if (!next) return undefined;
+
+      directory = next;
+      continue;
+    }
+
+    if (validatorDirectory === undefined && isValidatorInvocation(words)) {
+      validatorDirectory = directory;
+    }
+
+    for (const candidate of shellPathCandidates(words))
+      candidates.push({ candidate, base: directory });
+  }
+
+  return {
+    directory: validatorDirectory ?? directory,
+    candidates,
+    validationLike: validatorDirectory !== undefined,
+  };
+}
+
+/** Whether a segment invokes a validator, rather than merely mentioning a validation word. */
+function isValidatorInvocation(segment: readonly string[]): boolean {
+  const words = segment.filter(Boolean);
 
   while (words.length > 0) {
     const [first = "", second = ""] = words;
@@ -361,18 +487,17 @@ function isUrlLike(candidate: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(candidate);
 }
 
-function shellPathCandidates(value: string): string[] {
-  return value
-    .slice(0, MAX_INSPECTED_TEXT)
-    .split(/\s+/)
-    .map((token) => token.replace(/^["'`([{]+|["'`)\]},;:]+$/g, ""))
-    .filter(
-      (token) =>
-        token.startsWith("./") ||
-        token.startsWith("../") ||
-        token.includes("/") ||
-        /^[\w.-]+\.(?:json|ya?ml|toml|md|js|mjs|cjs|ts|tsx|py|rb|rs|go|java|sh)$/.test(token),
-    );
+function shellPathCandidates(words: readonly string[]): string[] {
+  return words.flatMap((word) => {
+    const token = word.replace(/^["'`([{]+|["'`)\]},;:]+$/g, "");
+
+    return token.startsWith("./") ||
+      token.startsWith("../") ||
+      token.includes("/") ||
+      /^[\w.-]+\.(?:json|ya?ml|toml|md|js|mjs|cjs|ts|tsx|py|rb|rs|go|java|sh)$/.test(token)
+      ? [token]
+      : [];
+  });
 }
 
 function confined(candidate: string, base: string, root = base): string | undefined {

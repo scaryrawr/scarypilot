@@ -386,31 +386,60 @@ describe("run_experiment output handling", () => {
     }
   });
 
-  it("accepts a quoted benchmark path and suggests a shell-safe command", async () => {
-    const root = mkTmp();
-    const cwd = path.join(root, "workspace with spaces");
+  it.each(["workspace with spaces", "it's a workspace"])(
+    "accepts a quoted benchmark path and a suggestion that passes the guard in %s",
+    async (directory) => {
+      const root = mkTmp();
+      const cwd = path.join(root, directory);
+      const runtime = defaultRuntimeState();
+      runtime.autoresearchMode = true;
+
+      try {
+        const measure = path.join(cwd, ".auto", "measure.sh");
+        ensureParentDir(measure);
+        writeFileSync(measure, "printf 'METRIC time=3\\n'\n");
+        const tool = createRunTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });
+
+        if (!tool.handler) throw new Error("run_experiment must define a handler");
+
+        const rejected = await tool.handler({ command: "true" }, invocation);
+        const suggestion = /run_experiment\(\{ command: "(.*)" \}\)/.exec(String(rejected))?.[1];
+
+        expect(suggestion).toMatch(/^bash '/);
+
+        for (const command of [suggestion!, `bash "${measure}"`]) {
+          const result = await tool.handler({ command }, invocation);
+          expect(result).toContain("✅ PASSED");
+          expect(result).toContain("time=3");
+        }
+      } finally {
+        rmSync(root, { recursive: true });
+      }
+    },
+  );
+
+  it("reports when distinct METRIC names exceed the retained limit", async () => {
+    const cwd = mkTmp();
     const runtime = defaultRuntimeState();
     runtime.autoresearchMode = true;
 
     try {
-      const measure = path.join(cwd, ".auto", "measure.sh");
-      ensureParentDir(measure);
-      writeFileSync(measure, "printf 'METRIC time=3\\n'\n");
       const tool = createRunTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });
 
       if (!tool.handler) throw new Error("run_experiment must define a handler");
 
-      const rejected = await tool.handler({ command: "true" }, invocation);
-      const suggestion = /run_experiment\(\{ command: "(.*)" \}\)/.exec(String(rejected))?.[1];
+      const result = await tool.handler(
+        { command: 'for i in $(seq 1 150); do echo "METRIC m$i=$i"; done' },
+        invocation,
+      );
 
-      expect(suggestion).toBe(`bash '${measure}'`);
+      expect(result).toContain("Metric limit reached");
+      expect(result).toContain("m100=100");
+      expect(result).not.toContain("m101=");
 
-      for (const command of [suggestion!, `bash "${measure}"`]) {
-        const result = await tool.handler({ command }, invocation);
-        expect(result).toContain("✅ PASSED");
-      }
+      if (runtime.lastOutputPath) rmSync(runtime.lastOutputPath, { force: true });
     } finally {
-      rmSync(root, { recursive: true });
+      rmSync(cwd, { recursive: true });
     }
   });
 });
@@ -423,6 +452,7 @@ describe("log_experiment automatic Git", () => {
       execSync(`git ${args}`, { cwd, stdio: "pipe", encoding: "utf8" }).trim();
 
     git("init -q");
+    git("config core.autocrlf false");
     git("config user.email test@example.com");
     git("config user.name Test");
     git("config commit.gpgsign false");

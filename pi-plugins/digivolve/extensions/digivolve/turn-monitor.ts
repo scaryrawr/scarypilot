@@ -148,29 +148,24 @@ function normalizeCommandOperation(
 
   if (!inspected.trim()) return undefined;
 
-  const candidates = shellPathCandidates(inspected);
+  const root = path.resolve(workingDirectory);
+  const scope = commandScope(inspected, root);
 
-  if (candidates.some(isUrlLike)) return undefined;
+  if (!scope || scope.candidates.some(({ candidate }) => isUrlLike(candidate))) return undefined;
 
-  for (const candidate of candidates) {
-    const target = normalizeRepoPath(candidate, workingDirectory);
+  const operation = (target: string): CommandOperation => ({
+    command: normalizeCommand(inspected),
+    target: path.relative(root, target).split(path.sep).join("/") || ".",
+    validationLike: scope.validationLike,
+  });
 
-    if (target) {
-      return {
-        command: normalizeCommand(inspected),
-        target,
-        validationLike: isValidationCommand(inspected),
-      };
-    }
+  for (const { candidate, base } of scope.candidates) {
+    const target = confined(candidate, base, root);
+
+    if (target) return operation(target);
   }
 
-  if (candidates.length > 0) return undefined;
-
-  return {
-    command: normalizeCommand(inspected),
-    target: ".",
-    validationLike: isValidationCommand(inspected),
-  };
+  return scope.candidates.length > 0 ? undefined : operation(scope.directory);
 }
 
 function normalizeCommand(command: string): string {
@@ -229,17 +224,136 @@ const INTERPRETERS = new Set([
 
 const WRAPPERS = new Set(["bunx", "command", "env", "exec", "npx", "time", "uvx"]);
 
-/** Whether any shell segment invokes a validator, rather than merely mentioning a validation word. */
-function isValidationCommand(command: string): boolean {
-  return command.split(/&&|\|\||[;|&\n]/u).some((segment) => isValidatorInvocation(segment));
+interface ShellSegment {
+  readonly words: string[];
+  readonly operator: string;
 }
 
-function isValidatorInvocation(segment: string): boolean {
-  const words = segment
-    .trim()
-    .split(/\s+/u)
-    .map((word) => word.replace(/^["']+|["']+$/gu, ""))
-    .filter(Boolean);
+const ESCAPABLE = /[\s"'\\;&|$`()<>]/u;
+
+/**
+ * Split a command into words and segments the way a POSIX shell reads them: only unquoted,
+ * unescaped `;`, `&&`, `||`, `|`, `&`, and newlines end a segment. A backslash escapes only shell
+ * metacharacters so Windows paths keep their separators.
+ */
+function shellSegments(command: string): ShellSegment[] {
+  const segments: ShellSegment[] = [];
+  let words: string[] = [];
+  let word = "";
+  let started = false;
+  let quote = "";
+
+  const endWord = (): void => {
+    if (started) words.push(word);
+
+    word = "";
+    started = false;
+  };
+
+  const endSegment = (operator: string): void => {
+    endWord();
+    segments.push({ words, operator });
+    words = [];
+  };
+
+  for (let index = 0; index < command.length; index++) {
+    const char = command[index] ?? "";
+    const next = command[index + 1] ?? "";
+
+    if (quote) {
+      if (char === quote) quote = "";
+      else if (quote === '"' && char === "\\" && /["\\$`]/u.test(next)) word += command[++index];
+      else word += char;
+
+      continue;
+    }
+
+    if (char === "\\" && next === "\n") index++;
+    else if (char === "\\" && ESCAPABLE.test(next)) {
+      word += command[++index];
+      started = true;
+    } else if (char === "'" || char === '"') {
+      quote = char;
+      started = true;
+    } else if ((char === "&" || char === "|") && next === char) {
+      endSegment(char + next);
+      index++;
+    } else if (char === "&" && (/[<>]$/u.test(word) || next === ">")) {
+      word += char;
+      started = true;
+    } else if (";|&\n".includes(char)) endSegment(char);
+    else if (/\s/u.test(char)) endWord();
+    else {
+      word += char;
+      started = true;
+    }
+  }
+
+  endSegment("");
+
+  return segments;
+}
+
+const DIRECTORY_CHANGES = /^(?:cd|chdir|pushd|popd|set-location|sl)$/iu;
+
+interface PathCandidate {
+  readonly candidate: string;
+  readonly base: string;
+}
+
+interface CommandScope {
+  readonly directory: string;
+  readonly candidates: PathCandidate[];
+  readonly validationLike: boolean;
+}
+
+/**
+ * Read which segments invoke a validator and which directory each path is relative to. Only a
+ * `cd <dir>` or `pushd <dir>` chained with `&&`, `;`, or a newline is followed; any other
+ * directory change makes the command's targets unknown.
+ */
+function commandScope(command: string, root: string): CommandScope | undefined {
+  let directory = root;
+  let validatorDirectory: string | undefined;
+  const candidates: PathCandidate[] = [];
+
+  for (const { words, operator } of shellSegments(command)) {
+    const [first = "", target, ...rest] = words;
+
+    if (DIRECTORY_CHANGES.test(first)) {
+      const followable =
+        /^(?:cd|pushd)$/u.test(first) &&
+        target !== undefined &&
+        rest.length === 0 &&
+        !/^[-~]|\$/u.test(target) &&
+        ["&&", ";", "\n"].includes(operator);
+
+      const next = followable ? confined(target, directory, root) : undefined;
+
+      if (!next) return undefined;
+
+      directory = next;
+      continue;
+    }
+
+    if (validatorDirectory === undefined && isValidatorInvocation(words)) {
+      validatorDirectory = directory;
+    }
+
+    for (const candidate of shellPathCandidates(words))
+      candidates.push({ candidate, base: directory });
+  }
+
+  return {
+    directory: validatorDirectory ?? directory,
+    candidates,
+    validationLike: validatorDirectory !== undefined,
+  };
+}
+
+/** Whether a segment invokes a validator, rather than merely mentioning a validation word. */
+function isValidatorInvocation(segment: readonly string[]): boolean {
+  const words = segment.filter(Boolean);
 
   while (words.length > 0) {
     const [first = "", second = ""] = words;
@@ -285,29 +399,26 @@ function isUrlLike(candidate: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\/\//iu.test(candidate);
 }
 
-function shellPathCandidates(value: string): string[] {
-  return value
-    .split(/\s+/u)
-    .map((token) => token.replace(/^["'`([{]+|["'`)\]},;:]+$/gu, ""))
-    .filter(
-      (token) =>
-        token.startsWith("./") ||
-        token.startsWith("../") ||
-        token.includes("/") ||
-        /^[\w.-]+\.(?:json|ya?ml|toml|md|js|mjs|cjs|ts|tsx|py|rb|rs|go|java|sh)$/iu.test(token),
-    );
+function shellPathCandidates(words: readonly string[]): string[] {
+  return words.flatMap((word) => {
+    const token = word.replace(/^["'`([{]+|["'`)\]},;:]+$/gu, "");
+
+    return token.startsWith("./") ||
+      token.startsWith("../") ||
+      token.includes("/") ||
+      /^[\w.-]+\.(?:json|ya?ml|toml|md|js|mjs|cjs|ts|tsx|py|rb|rs|go|java|sh)$/iu.test(token)
+      ? [token]
+      : [];
+  });
 }
 
-function normalizeRepoPath(candidate: string, workingDirectory: string): string | undefined {
+function confined(candidate: string, base: string, root: string): string | undefined {
   if (!candidate || candidate.includes("\0") || isUrlLike(candidate)) return undefined;
 
-  const root = path.resolve(workingDirectory);
-  const resolved = path.resolve(root, candidate);
+  const resolved = path.resolve(base, candidate);
   const relative = path.relative(root, resolved);
-
-  if (!relative) return ".";
 
   if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
 
-  return relative.split(path.sep).join("/");
+  return resolved;
 }

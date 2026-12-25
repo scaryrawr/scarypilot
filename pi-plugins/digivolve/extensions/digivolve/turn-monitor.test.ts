@@ -166,7 +166,7 @@ describe("TurnMonitor", () => {
   });
 
   it.each([
-    ["cd src && npx vitest run ./example.test.ts --bad", "npx vitest run ./example.test.ts"],
+    ["cd src && npx vitest run ./example.test.ts --bad", "npx vitest run ./src/example.test.ts"],
     ["CI=1 ./scripts/check.sh --bad", "CI=1 ./scripts/check.sh"],
     ["uv run pytest tests --bad", "uv run pytest tests"],
     ["node tools/check-bundles.mjs --bad", "node tools/check-bundles.mjs"],
@@ -177,6 +177,33 @@ describe("TurnMonitor", () => {
     monitor.recordSuccess(recovered, cwd);
 
     expect(monitor.claimReflection()).toBe(true);
+  });
+
+  it("resolves targets from the directory a leading cd enters", () => {
+    const monitor = new TurnMonitor();
+    monitor.start("Validate the change.");
+    monitor.recordFailure(
+      "cd src && npx vitest run ./example.test.ts --bad",
+      "Usage: vitest [options]",
+      cwd,
+    );
+    monitor.recordSuccess("npx vitest run ./example.test.ts", cwd);
+
+    expect(monitor.hasEvidence).toBe(false);
+  });
+
+  it("does not split commands at quoted shell operators", () => {
+    const monitor = new TurnMonitor();
+    monitor.start("Investigate the package.");
+    monitor.recordFailure(
+      "printf '%s\\n' 'notes; pytest tests' ./package.json && false",
+      "failed",
+      cwd,
+    );
+    monitor.recordFailure('printf "%s" "a && pytest" ./package.json && false', "failed", cwd);
+    monitor.recordSuccess("printf '%s\\n' 'notes; pytest tests' ./package.json", cwd);
+
+    expect(monitor.hasEvidence).toBe(false);
   });
 
   it("recognizes usage diagnostics only at line start", () => {

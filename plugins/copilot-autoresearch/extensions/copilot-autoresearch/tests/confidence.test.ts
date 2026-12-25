@@ -97,6 +97,18 @@ describe("computeConfidence", () => {
     // values [4, 2, 0]; median 2; MAD 2; baseline 4; best kept 0 → 4 / 2
     expect(computeConfidence(results, 0, "lower")).toBeCloseTo(2, 3);
   });
+  it("uses the first measured run as baseline when the segment starts with a crash", () => {
+    const results = [
+      run({ run: 1, metric: 0, status: "crash" }),
+      run({ run: 2, metric: 100, status: "keep" }),
+      run({ run: 3, metric: 95, status: "discard" }),
+      run({ run: 4, metric: 90, status: "keep" }),
+    ];
+
+    expect(findBaselineMetric(results, 0)).toBe(100);
+    // values [100, 95, 90]; median 95; MAD 5; baseline 100; best kept 90 → 10 / 5
+    expect(computeConfidence(results, 0, "lower")).toBeCloseTo(2, 3);
+  });
 });
 
 describe("findBaselineSecondary", () => {

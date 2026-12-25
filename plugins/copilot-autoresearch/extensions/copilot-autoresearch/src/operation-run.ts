@@ -10,7 +10,7 @@ import {
   resolveWorkDir,
   validateWorkDir,
 } from "./paths.ts";
-import { runShellStreaming } from "./spawn.ts";
+import { MAX_METRIC_NAMES, runShellStreaming } from "./spawn.ts";
 import { isAutoresearchShCommand, shellQuoteArg } from "./metric.ts";
 import { reconstructJsonlState } from "./jsonl.ts";
 import { findBaselineMetric } from "./confidence.ts";
@@ -216,6 +216,11 @@ export async function runExperiment(
     }
 
     lines.push(`📐 Parsed metrics: ${summary.join("  ")}`);
+
+    if (result.metricLimitReached)
+      lines.push(
+        `⚠️ Metric limit reached: kept the first ${MAX_METRIC_NAMES} metric names; later new names were ignored.`,
+      );
     const secondaryJson = secondary.map(([k, v]) => `"${k}": ${v}`).join(", ");
     lines.push(
       `Use directly in log_experiment → metric: ${parsedPrimary ?? "?"}, metrics: { ${secondaryJson} }`,

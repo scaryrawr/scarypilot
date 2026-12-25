@@ -84,6 +84,68 @@ for (const diagnostic of ["Usage: check [options]", "usage:\n  check [options]"]
   });
 }
 
+async function usageRecovery(failed, recovered, diagnostic = "Usage: npm test [options]") {
+  const { run } = await session();
+  await run("UserPromptSubmit", { prompt: "Test the package" });
+  await run("PostToolUse", {
+    tool_name: "Bash",
+    tool_input: { command: failed },
+    tool_response: { exit_code: 1, stderr: diagnostic },
+  });
+  await run("PostToolUse", {
+    tool_name: "Bash",
+    tool_input: { command: recovered },
+    tool_response: { exit_code: 0 },
+  });
+
+  return (await run("Stop")).decision;
+}
+
+test("a usage label in the middle of a line is not a usage diagnostic", async () => {
+  assert.equal(
+    await usageRecovery("npm test --wrong", "npm test", "expected disk usage: 5 MiB"),
+    undefined,
+  );
+});
+
+test("a validator on a later line is classified before newlines are collapsed", async () => {
+  assert.equal(await usageRecovery("cd .\nnpm test --wrong", "npm test"), "block");
+});
+
+test("validation targets follow a leading cd", async () => {
+  assert.equal(
+    await usageRecovery("cd packages/a && npm test --wrong", "cd packages/b && npm test"),
+    undefined,
+  );
+  assert.equal(
+    await usageRecovery("cd packages/a && npm test --wrong", "cd packages/a && npm test"),
+    "block",
+  );
+});
+
+test("quoted shell operators do not start a validator segment", async () => {
+  const { run } = await session();
+  await run("UserPromptSubmit", { prompt: "Inspect the notes" });
+
+  for (const command of [
+    "printf '%s\\n' 'notes; pytest tests' && false",
+    'printf "%s" "a && pytest" && false',
+  ]) {
+    await run("PostToolUse", {
+      tool_name: "Bash",
+      tool_input: { command },
+      tool_response: { exit_code: 1, stderr: "failed" },
+    });
+  }
+
+  await run("PostToolUse", {
+    tool_name: "Bash",
+    tool_input: { command: "printf '%s\\n' 'notes; pytest tests'" },
+    tool_response: { exit_code: 0 },
+  });
+  assert.deepEqual(await run("Stop"), {});
+});
+
 test("a command that only mentions a validation word is not validation", async () => {
   const { run } = await session();
   await run("UserPromptSubmit", { prompt: "Inspect the package" });

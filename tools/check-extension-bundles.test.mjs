@@ -22,3 +22,20 @@ test("bundle import scan finds static, side-effect, and dynamic specifiers", () 
     "node:fs",
   ]);
 });
+
+test("bundle import scan ignores imports inside comments, strings, templates, and regexes", () => {
+  const source = [
+    '// import "line-comment"',
+    "/* import 'block-comment' */",
+    "const single = 'import \"single-quoted\"';",
+    "const double = \"import 'double-quoted' from 'x'\";",
+    'const template = `import "template" ${value} from "tail"`;',
+    'const nested = `${`import "nested"`}`;',
+    'const pattern = /import "regex"[/]/g;',
+    "const ratio = a / b; const meta = import.meta.url;",
+    'loader.import("method-call");',
+    'import "after-tricky-code";',
+  ].join("\n");
+
+  assert.deepEqual(importSpecifiers(source), ["after-tricky-code"]);
+});

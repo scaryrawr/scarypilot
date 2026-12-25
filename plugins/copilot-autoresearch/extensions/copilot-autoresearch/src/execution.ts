@@ -43,7 +43,6 @@ const KILL_GRACE_MS = 1_000;
 export async function killTree(
   pid: number,
   control: ProcessControl = nativeProcessControl,
-  signal: "SIGTERM" | "SIGKILL" = "SIGTERM",
 ): Promise<void> {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error(`Invalid process ID: ${pid}`);
 
@@ -53,16 +52,63 @@ export async function killTree(
     );
 
   try {
-    control.kill(-pid, signal);
+    control.kill(-pid, "SIGTERM");
   } catch (error) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ESRCH") throw error;
 
     try {
-      control.kill(pid, signal);
+      control.kill(pid, "SIGTERM");
     } catch (error) {
       if (!(error instanceof Error) || !("code" in error) || error.code !== "ESRCH") throw error;
     }
   }
+}
+
+// macOS reports EPERM for a group whose only remaining members are our own unreaped zombies.
+const GONE_GROUP_CODES = new Set(["ESRCH", "EPERM"]);
+
+/** Poll the process group until it has no members or the deadline passes. */
+async function waitForGroupExit(
+  pgid: number,
+  control: ProcessControl,
+  timeoutMs: number,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+
+  for (;;) {
+    try {
+      control.kill(-pgid, 0);
+    } catch (error) {
+      if (error instanceof Error && "code" in error && GONE_GROUP_CODES.has(String(error.code)))
+        return true;
+      throw error;
+    }
+
+    if (Date.now() >= deadline) return false;
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/**
+ * SIGTERM the owned process group, then SIGKILL whatever is left of the group
+ * after a grace period, even when the leader already exited. Resolves only once
+ * the group is gone.
+ */
+async function terminateGroup(pid: number, control: ProcessControl): Promise<void> {
+  await killTree(pid, control);
+
+  if (await waitForGroupExit(pid, control, KILL_GRACE_MS)) return;
+
+  try {
+    control.kill(-pid, "SIGKILL");
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && GONE_GROUP_CODES.has(String(error.code))))
+      throw error;
+  }
+
+  if (!(await waitForGroupExit(pid, control, KILL_GRACE_MS)))
+    throw new Error(`Process group ${pid} survived SIGKILL.`);
 }
 
 export class ProcessTerminationError extends Error {
@@ -116,25 +162,14 @@ export function startBash(
   let killed = false;
   let finished = false;
   let stopping = Promise.resolve();
-  let escalation: ReturnType<typeof setTimeout> | undefined;
 
   const stop = () => {
     if (killed || child.pid === undefined) return;
     killed = true;
     const pid = child.pid;
-    stopping = killTree(pid, control)
-      .then(() => {
-        if (finished) return;
-        escalation = setTimeout(() => {
-          if (finished) return;
-          killTree(pid, control, "SIGKILL").catch((error: Error) =>
-            rejectClosed(new ProcessTerminationError(pid, error)),
-          );
-        }, KILL_GRACE_MS);
-      })
-      .catch((error: Error) => {
-        throw new ProcessTerminationError(pid, error);
-      });
+    stopping = terminateGroup(pid, control).catch((error: Error) => {
+      throw new ProcessTerminationError(pid, error);
+    });
     void stopping.catch(rejectClosed);
   };
 
@@ -152,7 +187,6 @@ export function startBash(
     child.on("error", (error) => reject(bashError(error)));
     child.on("close", (exitCode) => {
       finished = true;
-      clearTimeout(escalation);
       void Promise.all([stopping, inputClosed]).then(() => resolve({ exitCode, killed }), reject);
     });
   }).finally(cleanup);

@@ -123,10 +123,15 @@ export interface StreamingRunResult extends SpawnResult {
   fullOutputTruncated: boolean;
   /** METRIC values from every complete stdout line, independent of the tail. */
   metrics: Map<string, number>;
+  /** True when new METRIC names were dropped after reaching MAX_METRIC_NAMES. */
+  metricLimitReached: boolean;
 }
 
 /** Longest stdout line considered for METRIC parsing; longer lines cannot be metrics. */
 const MAX_METRIC_LINE_BYTES = 4 * 1024;
+
+/** Distinct METRIC names retained per run; later new names are dropped. */
+export const MAX_METRIC_NAMES = 100;
 
 export function runShellStreaming(
   command: string | { script: string },
@@ -158,10 +163,13 @@ export function runShellStreaming(
     let partialLine: Buffer[] = [];
     let partialBytes = 0;
     let partialOverflow = false;
+    let metricLimitReached = false;
 
     const parseLine = (line: Buffer) => {
-      for (const [name, value] of parseMetricLines(line.toString("utf-8")))
-        metrics.set(name, value);
+      for (const [name, value] of parseMetricLines(line.toString("utf-8"))) {
+        if (metrics.has(name) || metrics.size < MAX_METRIC_NAMES) metrics.set(name, value);
+        else metricLimitReached = true;
+      }
     };
 
     const scanMetrics = (data: Buffer) => {
@@ -377,6 +385,7 @@ export function runShellStreaming(
           fullOutputPath,
           fullOutputTruncated,
           metrics,
+          metricLimitReached,
         });
       };
 

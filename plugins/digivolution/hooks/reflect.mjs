@@ -4,7 +4,7 @@ import { mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/p
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isRepositoryCorrection, isUsageError, isValidationCommand } from "./evidence.mjs";
+import { isRepositoryCorrection, isUsageError, validationDirectory } from "./evidence.mjs";
 
 export const REFLECTION_PROMPT =
   "Run one repository-guidance review before finishing. Review whether this turn revealed a verified, durable repository-specific setup, validation, workflow, safety, convention, or instruction correction that would help future agents. Check existing guidance before editing, prefer correcting it over duplicating text, and use the narrowest relevant AGENTS.md or .agents/skills instruction surface. Do not add generic advice, one-off task details, secrets, private data, or speculative preferences. Make no change when there is no durable improvement; in that case finish silently. Do not acknowledge this hook.";
@@ -33,17 +33,23 @@ function commandOperation(event) {
   const input = event.tool_input;
 
   if (!input || typeof input.command !== "string") return null;
-  const command = input.command.slice(0, 8192).trim().replace(/\s+/g, " ");
+  const command = input.command.slice(0, 8192);
 
-  if (!isValidationCommand(command) || /https?:\/\//i.test(command)) return null;
+  if (/https?:\/\//i.test(command)) return null;
   const cwd = path.resolve(event.cwd);
   const workdir = path.resolve(cwd, input.workdir ?? input.cwd ?? cwd);
   const relative = path.relative(cwd, workdir);
 
   if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
     return null;
+  const directory = validationDirectory(command, workdir, cwd);
 
-  return { command: digest(command), target: relative || "." };
+  if (!directory) return null;
+
+  return {
+    command: digest(command.trim().replace(/\s+/g, " ")),
+    target: path.relative(cwd, directory) || ".",
+  };
 }
 
 async function handleUnlocked(event, { dataRoot }) {

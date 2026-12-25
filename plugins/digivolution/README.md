@@ -16,7 +16,7 @@ The extension observes the active turn in memory and may request one extra refle
 - A repo-local operation fails repeatedly and a materially changed operation succeeds.
 - A command usage error is recovered by a materially changed command against the same repo-local target.
 
-Only commands that invoke a validator count (package-manager scripts such as `pnpm test`, tools such as `vitest` or `pytest`, or check-named scripts), not commands that merely mention one. Targets are resolved from each command's own working directory, so a failure in one package and a success in another are never correlated.
+Only commands that invoke a validator count (package-manager scripts such as `pnpm test`, tools such as `vitest` or `pytest`, or check-named scripts), not commands that merely mention one; shell operators inside quotes do not split a command. Targets are resolved from each command's own working directory, including a leading `cd <dir> &&`, so a failure in one package and a success in another are never correlated.
 
 It does not trigger for ordinary test failures, long turns, repeated edits, generic frustration, network failures, or successful validation alone. It does not read session transcripts or persist prompts, tool arguments, results, or errors.
 

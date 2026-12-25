@@ -16,11 +16,164 @@ const extensions = [
   "plugins/omlx-decisions/extensions/omlx-decisions",
 ];
 
+const regexKeywords = new Set([
+  "await",
+  "case",
+  "delete",
+  "do",
+  "else",
+  "in",
+  "instanceof",
+  "new",
+  "of",
+  "return",
+  "throw",
+  "typeof",
+  "void",
+  "yield",
+]);
+
+// Yields code tokens only, so text inside comments, strings, templates, and regexes is never read as an import.
+function* tokens(source) {
+  const templateDepths = [];
+  let depth = 0;
+  let previous;
+  let index = 0;
+
+  const skipQuoted = (quote) => {
+    let value = "";
+
+    for (index++; index < source.length && source[index] !== quote; index++) {
+      if (source[index] === "\\") index++;
+
+      value += source[index];
+    }
+
+    index++;
+
+    return value;
+  };
+
+  const skipTemplateText = () => {
+    while (index < source.length) {
+      const char = source[index];
+
+      if (char === "\\") {
+        index += 2;
+      } else if (char === "`") {
+        index++;
+
+        return;
+      } else if (char === "$" && source[index + 1] === "{") {
+        index += 2;
+        templateDepths.push(depth);
+        depth++;
+
+        return;
+      } else {
+        index++;
+      }
+    }
+  };
+
+  const regexAllowed = () =>
+    previous === undefined ||
+    (previous.type === "punctuator" && !/^[)\]]$/.test(previous.value)) ||
+    (previous.type === "word" && regexKeywords.has(previous.value));
+
+  while (index < source.length) {
+    const char = source[index];
+    const next = source[index + 1];
+
+    if (/\s/.test(char)) {
+      index++;
+    } else if (char === "/" && next === "/") {
+      index = source.indexOf("\n", index);
+
+      if (index === -1) index = source.length;
+    } else if (char === "/" && next === "*") {
+      const end = source.indexOf("*/", index + 2);
+
+      index = end === -1 ? source.length : end + 2;
+    } else if (char === '"' || char === "'") {
+      previous = { type: "string", value: skipQuoted(char) };
+      yield previous;
+    } else if (char === "`") {
+      index++;
+      skipTemplateText();
+      previous = { type: "template" };
+    } else if (char === "/" && regexAllowed()) {
+      let inClass = false;
+
+      for (index++; index < source.length; index++) {
+        const current = source[index];
+
+        if (current === "\\") index++;
+        else if (current === "[") inClass = true;
+        else if (current === "]") inClass = false;
+        else if (current === "/" && !inClass) break;
+      }
+
+      index++;
+
+      while (/[\w$]/.test(source[index] ?? "")) index++;
+
+      previous = { type: "regex" };
+    } else if (/[\w$]/.test(char)) {
+      const start = index;
+
+      while (/[\w$]/.test(source[index] ?? "")) index++;
+
+      previous = { type: "word", value: source.slice(start, index) };
+      yield previous;
+    } else {
+      index++;
+
+      if (char === "{") {
+        depth++;
+      } else if (char === "}") {
+        depth--;
+
+        if (templateDepths.at(-1) === depth) {
+          templateDepths.pop();
+          skipTemplateText();
+          previous = { type: "template" };
+          continue;
+        }
+      }
+
+      previous = { type: "punctuator", value: char };
+      yield previous;
+    }
+  }
+}
+
 export function importSpecifiers(source) {
-  return Array.from(
-    source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+)["']/g),
-    (match) => match[1],
-  );
+  const specifiers = [];
+  const recent = [];
+
+  for (const token of tokens(source)) {
+    if (token.type === "string") {
+      const [before, keyword, paren] = recent.slice(-3);
+      const afterKeyword = (word, prior) => word?.type === "word" && prior?.value !== ".";
+
+      if (afterKeyword(paren, keyword) && /^(?:from|import)$/.test(paren.value)) {
+        specifiers.push(token.value);
+      } else if (
+        paren?.value === "(" &&
+        afterKeyword(keyword, before) &&
+        keyword.value === "import"
+      ) {
+        specifiers.push(token.value);
+      }
+    }
+
+    recent.push(token);
+
+    if (recent.length > 3) recent.shift();
+  }
+
+  return specifiers;
 }
 
 async function main() {

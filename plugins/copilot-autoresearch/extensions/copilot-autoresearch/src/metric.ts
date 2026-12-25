@@ -50,24 +50,79 @@ export function isAutoresearchShCommand(command: string): boolean {
     cmd = cmd.replace(/^(?:env|time|nice|nohup)(?:\s+-\S+(?:\s+\d+)?)*\s+/, "");
   } while (cmd !== prev);
 
-  const script = String.raw`(?:autoresearch\.sh|\.auto/measure\.sh)`;
+  const invocation = /^(?:(?:bash|sh|source)\s+(?:-\w+\s+)*)?/.exec(cmd)?.[0] ?? "";
+  const word = readShellWord(cmd, invocation.length);
 
-  const scriptPath = [
-    String.raw`(?:/|\.{1,2}/|[\w.-]+/)*${script}`,
-    String.raw`"(?:[^"]*/)?${script}"`,
-    String.raw`'(?:[^']*/)?${script}'`,
-  ].join("|");
-
-  const startsWithScript = new RegExp(
-    String.raw`^(?:(?:bash|sh|source)\s+(?:-\w+\s+)*)?(?:${scriptPath})(?:\s|$)`,
-  ).test(cmd);
-
-  if (!startsWithScript) return false;
+  if (!word || !isBenchmarkPath(word.value)) return false;
 
   // Reject anything after the benchmark path that introduces a second command.
   // Allowed: positional args / flags / quoted strings.
   // Disallowed: ; && || | & ` $( etc.
-  return !/[;&|`]|\$\(/.test(cmd);
+  const rest = cmd.slice(word.end);
+
+  return (rest === "" || /^\s/.test(rest)) && !/[;&|`]|\$\(/.test(rest);
+}
+
+const BENCHMARK_SCRIPTS = ["autoresearch.sh", ".auto/measure.sh", ".auto\\measure.sh"];
+
+function isBenchmarkPath(value: string): boolean {
+  return BENCHMARK_SCRIPTS.some(
+    (script) => value === script || value.endsWith(`/${script}`) || value.endsWith(`\\${script}`),
+  );
+}
+
+/**
+ * Read one literal shell word starting at `start`, resolving quotes and
+ * escapes. Returns null when the word contains expansions or operators, so
+ * only paths that bash would pass through verbatim are accepted.
+ */
+function readShellWord(text: string, start: number): { value: string; end: number } | null {
+  let value = "";
+  let i = start;
+
+  while (i < text.length && !/\s/.test(text[i])) {
+    const ch = text[i];
+
+    if (ch === "'") {
+      const close = text.indexOf("'", i + 1);
+
+      if (close === -1) return null;
+      value += text.slice(i + 1, close);
+      i = close + 1;
+    } else if (ch === '"') {
+      i++;
+
+      for (;;) {
+        if (i >= text.length) return null;
+        const inner = text[i];
+
+        if (inner === '"') break;
+
+        if (inner === "$" || inner === "`") return null;
+
+        if (inner === "\\" && '"\\$`'.includes(text[i + 1] ?? "")) {
+          value += text[i + 1];
+          i += 2;
+        } else {
+          value += inner;
+          i++;
+        }
+      }
+
+      i++;
+    } else if (ch === "\\") {
+      if (i + 1 >= text.length) return null;
+      value += text[i + 1];
+      i += 2;
+    } else if (";&|<>()$`".includes(ch)) {
+      return null;
+    } else {
+      value += ch;
+      i++;
+    }
+  }
+
+  return value ? { value, end: i } : null;
 }
 
 /** Quote a shell argument only when it contains characters outside a safe set. */

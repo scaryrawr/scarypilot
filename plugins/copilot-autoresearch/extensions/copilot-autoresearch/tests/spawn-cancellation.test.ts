@@ -374,5 +374,21 @@ describe.skipIf(process.platform === "win32").each(runners)(
       expect(result.stdout).not.toContain("ran-after-deadline");
       expect(Date.now() - started).toBeLessThan(5_000);
     }, 15_000);
+
+    it("kills a TERM-ignoring worker that outlives the group leader", async () => {
+      const directory = fixture();
+
+      const result = await run(
+        `sh -c 'trap "" TERM; echo $$ > worker.writing; mv worker.writing worker; exec sleep 10' </dev/null >/dev/null 2>&1 &
+while [ ! -f worker ]; do sleep 0.01; done
+sleep 10`,
+        { cwd: directory, timeoutMs: 300 },
+      );
+
+      expect(result.killed).toBe(true);
+      const worker = Number(readFileSync(path.join(directory, "worker"), "utf8"));
+      expect(worker).toBeGreaterThan(0);
+      expect(() => process.kill(worker, 0)).toThrow();
+    }, 15_000);
   },
 );
