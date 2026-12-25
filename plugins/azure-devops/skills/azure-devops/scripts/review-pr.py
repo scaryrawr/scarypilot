@@ -10,7 +10,6 @@ import argparse
 import json
 import sys
 import urllib.parse
-from typing import Any
 
 from shared.ado import (
     PR_PAGE_URL_CONTRACT,
@@ -24,27 +23,6 @@ from shared.ado import (
 )
 from shared.pr import Scope, cli_client
 from shared.transport import AdoError, Deferred
-
-
-def parse_remote_organization(remote_url: str) -> str | None:
-    """Extract an Azure DevOps organization from a git remote URL."""
-    patterns = (
-        r"https://dev.azure.com/",
-        r"https://",
-        r"ssh://git@ssh.dev.azure.com:v3/",
-        r"git@ssh.dev.azure.com:v3/",
-    )
-    if remote_url.startswith(patterns[0]):
-        parts = remote_url[len(patterns[0]):].split("/")
-        return parts[0] if parts else None
-    if remote_url.startswith(patterns[1]) and ".visualstudio.com/" in remote_url:
-        host = urllib.parse.urlparse(remote_url).hostname or ""
-        return host.removesuffix(".visualstudio.com")
-    for prefix in patterns[2:]:
-        if remote_url.startswith(prefix):
-            parts = remote_url[len(prefix):].split("/")
-            return parts[0] if parts else None
-    return None
 
 
 def eligibility(args: argparse.Namespace) -> None:

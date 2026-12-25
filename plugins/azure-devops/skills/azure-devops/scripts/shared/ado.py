@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import html
-import json
 import mimetypes
 import os
 import re
@@ -93,11 +92,6 @@ def run(command: list[str], cwd: Path | None = None, *, exit_on_error: bool = Tr
         sys.exit(f"error: {' '.join(command)} failed: {details}")
 
 
-def run_json(command: list[str]) -> Any:
-    """Run an az command and decode JSON output."""
-    return json.loads(run([*command, "--output", "json"]))
-
-
 def token() -> str:
     """Return an Azure DevOps access token from Azure CLI."""
     return run(["az", "account", "get-access-token", "--resource", DEVOPS_RESOURCE, "--query", "accessToken", "-o", "tsv"])
@@ -107,13 +101,6 @@ def request_json(url: str, method: str = "GET", body: bytes | None = None,
                  headers: dict[str, str] | None = None, *, replay_safe: bool = False) -> Any:
     """All direct REST callers share organization admission and cooldown."""
     return Transport().json(url, method, body, headers, replay_safe=replay_safe)
-
-
-def scope_args(args: argparse.Namespace) -> list[str]:
-    """Return az scope arguments from --org or --detect."""
-    if args.org:
-        return ["--org", normalize_organization(args.org)["organizationUrl"]]
-    return ["--detect", args.detect]
 
 
 def strip_refs_heads(value: str | None) -> str | None:

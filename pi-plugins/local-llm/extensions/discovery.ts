@@ -34,3 +34,10 @@ export async function fetchModelCatalog<Schema extends TSchema>(
     clearTimeout(timer);
   }
 }
+
+/** A server-reported context length, or undefined when it is missing, invalid, or non-positive. */
+export function positiveLength(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isFinite(value) && value >= 1
+    ? Math.floor(value)
+    : undefined;
+}

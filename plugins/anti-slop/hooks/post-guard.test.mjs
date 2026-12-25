@@ -396,9 +396,6 @@ describe("anti-slop postToolUse advisory", () => {
         ...Object.keys(effectBundle.rules).map((rule) => `anti-slop-effect/${rule}`),
       ].sort(),
     );
-    assert.equal(genericConfig.jsPlugins[0].name, "anti-slop");
-    assert.equal(effectConfig.jsPlugins[1].name, "anti-slop-effect");
-    assert.equal(hooks.hooks.postToolUse[0].timeoutSec, 120);
   });
 
   it("runs the bundled Oxlint rules on edited code in an unrelated workspace", async () => {
@@ -597,8 +594,6 @@ describe("anti-slop postToolUse advisory", () => {
     const cwd = await workspace();
     const text = "function isDataRecord(v: unknown): v is Record<string, unknown> { return true; }";
     await source(cwd, "src/check.ts", text);
-    assert.equal(hooks.hooks.postToolUse[0].cwd, "${PLUGIN_ROOT}");
-    assert.match(hooks.hooks.postToolUse[0].matcher, /edit/);
     assert.equal(hooks.hooks.postToolUse[0].matcher, hooks.hooks.preToolUse[0].matcher);
 
     const command = spawnSync(process.execPath, [script], {

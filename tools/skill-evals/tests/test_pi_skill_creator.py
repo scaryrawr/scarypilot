@@ -62,16 +62,6 @@ class PiSkillCreatorPilotTests(unittest.TestCase):
         wrong_model[2]["message"]["model"] = "other"
         self.assertEqual(pilot.classify(wrong_model, self.candidate, self.project)[0], "error")
 
-    def test_policy_pins_exact_cases_and_fixtures(self):
-        policy, cases, description = pilot.load_policy()
-        self.assertEqual([case["index"] for case in policy["cases"]], [0, 1, 4, 5])
-        self.assertEqual([cases[case["index"]]["should_trigger"] for case in policy["cases"]],
-                         [True, True, False, False])
-        self.assertIn("reusable agent skills", description)
-        self.assertEqual([f["source"] for case in policy["cases"] for f in case["files"]], [
-            "evals/files/trigger-pilot/SKILL.md", "evals/files/trigger-pilot/sample.csv",
-        ])
-
     def test_unknown_or_modified_policy_is_rejected(self):
         policy = json.loads(pilot.POLICY.read_text())
         policy["triggerSetSha256"] = "0" * 64

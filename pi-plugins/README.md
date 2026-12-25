@@ -4,10 +4,8 @@ ScaryPilot's [Pi](https://pi.dev/) extensions are npm-compatible packages in the
 
 | Package | What it does |
 | --- | --- |
-| [`@scaryrawr/pi-agent-plugins`](agent-plugins/README.md) | Loads compatible marketplace and local plugin skills, MCP definitions, and hooks. |
 | [`@scaryrawr/pi-anti-slop`](anti-slop/README.md) | Blocks two high-confidence TypeScript patterns and reports lint findings after edits. |
 | [`@scaryrawr/pi-copilot`](copilot/README.md) | Adds account-specific models to Pi's GitHub Copilot provider. |
-| [`@scaryrawr/pi-digivolve`](digivolve/README.md) | Runs adaptive background reflection to improve durable repository instructions and skills. |
 | [`@scaryrawr/pi-local-llm`](local-llm/README.md) | Discovers models from Ollama, LM Studio, LocalAI, OMLX, Osaurus, and GenieX. |
 | [`@scaryrawr/pi-mxc`](sandbox/README.md) | Runs built-in tools through Microsoft MXC; it does not isolate the whole Pi process. |
 | [`@scaryrawr/pi-webfetch`](webfetch/README.md) | Adds a tool that converts web pages to Markdown and returns images as image content. |

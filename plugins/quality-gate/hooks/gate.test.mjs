@@ -13,7 +13,6 @@ import {
   loadConfig,
   planChecks,
   projectRoot,
-  readState,
   renderCheck,
   renderPlan,
   runChecks,
@@ -82,14 +81,6 @@ function stop(
     { hook_event_name: "Stop", session_id: "session-1", cwd: directory },
     { dataRoot, env, now },
   );
-}
-
-const NOISY_FAIL = "node -e \"console.error('took ' + Date.now() + 'ms'); process.exit(1)\"";
-
-function clock(values) {
-  let index = 0;
-
-  return () => values[Math.min(index++, values.length - 1)];
 }
 
 function collector() {
@@ -210,7 +201,7 @@ test("a passing sweep allows the stop and caches the verdict for the same conten
   assert.equal(run.ticks(), 2);
 });
 
-test("every stop attempt counts toward the budget and duplicate deliveries collapse", () => {
+test("every stop attempt counts toward the budget", () => {
   const directory = configure(repository("budget", { "app.ts": "export const one = 1;\n" }), {
     checks: [{ name: "lint", command: FAIL }],
     max_blocks: 2,
@@ -227,13 +218,10 @@ test("every stop attempt counts toward the budget and duplicate deliveries colla
     );
 
   const first = attempt("turn-1", 1_000_000);
-  const delivery = attempt("turn-1", 1_001_500);
   const second = attempt("turn-2", 1_009_000);
   const third = attempt("turn-3", 1_020_000);
 
   assert.equal(first.blocks, 1);
-  assert.equal(delivery.blocks, 1, "a second delivery of the same stop reports once");
-  assert.equal(delivery.reason, first.reason);
   assert.equal(second.blocks, 2, "a new stop counts even when the failures are identical");
   assert.equal(third.block, false);
   assert.equal(third.exhausted, true);
@@ -435,6 +423,7 @@ test("discovered checks keep their family and file-type limits", () => {
     }),
     "bun.lock": "",
     "bunfig.toml": "[fmt]\n",
+    "tsconfig.json": "{}",
   });
   assert.deepEqual(planChecks(bun, ["js"]), [
     { name: "format", command: "bun fmt --check {files}", scope: "files", families: ["js"] },
@@ -500,6 +489,168 @@ test("writer commands and fixer aliases are never selected", () => {
   assert.deepEqual(planChecks(checker, ["js"]), [
     { name: "lint", command: "npm run lint", families: ["js"] },
   ]);
+});
+
+test("TypeScript compiler scripts are selected only when they cannot emit", () => {
+  const typecheckFor = (name, script, files = {}) => {
+    const directory = plain(name);
+
+    write(directory, {
+      "package.json": JSON.stringify({ scripts: { typecheck: script } }),
+      ...files,
+    });
+
+    return planChecks(directory, ["js"]).find((check) => check.name === "typecheck");
+  };
+
+  const emitting = { "tsconfig.json": '{ "compilerOptions": { "outDir": "dist" } }' };
+
+  // Comments and trailing commas are valid tsconfig syntax.
+  const silent = {
+    "tsconfig.json": '{\n  // checked only\n  "compilerOptions": { "noEmit": true, },\n}',
+  };
+
+  assert.equal(typecheckFor("tsc-emit", "tsc", emitting), undefined);
+  assert.equal(typecheckFor("tsc-missing-config", "tsc"), undefined);
+  assert.equal(typecheckFor("tsc-npx-emit", "npx tsc -p tsconfig.json", emitting), undefined);
+  assert.equal(typecheckFor("tsc-build-emit", "tsc -b", emitting), undefined);
+  assert.equal(typecheckFor("vue-tsc-emit", "vue-tsc", emitting), undefined);
+  assert.equal(typecheckFor("tsc-cd", "cd app && tsc", { "app/tsconfig.json": "{}" }), undefined);
+
+  assert.equal(
+    typecheckFor("tsc-ref-emit", "tsc -b", {
+      "tsconfig.json":
+        '{ "compilerOptions": { "noEmit": true }, "references": [{ "path": "./lib" }] }',
+      "lib/tsconfig.json": "{}",
+    }),
+    undefined,
+    "a referenced project that emits is built by tsc -b",
+  );
+
+  assert.equal(
+    typecheckFor("tsc-quoted", '"tsc" -p tsconfig.json', emitting),
+    undefined,
+    "a quoted compiler name is still the compiler",
+  );
+  assert.equal(
+    typecheckFor("tsc-noemit-false", "tsc --noEmit --noEmit false", silent),
+    undefined,
+    "the last noEmit flag wins",
+  );
+  assert.equal(
+    typecheckFor("tsc-build-config", "tsc -b", silent),
+    undefined,
+    "build mode writes .tsbuildinfo even with noEmit",
+  );
+  assert.equal(typecheckFor("tsc-build-flag", "tsc --build --noEmit", silent), undefined);
+  assert.equal(
+    typecheckFor("tsc-incremental-config", "tsc --noEmit", {
+      "tsconfig.json": '{ "compilerOptions": { "incremental": true } }',
+    }),
+    undefined,
+    "incremental writes .tsbuildinfo even with --noEmit",
+  );
+  assert.equal(
+    typecheckFor("tsc-composite-base", "tsc", {
+      "tsconfig.base.json": '{ "compilerOptions": { "composite": true } }',
+      "tsconfig.json":
+        '{ "extends": "./tsconfig.base.json", "compilerOptions": { "noEmit": true } }',
+    }),
+    undefined,
+    "an inherited composite writes .tsbuildinfo",
+  );
+  assert.equal(typecheckFor("tsc-incremental-flag", "tsc --incremental", silent), undefined);
+  assert.equal(
+    typecheckFor("tsc-positional", "tsc src/a.js --allowJs --outDir dist", silent),
+    undefined,
+    "named inputs ignore the config's noEmit",
+  );
+
+  for (const [name, script] of [
+    ["tsc-cmd", "tsc.cmd -p tsconfig.json"],
+    ["tsc-bin-cmd", "node_modules\\.bin\\tsc.cmd"],
+    ["tsc-node-lib", "node node_modules/typescript/lib/tsc.js"],
+    ["tsc-node-internal", "node ./node_modules/typescript/lib/_tsc.js"],
+    ["tsc-node-bin", "node node_modules/typescript/bin/tsc"],
+    ["vue-tsc-node", "node node_modules/vue-tsc/bin/vue-tsc.js"],
+  ]) {
+    assert.equal(typecheckFor(name, script, emitting), undefined, `${script} can emit`);
+  }
+
+  assert.ok(
+    typecheckFor("tsc-node-noemit", "node node_modules/typescript/lib/tsc.js --noEmit", emitting),
+  );
+
+  const forwardFor = (name, typecheck) =>
+    typecheckFor(name, typecheck, {
+      ...silent,
+      "package.json": JSON.stringify({ scripts: { typecheck, tc: "tsc" } }),
+    });
+
+  assert.ok(forwardFor("tsc-forward", "npm run tc"), "a plain forward is judged by its body");
+  assert.equal(
+    forwardFor("tsc-forward-args", "npm run tc -- --noEmit false"),
+    undefined,
+    "forwarded arguments can override noEmit",
+  );
+  assert.equal(
+    forwardFor("tsc-forward-cd", "cd packages/app && npm run tc"),
+    undefined,
+    "a preceding cd selects another package.json",
+  );
+
+  assert.equal(
+    typecheckFor("tsc-response-file", "tsc --noEmit @args.txt", silent),
+    undefined,
+    "a response file hides its options",
+  );
+
+  for (const [name, script] of [
+    ["tsc-env-flags", "tsc --noEmit $TSC_FLAGS"],
+    ["tsc-braced-flags", "tsc --noEmit ${TSC_FLAGS}"],
+    ["tsc-command-flags", "tsc --noEmit $(cat flags.txt)"],
+    ["tsc-backtick-flags", "tsc --noEmit `cat flags.txt`"],
+    ["tsc-windows-flags", "tsc --noEmit %TSC_FLAGS%"],
+    ["tsc-comment", "tsc --noEmit # only check types"],
+  ]) {
+    assert.equal(
+      typecheckFor(name, script, silent),
+      undefined,
+      `${script} expands to options the gate cannot see`,
+    );
+  }
+
+  assert.equal(
+    typecheckFor("tsc-extends-cycle", "tsc", {
+      "tsconfig.json": '{ "extends": "./tsconfig.json" }',
+    }),
+    undefined,
+  );
+  assert.ok(
+    typecheckFor("tsc-shared-base", "tsc --noEmit", {
+      "base.json": '{ "compilerOptions": { "strict": true } }',
+      "feature.json": '{ "extends": "./base.json" }',
+      "tsconfig.json": '{ "extends": ["./base.json", "./feature.json"] }',
+    }),
+    "a base shared by sibling extends is not a cycle",
+  );
+
+  assert.ok(typecheckFor("tsc-flag", "tsc --noEmit", emitting));
+  assert.ok(typecheckFor("tsgo-flag", "tsgo --noEmit", emitting));
+  assert.ok(typecheckFor("tsc-config", "tsc", silent));
+  assert.ok(typecheckFor("tsc-flag-last", "tsc --noEmit false --noEmit", emitting));
+  assert.ok(typecheckFor("tsc-incremental-off", "tsc --noEmit --incremental false", emitting));
+  assert.ok(
+    typecheckFor("tsc-positional-noemit", "tsc src/a.js --allowJs --noEmit --target es2022"),
+    "named inputs with an explicit --noEmit cannot emit",
+  );
+
+  assert.ok(
+    typecheckFor("tsc-extends", "tsc -p tsconfig.check.json", {
+      "tsconfig.base.json": '{ "compilerOptions": { "noEmit": true } }',
+      "tsconfig.check.json": '{ "extends": "./tsconfig.base.json" }',
+    }),
+  );
 });
 
 test("dprint wrappers are translated into a package-manager check run", () => {
@@ -623,6 +774,14 @@ test("scoped commands widen to a repository scan instead of running bare", () =>
     `bun fmt --check 'src/a.ts' 'it'\\''s/b.ts'`,
   );
   assert.equal(
+    renderCheck({ name: "gofmt", command: "gofmt -l {files}", scope: "files" }, [
+      "-example.go",
+      "--help",
+    ]),
+    "gofmt -l './-example.go' './--help'",
+    "a dash-prefixed path must not be read as an option",
+  );
+  assert.equal(
     renderCheck({ name: "fmt", command: "bun fmt --check {files}", scope: "files" }, []),
     null,
   );
@@ -690,6 +849,7 @@ test("configuration is validated and defaulted", () => {
     enabled: true,
     max_blocks: 3,
     timeout_sec: 60,
+    defer_on_concurrent_edits: false,
     checks: [
       {
         name: "lint",
@@ -708,6 +868,7 @@ test("configuration is validated and defaulted", () => {
     { max_blocks: 0 },
     { timeout_sec: 0 },
     { timeout_sec: 101 },
+    { defer_on_concurrent_edits: "yes" },
     { checks: [{ name: "a", command: "x", scope: "both" }] },
     { checks: [{ name: "a", command: "x", suffixes: ["src/index.ts"] }] },
   ]) {
@@ -716,7 +877,7 @@ test("configuration is validated and defaulted", () => {
   }
 });
 
-test("the adapter blocks Codex and Copilot stop events and ignores other events", () => {
+test("the adapter blocks Codex and Copilot stops and ignores subagent and other events", () => {
   const directory = configure(repository("adapter", { "app.ts": "export const one = 1;\n" }), {
     checks: [{ name: "lint", command: FAIL }],
   });
@@ -730,24 +891,30 @@ test("the adapter blocks Codex and Copilot stop events and ignores other events"
     { dataRoot, env: ENV, now: () => 1_000_000 },
   );
 
-  const duplicate = handleEvent(
-    { hookEventName: "agentStop", sessionId: "s", turnId: "t", cwd: directory },
+  const copilot = handleEvent(
+    { sessionId: "s", stopReason: "end_turn", timestamp: 1_001_000, cwd: directory },
     { dataRoot, env: ENV, now: () => 1_001_000 },
   );
 
   assert.equal(codex.decision, "block");
   assert.match(codex.reason, /lint/);
-  assert.equal(duplicate.reason, codex.reason);
+  assert.equal(copilot.decision, "block");
+  assert.match(copilot.reason, /Blocked stop 2 of 3/);
 
-  const next = handleEvent(
-    { hook_event_name: "Stop", session_id: "s", turn_id: "t2", cwd: directory },
-    { dataRoot, env: ENV, now: () => 1_002_000 },
-  );
-
-  assert.match(
-    next.reason,
-    /Blocked stop 2 of 3/,
-    "a new stop attempt counts even with identical failures",
+  assert.deepEqual(
+    handleEvent(
+      {
+        sessionId: "child",
+        agentId: "child",
+        agentType: "general-purpose",
+        parentAgentId: "s",
+        stopReason: "end_turn",
+        cwd: directory,
+      },
+      { dataRoot, env: ENV, now: () => 1_002_000 },
+    ),
+    {},
+    "a subagent stop is left to the parent",
   );
 
   assert.deepEqual(
@@ -959,57 +1126,62 @@ test("a missing tool is unavailable on Windows shells too", () => {
   ]);
 });
 
-test("changing failure output cannot split one stop across two attempts", () => {
-  const directory = configure(repository("noisy", { "app.ts": "export const one = 1;\n" }), {
-    checks: [{ name: "lint", command: NOISY_FAIL }],
-    max_blocks: 2,
+test("files edited while checks run allow the stop without charging the budget", () => {
+  const marker = path.join(workspace, "concurrent-edit.marker");
+  const edit = `node -e "const fs=require('fs');if(fs.existsSync('${marker}')){fs.rmSync('${marker}');fs.appendFileSync('app.ts','// more\\n')}process.exit(1)"`;
+
+  const directory = configure(repository("concurrent", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: edit }],
+    max_blocks: 1,
+    defer_on_concurrent_edits: true,
   });
 
-  const dataRoot = path.join(workspace, "data-noisy");
+  const dataRoot = path.join(workspace, "data-concurrent");
 
   write(directory, { "app.ts": "export const one = 2;\n" });
+  writeFileSync(marker, "");
 
-  const attempt = (now) =>
-    evaluateStop(
-      { hook_event_name: "Stop", session_id: "session-1", turn_id: "turn-1", cwd: directory },
-      { dataRoot, env: ENV, now: () => now },
-    );
+  const busy = stop(directory, { dataRoot });
 
-  const first = attempt(1_000_000);
-  const again = attempt(1_002_000);
+  assert.equal(busy.block, false);
+  assert.equal(busy.unsettled, true);
+  assert.match(busy.note, /another agent may still be editing/);
+  assert.equal(busy.failures.length, 1);
 
-  assert.equal(first.blocks, 1);
-  assert.equal(again.blocks, 1, "a second delivery whose output differs is still the same stop");
+  const settled = stop(directory, { dataRoot });
 
-  const later = attempt(1_020_000);
-
-  assert.equal(later.blocks, 2, "a later stop is a new attempt");
+  assert.equal(settled.block, true, "a quiet tree is judged normally");
+  assert.equal(settled.blocks, 1, "the unsettled stop did not spend the budget");
 });
 
-test("new content inside the duplicate window starts a fresh budget", () => {
-  const directory = configure(repository("fresh", { "app.ts": "export const one = 1;\n" }), {
-    checks: [{ name: "lint", command: FAIL }],
-    max_blocks: 1,
-  });
+test("a configured check that edits a changed file and fails still blocks", () => {
+  const edit = `node -e "require('fs').appendFileSync('app.ts','// touched\\n');process.exit(1)"`;
 
-  const dataRoot = path.join(workspace, "data-fresh");
+  const directory = configure(repository("self-edit", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: edit }],
+  });
 
   write(directory, { "app.ts": "export const one = 2;\n" });
 
-  const attempt = (turn, now) =>
-    evaluateStop(
-      { hook_event_name: "Stop", session_id: "session-1", turn_id: turn, cwd: directory },
-      { dataRoot, env: ENV, now: () => now },
-    );
+  const verdict = stop(directory, { dataRoot: path.join(workspace, "data-self-edit") });
 
-  assert.equal(attempt("turn-1", 1_000_000).block, true);
-  assert.equal(attempt("turn-2", 1_001_000).exhausted, true);
+  assert.equal(verdict.block, true);
+  assert.equal(verdict.unsettled, undefined);
+});
 
-  write(directory, { "app.ts": "export const one = 3;\n" });
-  const renewed = attempt("turn-2", 1_001_500);
+test("a discovered check that edits a changed file and fails still blocks", () => {
+  const edit = `node -e "require('fs').appendFileSync('app.ts','// snapshot\\n');process.exit(1)"`;
+  const directory = repository("discovered-self-edit", { "app.ts": "export const one = 1;\n" });
 
-  assert.equal(renewed.block, true, "edited content must not inherit an exhausted budget");
-  assert.equal(renewed.blocks, 1);
+  write(directory, {
+    "package.json": JSON.stringify({ scripts: { test: edit } }),
+    "app.ts": "export const one = 2;\n",
+  });
+
+  const verdict = stop(directory, { dataRoot: path.join(workspace, "data-discovered-self-edit") });
+
+  assert.equal(verdict.block, true);
+  assert.equal(verdict.unsettled, undefined);
 });
 
 test("fail-open verdicts explain themselves on stderr", () => {
@@ -1324,37 +1496,6 @@ test("an incomplete fingerprint still resets the blocked budget", () => {
   assert.equal(renewed.blocks, 1);
 });
 
-test("a duplicate delivery never re-runs the sweep", () => {
-  const run = counter("duplicate");
-
-  const directory = configure(repository("duplicate", { "app.ts": "export const one = 1;\n" }), {
-    checks: [{ name: "test", command: `${run.command} && node -e "process.exit(1)"` }],
-    max_blocks: 2,
-  });
-
-  const dataRoot = path.join(workspace, "data-duplicate");
-
-  write(directory, { "app.ts": "export const one = 2;\n" });
-
-  const event = { hook_event_name: "Stop", session_id: "s", turn_id: "t", cwd: directory };
-
-  const first = evaluateStop(event, { dataRoot, env: ENV, now: clock([1_000_000, 1_003_000]) });
-
-  assert.equal(first.blocks, 1);
-  assert.equal(run.ticks(), 1);
-  assert.equal(
-    readState(dataRoot, directory).blocked_at,
-    1_000_000,
-    "the duplicate window is measured from arrival, not from completion",
-  );
-
-  const again = evaluateStop(event, { dataRoot, env: ENV, now: clock([1_004_000, 1_008_000]) });
-
-  assert.equal(again.blocks, 1, "a slow suite must not cost a duplicate delivery an attempt");
-  assert.equal(again.reason, first.reason);
-  assert.equal(run.ticks(), 1, "the duplicate reuses the recorded verdict instead of re-running");
-});
-
 test("unspaced operators and pipelines are judged invocation by invocation", () => {
   const crowded = plain("js-crowded-format");
 
@@ -1408,139 +1549,4 @@ test("configured commands split at quoted shell boundaries", () => {
     /unbalanced quoting/,
     "unbalanced quoting cannot be judged, so the configuration is rejected",
   );
-});
-
-test("a duplicate queued behind a slow sweep is still one attempt", () => {
-  const run = counter("slow-duplicate");
-
-  const directory = configure(repository("slow-dup", { "app.ts": "export const one = 1;\n" }), {
-    checks: [{ name: "test", command: `${run.command} && node -e "process.exit(1)"` }],
-    max_blocks: 2,
-  });
-
-  const dataRoot = path.join(workspace, "data-slow-duplicate");
-
-  write(directory, { "app.ts": "export const one = 2;\n" });
-
-  const event = { hook_event_name: "Stop", session_id: "s", turn_id: "t", cwd: directory };
-
-  const first = evaluateStop(event, {
-    dataRoot,
-    env: ENV,
-    now: clock([1_000_000, 1_000_001, 1_000_002, 1_008_000]),
-  });
-
-  assert.equal(first.blocks, 1);
-  assert.equal(
-    readState(dataRoot, directory).reported_at,
-    1_008_000,
-    "the report timestamp records when the sweep finished",
-  );
-
-  const queued = evaluateStop(event, { dataRoot, env: ENV, now: clock([1_008_500]) });
-
-  assert.equal(
-    queued.blocks,
-    1,
-    "a duplicate that arrives after a long sweep is inside the widened window",
-  );
-  assert.equal(queued.reason, first.reason);
-  assert.equal(run.ticks(), 1, "the widened window reuses the verdict instead of re-running");
-
-  const later = evaluateStop(event, { dataRoot, env: ENV, now: clock([1_014_000]) });
-
-  assert.equal(later.blocks, 2, "a stop outside the widened window is a new attempt");
-  assert.equal(run.ticks(), 2);
-});
-
-test("a stop without a turn id is identified by its timestamp", () => {
-  const run = counter("timestamped");
-
-  const directory = configure(repository("timestamped", { "app.ts": "export const one = 1;\n" }), {
-    checks: [{ name: "test", command: `${run.command} && node -e "process.exit(1)"` }],
-    max_blocks: 2,
-  });
-
-  const dataRoot = path.join(workspace, "data-timestamped");
-
-  write(directory, { "app.ts": "export const one = 2;\n" });
-
-  const native = {
-    hook_event_name: "agentStop",
-    sessionId: "s",
-    timestamp: 1_700_000_000_000,
-    cwd: directory,
-  };
-
-  const alias = {
-    hookEventName: "Stop",
-    session_id: "s",
-    timestamp: "2023-11-14T22:13:20.000Z",
-    cwd: directory,
-  };
-
-  const first = evaluateStop(native, {
-    dataRoot,
-    env: ENV,
-    now: clock([1_000_000, 1_000_001, 1_000_002, 1_001_000]),
-  });
-
-  assert.equal(first.blocks, 1);
-  assert.equal(run.ticks(), 1);
-
-  const again = evaluateStop(alias, { dataRoot, env: ENV, now: clock([1_001_500]) });
-
-  assert.equal(
-    again.blocks,
-    1,
-    "the alias delivery of one stop is recognized from the same instant in either timestamp form",
-  );
-  assert.equal(again.reason, first.reason);
-  assert.equal(run.ticks(), 1, "the alias replay does not run the sweep again");
-
-  const retry = evaluateStop(
-    { ...native, timestamp: 1_700_000_002_000 },
-    {
-      dataRoot,
-      env: ENV,
-      now: clock([1_002_000, 1_002_001, 1_002_002, 1_002_500]),
-    },
-  );
-
-  assert.equal(
-    retry.blocks,
-    2,
-    "a successive stop on unchanged content is a new attempt, not a replayed verdict",
-  );
-  assert.equal(run.ticks(), 2);
-});
-
-test("an event that names no stop never replays a verdict", () => {
-  const directory = configure(repository("nameless", { "app.ts": "export const one = 1;\n" }), {
-    checks: [{ name: "lint", command: FAIL }],
-    max_blocks: 2,
-  });
-
-  const dataRoot = path.join(workspace, "data-nameless");
-
-  write(directory, { "app.ts": "export const one = 2;\n" });
-
-  const attempt = (now) =>
-    evaluateStop(
-      { hook_event_name: "Stop", session_id: "s", cwd: directory },
-      { dataRoot, env: ENV, now: () => now },
-    );
-
-  assert.equal(attempt(1_000_000).blocks, 1);
-  assert.equal(
-    attempt(1_000_500).blocks,
-    2,
-    "two stops with neither a turn id nor a timestamp are two attempts",
-  );
-  assert.equal(
-    attempt(1_001_000).exhausted,
-    true,
-    "the budget is spent instead of replaying one block forever",
-  );
-  assert.equal(readState(dataRoot, directory).delivery, undefined);
 });

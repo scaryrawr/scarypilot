@@ -14,18 +14,6 @@
       "taskIds": [1, 2, 3, 4],
       "triggerIndexes": [0, 1, 2, 3, 4, 5, 6, 7, 8],
       "reason": "Externally isolated, file-only pixel-art pilot. Exact task suite hash is pinned by the runner. Case 1 writes four named game artifacts; cases 2-4 are response-only. Task grades require independent review, including sandboxed game execution where applicable."
-    },
-    {
-      "skill": "plugins/better-init/skills/better-init",
-      "taskIds": [7, 8],
-      "triggerIndexes": [0, 1, 2, 3, 4, 5, 6, 7],
-      "reason": "File-only guidance generation with existing fixtures and independent grading."
-    },
-    {
-      "skill": "plugins/better-init/skills/audit-guidance",
-      "taskIds": [],
-      "triggerIndexes": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-      "reason": "Mechanically graded description-trigger judgment via isolated candidate loading; task cases await deterministic grading contracts."
     }
   ]
 }

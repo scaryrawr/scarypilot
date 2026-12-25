@@ -120,7 +120,7 @@ def resolve_organization(explicit: str = "", detect: str = "true") -> str:
         result = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True, check=False)
         if result.returncode == 0:
             remote = result.stdout.strip()
-            match = re.search(r"(?:git@ssh\.dev\.azure\.com:v3/|ssh://git@ssh\.dev\.azure\.com[:/]v3/)([^/]+)", remote)
+            match = re.search(r"(?:git@ssh\.dev\.azure\.com:v3/|ssh://git@ssh\.dev\.azure\.com(?::22)?[:/]v3/)([^/]+)", remote)
             if match:
                 return organization(match.group(1))
             if "dev.azure.com/" in remote or ".visualstudio.com/" in remote:

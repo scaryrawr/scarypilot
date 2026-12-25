@@ -11,6 +11,10 @@ export function checkStop(input, run) {
     throw new Error("Expected an agentStop payload with an optional boolean stop_hook_active");
   }
 
+  // Copilot also reports each subagent's stop while sibling agents may still be editing; the
+  // parent that owns their combined work is checked when it stops.
+  if (input.agentId ?? input.agent_id ?? input.parentAgentId ?? input.parent_agent_id) return {};
+
   return checkRepositoryQuality([], run);
 }
 

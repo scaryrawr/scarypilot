@@ -481,5 +481,37 @@ class ProjectRelativeVideoTests(unittest.TestCase):
                     self.assertEqual(request.call_args.kwargs["method"], "POST")
 
 
+class UrlParsingTests(unittest.TestCase):
+    def test_pull_request_route_segment_is_case_insensitive(self):
+        ado_cli = load_script("ado-cli.py")
+        for page in (PAGE_URL, LEGACY_PAGE_URL):
+            with self.subTest(page=page):
+                result = ado_cli.parse_azure_devops_url(page)
+                self.assertEqual((result["resourceType"], result["pullRequestId"]), ("pull-request", 42))
+
+    def test_scp_and_ssh_url_remotes_parse(self):
+        for remote in (
+            "git@ssh.dev.azure.com:v3/example/Project/repo",
+            "ssh://git@ssh.dev.azure.com/v3/example/Project/repo",
+            "ssh://git@ssh.dev.azure.com:v3/example/Project/repo",
+            "ssh://git@ssh.dev.azure.com:22/v3/example/Project/repo",
+        ):
+            with self.subTest(remote=remote):
+                self.assertEqual(make_pr.parse_azure_remote(remote), {
+                    "organization": "example",
+                    "organizationUrl": "https://dev.azure.com/example",
+                    "project": "Project",
+                    "repository": "repo",
+                    "scheme": "ssh",
+                })
+        self.assertIsNone(make_pr.parse_azure_remote("ssh://git@ssh.dev.azure.com/v3/example/Project"))
+
+    def test_uri_remote_names_are_decoded_once_and_scp_names_are_unchanged(self):
+        uri = make_pr.parse_azure_remote("ssh://git@ssh.dev.azure.com/v3/example/My%20Project/my%2520repo")
+        self.assertEqual((uri["project"], uri["repository"]), ("My Project", "my%20repo"))
+        scp = make_pr.parse_azure_remote("git@ssh.dev.azure.com:v3/example/My%20Project/repo")
+        self.assertEqual(scp["project"], "My%20Project")
+
+
 if __name__ == "__main__":
     unittest.main()

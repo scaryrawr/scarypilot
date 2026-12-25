@@ -32,7 +32,7 @@ Add the built package directory to `plugins` in the target project's
 }
 ```
 
-For an npm release, use `@scarypilot/opencode-anti-slop@0.1.0` in the same list
+For an npm release, use `@scarypilot/opencode-anti-slop@0.1.1` in the same list
 once that version is published. Remove the entry to disable the plugin.
 
 ## Usage and scope

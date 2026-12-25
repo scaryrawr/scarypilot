@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import urllib.parse
@@ -50,19 +51,18 @@ def parse_azure_remote(remote_url: str) -> dict[str, Any] | None:
             "scheme": "https",
         }
 
-    ssh_prefixes = ("ssh://git@ssh.dev.azure.com:v3/", "git@ssh.dev.azure.com:v3/")
-    for prefix in ssh_prefixes:
-        if remote_url.startswith(prefix):
-            parts = remote_url[len(prefix):].split("/")
-            if len(parts) >= 3:
-                organization, project, repository = parts[:3]
-                return {
-                    "organization": organization,
-                    "organizationUrl": f"https://dev.azure.com/{organization}",
-                    "project": project,
-                    "repository": repository,
-                    "scheme": "ssh",
-                }
+    match = re.match(r"(?:git@ssh\.dev\.azure\.com:v3/|ssh://git@ssh\.dev\.azure\.com(?::22)?[:/]v3/)([^/]+)/([^/]+)/([^/]+)", remote_url)
+    if match:
+        organization, project, repository = match.groups()
+        if remote_url.startswith("ssh://"):
+            project, repository = urllib.parse.unquote(project), urllib.parse.unquote(repository)
+        return {
+            "organization": organization,
+            "organizationUrl": f"https://dev.azure.com/{organization}",
+            "project": project,
+            "repository": repository,
+            "scheme": "ssh",
+        }
     return None
 
 

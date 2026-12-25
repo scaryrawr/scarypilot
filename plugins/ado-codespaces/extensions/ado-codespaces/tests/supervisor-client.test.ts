@@ -156,21 +156,64 @@ describe("SupervisorClient", () => {
     expect(fake.kill).toHaveBeenCalledOnce();
   });
 
-  it("rejects every pending request when the child exits", async () => {
+  it("delivers responses written before exit and rejects the rest on close", async () => {
     const fake = new FakeSupervisor();
     const client = new SupervisorClient({ spawnFactory: fake.spawn });
-    const first = client.request("first", {});
-    const second = client.request("second", {});
-    const expected = "Supervisor exited before responding (code=17, signal=null)";
-    const rejections = [
-      expect(first).rejects.toThrow(expected),
-      expect(second).rejects.toThrow(expected),
-    ];
+    const answered = client.request("answered", {});
+    const unanswered = client.request("unanswered", {});
+    const rejection = expect(unanswered).rejects.toThrow(
+      "Supervisor exited before responding (code=0, signal=null)",
+    );
 
-    fake.processEvents.emit("exit", 17, null);
+    fake.processEvents.emit("exit", 0, null);
+    await expect(client.request("late", {})).rejects.toThrow("Supervisor exited");
+    fake.stdout.emit("data", Buffer.from('{"type":"response","id":"1","result":"done"}'));
+    fake.processEvents.emit("close", 0, null);
 
-    await Promise.all(rejections);
+    await expect(answered).resolves.toBe("done");
+    await rejection;
     expect(client.pending.size).toBe(0);
+  });
+
+  it("rejects unanswered requests when close never follows exit", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const fake = new FakeSupervisor();
+      const client = new SupervisorClient({ spawnFactory: fake.spawn });
+      const rejection = expect(client.request("unanswered", {})).rejects.toThrow(
+        "Supervisor exited before responding",
+      );
+
+      fake.processEvents.emit("exit", 0, null);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await rejection;
+      expect(client.pending.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("decodes UTF-8 code points split across stdout chunks", async () => {
+    const fake = new FakeSupervisor();
+    const client = new SupervisorClient({ spawnFactory: fake.spawn });
+    const subscriber = vi.fn();
+    client.subscribe(subscriber);
+    const response = client.request("echo", {});
+    const bytes = Buffer.from(
+      `{"type":"response","id":"1","result":"héllo 👋"}\n` +
+        `{"type":"event","agent_id":"a","sequence":1,"event":"✓ 🎉"}\n`,
+    );
+    for (const byte of bytes) fake.stdout.emit("data", Buffer.from([byte]));
+
+    await expect(response).resolves.toBe("héllo 👋");
+    expect(subscriber).toHaveBeenCalledWith({
+      type: "event",
+      agent_id: "a",
+      sequence: 1,
+      event: "✓ 🎉",
+    });
   });
 
   it("requests shutdown before cleaning up the child and is idempotent", async () => {

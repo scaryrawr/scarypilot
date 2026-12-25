@@ -108,7 +108,13 @@ async function readResponseBody(response: Response, signal?: AbortSignal): Promi
   try {
     signal?.throwIfAborted();
 
-    if (Number(response.headers.get("content-length")) > MAX_RESPONSE_BYTES) {
+    // Content-Length counts encoded bytes; it describes the decoded body only without Content-Encoding.
+    const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+
+    if (
+      (!encoding || encoding === "identity") &&
+      Number(response.headers.get("content-length")) > MAX_RESPONSE_BYTES
+    ) {
       throw new Error("Response exceeds the 5 MiB download limit.");
     }
 
@@ -273,12 +279,13 @@ export const webfetch = async (
   const response = await fetch(url, { signal: signal ?? null });
 
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+
     throw new Error(`Failed to fetch ${url.href}: ${response.statusText}`);
   }
 
-  const contentType = ((response.headers.get("content-type") || "").split(";")[0] ?? "")
-    .trim()
-    .toLowerCase();
+  const [rawType = "", ...parameters] = (response.headers.get("content-type") ?? "").split(";");
+  const contentType = rawType.trim().toLowerCase();
 
   const body = await readResponseBody(response, signal);
 
@@ -296,7 +303,7 @@ export const webfetch = async (
   }
 
   // For text content (including text/html), decode and optionally convert
-  let textContent = new TextDecoder().decode(body);
+  let textContent = decodeText(body, parameters);
 
   if (contentType === "text/html") {
     textContent = turndownService.turndown(textContent);
@@ -310,6 +317,19 @@ export const webfetch = async (
     truncation: truncation.truncated ? truncation : undefined,
   };
 };
+
+/** Decode text with the declared charset parameter, falling back to UTF-8 when unsupported. */
+function decodeText(body: Buffer, parameters: readonly string[]): string {
+  const charset = parameters
+    .map((parameter) => /^\s*charset\s*=\s*"?([^";\s]+)"?\s*$/iu.exec(parameter)?.[1])
+    .find((value) => value !== undefined);
+
+  try {
+    return new TextDecoder(charset ?? "utf-8").decode(body);
+  } catch {
+    return new TextDecoder().decode(body);
+  }
+}
 
 /** HTML-to-markdown converter configured for agent-readable markdown output. */
 const turndownService = new TurndownService({

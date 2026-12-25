@@ -2,14 +2,14 @@
   "version": 1,
   "inputs": {
     "extension.mjs": "f5fac73e0d348827c3757f7b4780bf90fb5e306d28be08400022a3054dc577eb",
-    "package-lock.json": "20f8b064de5979647995d153debe8d40adcc6cd41e56a9a890eee7784db14206",
-    "package.json": "0202a5cb105b98011f29e2c8db9418b40f1a1b10bd9084ce985f30b7b6ae7178",
-    "src/domain.ts": "96dab4746b0ecb55d8bd675154867bd4b4d50e32833cc60a7321ee2838448be7",
+    "package-lock.json": "65ef07af0f6796332aa668c734b7ad57058bb3fe489dd980e91f0519e7d4afd8",
+    "package.json": "4eed696e02ed2732b7d89b5651686003ad0d3019ade30201461367f1e1f22d5f",
+    "src/domain.ts": "c1489cf34e4ccf42c0eb6d2240b9d1a1454dc413ddc7cba2c7a51e64d52994eb",
     "src/extension.ts": "353b1145275f91aafe1aa0aea850e7ffbad3bca9acfa8bc43b2fbc5e06085d38",
-    "src/tools.ts": "e46355c816abd48d1eb85a4635d76511fcb8ada849dfdccb865e050d77fe1006",
+    "src/tools.ts": "6db7e11b8250d8630a6763017fffaa548414d7ab43bcd18802ad728f13f568bb",
     "tsdown.config.mjs": "a44c5d47e261163227db70cf4cb3c4bca2c5aa2747b88a79cfd6754bb376d1d5",
     "../../skills/screen-record/scripts/sapi-narrate.ps1": "c9930a8c7c088074d08c7914d18450c5a4b47b0930c4a5ef178642b6b847e156",
-    "../../skills/screen-record/scripts/screen-record.mjs": "3ac389c33931b580e72600fe718e678a6a38718458ea177b15baf51a22baa966",
+    "../../skills/screen-record/scripts/screen-record.mjs": "101ae73bb6fa887fc2c460130d26cb9a57941d0aa0f6192cfa5b221c05a9ea25",
     "../../skills/screen-record/scripts/windows-enumerate.ps1": "673851dbe5681b02fc9ea33a98c9ad4d4b2b8658ca93e97383b1b83e29c9bbb7"
   },
   "outputs": {

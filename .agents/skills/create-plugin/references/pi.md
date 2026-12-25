@@ -7,7 +7,7 @@ Read the [Pi workspace guide](../../../../pi-plugins/README.md) and the target P
 - Use `pi-plugins/<name>/` with an npm-compatible `package.json`, SemVer, the `pi-package` keyword, and a README. List explicit package-relative `pi.extensions` entry points and, when needed, `pi.skills`, `pi.prompts`, and `pi.themes`. Include those resources and any runtime helpers in the packed files. Do not list tests or helper modules as extension entry points. A skill-only package does not need an extension.
 - Pi loads TypeScript directly. Default-export a factory receiving `ExtensionAPI` from `@earendil-works/pi-coding-agent`. Use a no-emit `tsconfig.json` and a `check` script, and expose deterministic tests through `test:run` for the workspace. Do not add a bundle just to transpile TypeScript.
 - Declare imported Pi host libraries and `typebox` as peers, not runtime dependencies. Use the workspace's pinned host SDK versions in dev dependencies to type-check and run tests. Document the tested host version separately from the peer ranges. Declare other runtime libraries in `dependencies`. The package must work without undeclared workspace dependencies or parent-directory imports.
-- A Pi package is not a Copilot or Codex marketplace entry. The optional [Agent Plugins loader](../../../../pi-plugins/agent-plugins/README.md) can adapt portable resources from compatible manifests; it does not make another host's SDK extension native to Pi or provide that host's execution policy.
+- A Pi package is not a Copilot or Codex marketplace entry.
 
 ## Implement the Pi adapter
 

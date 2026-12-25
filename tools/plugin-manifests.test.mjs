@@ -155,17 +155,6 @@ test("Codex publications use native manifests and share overlapping plugin roots
   assert.equal(codex.name, "scarypilot");
   assert.ok(codex.plugins.length > 0, "Codex inventory is empty");
 
-  const baseline = JSON.parse(
-    readFileSync(path.join(root, "docs/scarydex-marketplace.json"), "utf8"),
-  );
-
-  for (const entry of baseline.plugins.filter((plugin) => plugin.name !== "riverkids")) {
-    assert.ok(
-      codex.plugins.some((plugin) => plugin.name === entry.name),
-      `Missing imported Codex plugin: ${entry.name}`,
-    );
-  }
-
   for (const entry of codex.plugins) {
     assert.ok(!names.has(entry.name), `Duplicate Codex publication: ${entry.name}`);
     names.add(entry.name);
@@ -296,25 +285,5 @@ test("Codex publications use native manifests and share overlapping plugin roots
         }
       }
     }
-  }
-});
-
-test("native decision and experiment publication aliases share their implementation roots", () => {
-  const codex = JSON.parse(
-    readFileSync(path.join(root, ".agents/plugins/marketplace.json"), "utf8"),
-  );
-
-  for (const [codexName, copilotName] of [
-    ["decide", "omlx-decisions"],
-    ["autoresearch", "copilot-autoresearch"],
-  ]) {
-    const codexEntry = codex.plugins.find((entry) => entry.name === codexName);
-    const copilotEntry = marketplace.plugins.find((entry) => entry.name === copilotName);
-    assert.ok(codexEntry, `Missing Codex publication ${codexName}`);
-    assert.ok(copilotEntry, `Missing Copilot publication ${copilotName}`);
-    assert.equal(
-      confinedPath(root, codexEntry.source.path),
-      confinedPath(root, copilotEntry.source),
-    );
   }
 });

@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import { loadProviderConfig } from "./config.ts";
-import { fetchModelCatalog } from "./discovery.ts";
+import { fetchModelCatalog, positiveLength } from "./discovery.ts";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:18181";
 
@@ -38,7 +38,8 @@ const geniex = async function (pi: ExtensionAPI) {
     apiKey,
     api: "openai-completions",
     models: payload.data.map((model) => {
-      const contextLength = model.context_length ?? config?.contextLength ?? DEFAULT_CONTEXT_LENGTH;
+      const contextLength =
+        positiveLength(model.context_length) ?? config?.contextLength ?? DEFAULT_CONTEXT_LENGTH;
 
       return {
         id: model.id,
@@ -47,7 +48,7 @@ const geniex = async function (pi: ExtensionAPI) {
         input: ["text", "image"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: contextLength,
-        maxTokens: Math.min(MAX_TOKENS_CEILING, Math.floor(contextLength / 4)),
+        maxTokens: Math.max(1, Math.min(MAX_TOKENS_CEILING, Math.floor(contextLength / 4))),
       };
     }),
   });

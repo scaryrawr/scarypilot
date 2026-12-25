@@ -12,6 +12,7 @@ ignorePatterns = [
   "external_plugins/**",
   "skills/skill-creator/**",
   "plugins/ado-codespaces/extensions/ado-codespaces/**",
+  # Native sources are hashed into the prebuilt Windows binaries' provenance.
   "tools/oxlint/anti-slop/**",
   "tools/skill-evals/skill-creator/**",
 ]

@@ -20,7 +20,6 @@ export const CONFIG_FILE = ".quality-gate.json";
 export const DEFAULT_MAX_BLOCKS = 3;
 export const DEFAULT_TIMEOUT_SEC = 60;
 export const MAX_TIMEOUT_SEC = 100;
-export const DUPLICATE_WINDOW_MS = 5_000;
 
 export const FAMILIES = ["js", "py", "rs", "go"];
 
@@ -212,7 +211,7 @@ export function fingerprint(root) {
 
     marker(`path:${relative}`);
 
-    let stats = null;
+    let stats;
 
     try {
       stats = statSync(file);
@@ -229,7 +228,7 @@ export function fingerprint(root) {
     // budget makes the whole fingerprint incomplete instead of quietly weakening it.
     if (stats.size > budget) return null;
 
-    let bytes = null;
+    let bytes;
 
     try {
       bytes = readFileSync(file);
@@ -275,6 +274,12 @@ export function loadConfig(root) {
     )
   )
     reject(`timeout_sec must be between 1 and ${MAX_TIMEOUT_SEC}`);
+
+  if (
+    parsed.defer_on_concurrent_edits !== undefined &&
+    typeof parsed.defer_on_concurrent_edits !== "boolean"
+  )
+    reject("defer_on_concurrent_edits must be a boolean");
 
   let checks = null;
 
@@ -337,6 +342,7 @@ export function loadConfig(root) {
     enabled: parsed.enabled ?? true,
     max_blocks: parsed.max_blocks ?? DEFAULT_MAX_BLOCKS,
     timeout_sec: parsed.timeout_sec ?? DEFAULT_TIMEOUT_SEC,
+    defer_on_concurrent_edits: parsed.defer_on_concurrent_edits ?? false,
     checks,
   };
 }
@@ -462,9 +468,219 @@ function invocations(text) {
     .filter(Boolean);
 }
 
+// Covers the bare command, Windows shims (`tsc.cmd`), and JS entry points run through node
+// (`node node_modules/typescript/lib/tsc.js`, `lib/_tsc.js`, `bin/tsc`, `vue-tsc/bin/vue-tsc.js`).
+const TYPESCRIPT_COMPILER =
+  /(?:^|[\s/\\])_?(?:tsc|tsgo|vue-tsc)(?:\.(?:cmd|exe|ps1|[cm]?js))?(?:$|\s)/i;
+
+const COMPILER_NAME = /(?:^|[/\\])_?(?:tsc|tsgo|vue-tsc)(?:\.(?:cmd|exe|ps1|[cm]?js))?$/i;
+const CHANGES_DIRECTORY = /^(?:cd|pushd)(?:$|\s)/;
+
+// Options that consume the next word, so it is not mistaken for a source file.
+const COMPILER_VALUE_OPTIONS = new Set(
+  [
+    "-p",
+    "--project",
+    "-t",
+    "--target",
+    "-m",
+    "--module",
+    "--lib",
+    "--jsx",
+    "--moduleResolution",
+    "--moduleDetection",
+    "--outDir",
+    "--outFile",
+    "--rootDir",
+    "--rootDirs",
+    "--declarationDir",
+    "--tsBuildInfoFile",
+    "--baseUrl",
+    "--types",
+    "--typeRoots",
+    "--locale",
+    "--newLine",
+    "--jsxFactory",
+    "--jsxFragmentFactory",
+    "--jsxImportSource",
+    "--reactNamespace",
+    "--mapRoot",
+    "--sourceRoot",
+    "--ignoreDeprecations",
+    "--customConditions",
+    "--maxNodeModuleJsDepth",
+    "--moduleSuffixes",
+    "--watchFile",
+    "--watchDirectory",
+    "--fallbackPolling",
+    "--excludeDirectories",
+    "--excludeFiles",
+  ].map((option) => option.toLowerCase()),
+);
+
+// Build mode and these options write files (build info, a new tsconfig, traces, profiles)
+// even when nothing is emitted.
+const COMPILER_WRITING_OPTIONS = new Set([
+  "-b",
+  "--build",
+  "--init",
+  "--generatetrace",
+  "--generatecpuprofile",
+]);
+
+// tsconfig files are JSONC: drop comments and trailing commas outside strings before parsing.
+function readJsonc(file) {
+  let text;
+
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+
+  const stripped = text
+    .replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match) =>
+      match.startsWith('"') ? match : "",
+    )
+    .replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, (match) => (match.startsWith('"') ? match : ""));
+
+  try {
+    const parsed = JSON.parse(stripped);
+
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function tsconfigFile(target) {
+  if (existsSync(target) && statSync(target).isDirectory())
+    return path.join(target, "tsconfig.json");
+
+  return existsSync(target) || target.endsWith(".json") ? target : `${target}.json`;
+}
+
+// Returns the effective value of a compiler option (`undefined` when no config in the chain
+// sets it), or null when the config or an inherited base cannot be read. Only relative
+// `extends` are followed because package bases are not resolved here.
+// `ancestors` holds only the configs on the current `extends` path, so a base shared by two
+// sibling bases is not mistaken for a cycle.
+function configOption(file, name, ancestors = new Set()) {
+  if (ancestors.has(file)) return null;
+
+  const config = readJsonc(file);
+
+  if (!config) return null;
+
+  const own = config.compilerOptions?.[name];
+
+  if (own !== undefined) return own;
+
+  const bases = config.extends === undefined ? [] : [config.extends].flat();
+
+  for (const base of bases.toReversed()) {
+    if (typeof base !== "string" || !base.startsWith(".")) return null;
+
+    const inherited = configOption(
+      tsconfigFile(path.resolve(path.dirname(file), base)),
+      name,
+      new Set(ancestors).add(file),
+    );
+
+    if (inherited !== undefined) return inherited;
+  }
+
+  return undefined;
+}
+
+// The TypeScript compiler writes JavaScript and declarations unless `noEmit` is in effect, and
+// writes `.tsbuildinfo` in build mode or when `incremental`/`composite` is on even then. A
+// compiler only runs when none of that can happen; anything that cannot be judged is skipped.
+// A preceding `cd` hides which config is read, and source files named on the command line
+// make the compiler ignore the config, so they need an explicit `--noEmit`.
+function compilerEmits(call, root, movedDirectory) {
+  if (!TYPESCRIPT_COMPILER.test(call.replace(/["']/g, ""))) return false;
+
+  // Shell or cmd.exe substitution expands to arguments the gate cannot see, and a shell comment
+  // hides which words are arguments.
+  if (/\$[\w{(]|`|%\w+%|(?:^|\s)#/.test(call)) return true;
+
+  const words = (call.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((word) =>
+    word.replace(/^(['"])(.*?)\1$/s, "$2"),
+  );
+
+  const compiler = words.findIndex((word) => COMPILER_NAME.test(word));
+
+  if (compiler === -1) return true;
+
+  const cli = {};
+  const sources = [];
+  let project;
+
+  for (let index = compiler + 1; index < words.length; index++) {
+    const word = words[index];
+    const option = word.toLowerCase();
+
+    // A response file holds options the gate cannot see.
+    if (word.startsWith("@")) return true;
+
+    if (!word.startsWith("-")) {
+      sources.push(word);
+      continue;
+    }
+
+    if (option.includes("=") || COMPILER_WRITING_OPTIONS.has(option)) return true;
+
+    if (COMPILER_VALUE_OPTIONS.has(option)) {
+      const value = words[++index];
+
+      if (value === undefined) return true;
+
+      if (option === "-p" || option === "--project") project = value;
+
+      continue;
+    }
+
+    const next = words[index + 1]?.toLowerCase();
+    const value = next === "true" || next === "false" ? next === "true" : true;
+
+    if (next === "true" || next === "false") index++;
+
+    if (option === "--noemit") cli.noEmit = value;
+    else if (option === "-i" || option === "--incremental") cli.incremental = value;
+    else if (option === "--composite") cli.composite = value;
+  }
+
+  if (cli.incremental === true || cli.composite === true) return true;
+
+  if (sources.length > 0) return cli.noEmit !== true;
+
+  if (movedDirectory || root === null) return true;
+
+  const config = tsconfigFile(path.resolve(root, project ?? "."));
+  const effective = (name) => (name in cli ? cli[name] : configOption(config, name));
+
+  if (readJsonc(config) === null) return true;
+
+  return (
+    effective("noEmit") !== true ||
+    ["incremental", "composite"].some((name) => ![false, undefined].includes(effective(name)))
+  );
+}
+
+function bodyEmits(calls, root) {
+  let movedDirectory = false;
+
+  return calls.some((call) => {
+    if (CHANGES_DIRECTORY.test(call)) movedDirectory = true;
+
+    return compilerEmits(call, root, movedDirectory);
+  });
+}
+
 // Every invocation in the chain must stand on its own: a lint script forwarding to
 // `dprint fmt .`, or a check script hiding behind `prettier --check .`, is never run.
-function checksOnly(bodies, requireCheckMode = false) {
+function checksOnly(bodies, root, requireCheckMode = false) {
   const groups = bodies.map((body) => invocations(body));
 
   if (groups.some((calls) => calls === null)) return false;
@@ -472,7 +688,9 @@ function checksOnly(bodies, requireCheckMode = false) {
   const calls = groups.flat();
 
   const safe =
-    calls.length > 0 && calls.every((call) => !writesIn(call) && !passesWriterFlag(call));
+    calls.length > 0 &&
+    calls.every((call) => !writesIn(call) && !passesWriterFlag(call)) &&
+    !groups.some((group) => bodyEmits(group, root));
 
   if (!safe) return false;
 
@@ -495,11 +713,23 @@ const OTHER_DIRECTORY = /(?:^|[\s&|;])(?:--prefix|-C|--dir|--cwd|--filter)(?:$|[
 // below; every other package-manager call, including shorthand such as `yarn lint:fix`, names
 // a script whose body has to be inspected. A call that repeats its own script name instead
 // names the package manager's built-in subcommand, such as `bun fmt` inside `"fmt"`.
+//
+// Returns null when a forward cannot be judged from the referenced body alone: extra arguments
+// can override its options, and a preceding `cd` selects another package.json.
 function forwardedScripts(body, self) {
   const names = [];
 
-  for (const [, manager, keyword, name] of body.matchAll(SCRIPT_CALL)) {
+  for (const match of body.matchAll(SCRIPT_CALL)) {
+    const [call, manager, keyword, name] = match;
+
     if (EXECUTABLE_CALLS.has(manager) || EXECUTABLE_CALLS.has(keyword) || name === self) continue;
+
+    const rest = body
+      .slice(match.index + call.length)
+      .split(/[;&|]/)[0]
+      .trim();
+
+    if (rest || /(?:^|[;&|]\s*)cd\s/.test(body.slice(0, match.index))) return null;
 
     names.push(name);
   }
@@ -519,7 +749,11 @@ function scriptBodies(scripts, name, depth = 0, seen = new Set()) {
 
   const bodies = [body];
 
-  for (const referenced of forwardedScripts(body, name)) {
+  const forwarded = forwardedScripts(body, name);
+
+  if (forwarded === null) return null;
+
+  for (const referenced of forwarded) {
     const nested = scriptBodies(scripts, referenced, depth + 1, new Set(seen));
 
     if (nested === null) return null;
@@ -538,7 +772,7 @@ function scriptBodies(scripts, name, depth = 0, seen = new Set()) {
   return bodies;
 }
 
-function readChecker(scripts, names) {
+function readChecker(root, scripts, names) {
   for (const name of names) {
     if (FIXER_NAME.test(name)) continue;
 
@@ -548,9 +782,9 @@ function readChecker(scripts, names) {
 
     if (bodies.some((body) => FIXER_NAME.test(body))) continue;
 
-    if (!checksOnly(bodies)) continue;
+    if (!checksOnly(bodies, root)) continue;
 
-    return { name, body: scripts[name].trim(), bodies };
+    return { name, bodies };
   }
 
   return null;
@@ -588,18 +822,18 @@ function jsChecks(root) {
   const scripts = typeof declared === "object" && declared ? declared : {};
   const checks = [];
 
-  const formatCheck = readChecker(scripts, [
+  const formatCheck = readChecker(root, scripts, [
     "fmt:check",
     "format:check",
     "check:fmt",
     "check:format",
   ]);
 
-  const formatWrite = readChecker(scripts, ["fmt", "format"]);
+  const formatWrite = readChecker(root, scripts, ["fmt", "format"]);
   const wrapper = dprintCheck(scripts, manager);
 
   if (formatCheck) checks.push({ name: "format", command: manager.run(formatCheck.name) });
-  else if (formatWrite && checksOnly(formatWrite.bodies, true))
+  else if (formatWrite && checksOnly(formatWrite.bodies, root, true))
     checks.push({ name: "format", command: manager.run(formatWrite.name) });
   else if (wrapper) checks.push({ name: "format", command: wrapper });
   else if (!formatWrite && managerName === "bun" && existsSync(path.join(root, "bunfig.toml")))
@@ -611,19 +845,19 @@ function jsChecks(root) {
       scope: "files",
     });
 
-  const lint = readChecker(scripts, ["lint", "lint:check", "check:lint"]);
+  const lint = readChecker(root, scripts, ["lint", "lint:check", "check:lint"]);
 
   if (lint) checks.push({ name: "lint", command: manager.run(lint.name) });
 
-  const typecheck = readChecker(scripts, ["typecheck", "type-check"]);
+  const typecheck = readChecker(root, scripts, ["typecheck", "type-check"]);
 
   if (typecheck) checks.push({ name: "typecheck", command: manager.run(typecheck.name) });
 
-  const test = readChecker(scripts, ["test", "test:unit"]);
+  const test = readChecker(root, scripts, ["test", "test:unit"]);
 
   if (test) checks.push({ name: "test", command: manager.run(test.name) });
   else if (!lint && !typecheck) {
-    const check = readChecker(scripts, ["check"]);
+    const check = readChecker(root, scripts, ["check"]);
 
     if (check) checks.push({ name: "check", command: manager.run(check.name) });
   }
@@ -732,7 +966,8 @@ export function renderCheck(check, files) {
 
   if (files.length > MAX_SCOPED_FILES) return repositoryScan(check.command);
 
-  const selected = files.map(quote).join(" ");
+  // Quoting does not stop a tool from reading `-example.go` as an option.
+  const selected = files.map((file) => quote(file.startsWith("-") ? `./${file}` : file)).join(" ");
 
   if (!selected) return null;
 
@@ -937,12 +1172,7 @@ export function readState(dataRoot, root) {
     typeof parsed.watch !== "string" ||
     !Array.isArray(parsed.checks) ||
     typeof parsed.blocks !== "number" ||
-    (parsed.green !== null && typeof parsed.green !== "string") ||
-    (parsed.delivery !== undefined && typeof parsed.delivery !== "string") ||
-    (parsed.blocked_at !== undefined && typeof parsed.blocked_at !== "number") ||
-    (parsed.reported !== undefined &&
-      !parsed.reported.every((failure) => failure && typeof failure.name === "string")) ||
-    (parsed.reported_at !== undefined && typeof parsed.reported_at !== "number")
+    (parsed.green !== null && typeof parsed.green !== "string")
   )
     return null;
 
@@ -966,7 +1196,7 @@ export function writeState(dataRoot, root, state) {
 // A fingerprint that cannot be computed still needs a token that moves when the work changes,
 // so a blocked budget resets on new edits. Metadata is enough for that: it is never used to
 // reuse or persist a green verdict, which always requires the real fingerprint.
-function changeToken(root, paths) {
+export function changeToken(root, paths) {
   if (paths === null) return "incomplete";
 
   const digest = createHash("sha256");
@@ -988,33 +1218,6 @@ function changeToken(root, paths) {
   return `incomplete:${digest.digest("hex")}`;
 }
 
-// Hosts name a stop differently: Codex carries a turn id, the native Copilot payload carries a
-// session plus a timestamp and no turn id, and the Claude-compatible alias may carry either form.
-// Identity is taken in that order, and an event with nothing identifying it is never deduplicated,
-// because replaying an old verdict over two different stops would keep the gate blocking without
-// ever spending its budget.
-function stopIdentity(event) {
-  const turn = event?.turn_id ?? event?.turnId ?? "";
-
-  if (typeof turn === "string" && turn.trim()) return `turn:${turn.trim()}`;
-
-  return stopStamp(event?.timestamp ?? event?.hook_event_time ?? event?.hookEventTime);
-}
-
-// Timestamps arrive as epoch milliseconds or as an ISO-ish string, and both forms are read as the
-// same instant so the alias delivery of one stop keeps the same identity.
-function stopStamp(value) {
-  if (typeof value === "number" && Number.isFinite(value)) return `stop:${Math.round(value)}`;
-
-  if (typeof value !== "string" || !value.trim()) return null;
-
-  const text = value.trim();
-  const parsed = Date.parse(text);
-  const millis = Number.isFinite(parsed) ? parsed : Number(text);
-
-  return Number.isFinite(millis) ? `stop:${Math.round(millis)}` : null;
-}
-
 function checkNames(state) {
   return Array.isArray(state?.checks)
     ? state.checks.filter((name) => typeof name === "string")
@@ -1032,7 +1235,6 @@ export function evaluateStop(
     kill = spawnSync,
   } = {},
 ) {
-  const arrival = now();
   const cwd = typeof event?.cwd === "string" && event.cwd ? event.cwd : process.cwd();
   const root = projectRoot(cwd);
   const allow = (note, extra = {}) => ({ block: false, note, root, ...extra });
@@ -1040,7 +1242,7 @@ export function evaluateStop(
   if (/^(?:1|true|yes|on)$/i.test(env.QUALITY_GATE_DISABLE ?? ""))
     return allow("disabled by QUALITY_GATE_DISABLE");
 
-  let config = null;
+  let config;
 
   try {
     config = loadConfig(root);
@@ -1062,8 +1264,9 @@ export function evaluateStop(
   if (!sweep && grouped.size === 0)
     return allow("no checks apply to the changed files", { changed: paths.length });
 
+  const settled = changeToken(root, paths);
   const print = fingerprint(root);
-  const watch = print ?? changeToken(root, paths);
+  const watch = print ?? settled;
   const state = dataRoot ? readState(dataRoot, root) : null;
   const maxBlocks = config?.max_blocks ?? DEFAULT_MAX_BLOCKS;
 
@@ -1085,31 +1288,6 @@ export function evaluateStop(
       checks: checkNames(state),
     });
 
-  // Two deliveries of one stop (Copilot's native name plus the Claude-compatible alias) report
-  // once. The key pairs the stop's own identity - turn id, otherwise the stop timestamp - with the
-  // content fingerprint, and the window is measured from arrival, so a slow suite is neither re-run
-  // nor charged a second attempt. Without a fingerprint or without anything naming the stop, every
-  // attempt is counted, because nothing proves two events are the same stop.
-  const identity = stopIdentity(event);
-
-  const session = event?.session_id ?? event?.sessionId ?? "";
-
-  const delivery =
-    print === null || identity === null ? null : sha256([session, identity, print].join("\0"));
-
-  // The window runs from arrival, widened by the sweep the previous attempt already paid for, so
-  // a second delivery queued behind a slow suite is still recognized as the same stop instead of
-  // a fresh attempt that re-runs the checks and burns another block.
-  if (
-    delivery !== null &&
-    state?.delivery === delivery &&
-    Array.isArray(state.reported) &&
-    typeof state.blocked_at === "number" &&
-    arrival - state.blocked_at <
-      DUPLICATE_WINDOW_MS + Math.max(0, (state.reported_at ?? state.blocked_at) - state.blocked_at)
-  )
-    return verdictFor(state.reported, state.blocks);
-
   const planned = config?.checks ?? planChecks(root, [...grouped.keys()]);
   const runnable = renderPlan(root, planned, { grouped, paths });
 
@@ -1125,10 +1303,20 @@ export function evaluateStop(
     kill,
   });
 
-  const finished = now();
-
   if (outcome.status === "timeout")
     return allow("checks did not finish before the timeout", { incomplete: outcome.results });
+
+  // When every check is read-only, an already-changed file that moves while they run means another
+  // writer, such as a background agent, is still editing. Its unfinished work is not this stop's
+  // failure: allow without charging the block budget or caching a verdict. Any check may write
+  // files itself (a test can update a snapshot), so only the configuration can vouch for that.
+  const deferrable = config?.defer_on_concurrent_edits === true;
+
+  if (deferrable && !sweep && changeToken(root, paths) !== settled)
+    return allow("files changed while checks ran; another agent may still be editing", {
+      failures: outcome.failures,
+      unsettled: true,
+    });
 
   const checked = outcome.results.map((result) => result.name);
   const unavailable = outcome.results.filter((result) => result.status === "unavailable");
@@ -1137,11 +1325,6 @@ export function evaluateStop(
 
   if (outcome.failures.length) {
     stamp.blocks = state?.watch === watch ? state.blocks + 1 : 1;
-    stamp.reported = outcome.failures;
-
-    if (delivery !== null) stamp.delivery = delivery;
-    stamp.blocked_at = arrival;
-    stamp.reported_at = finished;
   } else if (conclusive && print) {
     stamp.green = print;
   }

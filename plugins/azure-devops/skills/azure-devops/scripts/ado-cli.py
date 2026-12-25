@@ -41,7 +41,7 @@ def parse_azure_devops_url(raw_url: str) -> dict[str, Any]:
         repository = resource_segments[repository_index]
         result["repository"] = repository
         next_segment = resource_segments[repository_index + 1] if len(resource_segments) > repository_index + 1 else None
-        if next_segment == "pullrequest":
+        if next_segment is not None and next_segment.casefold() == "pullrequest":
             try:
                 pull_request_id = int(resource_segments[repository_index + 2])
             except (IndexError, ValueError):

@@ -76,7 +76,7 @@ replacement recording's state. Stop after interruption with the retained
 identity, never a replacement ID obtained from status.
 
 The Codex manifest and generation-state regression fixes derive from
-[scaryrawr/scarydex](https://github.com/scaryrawr/scarydex), copyright 2026
+Mike Wallio's earlier Codex plugins, copyright 2026
 Mike Wallio under the included MIT license. ScaryPilot's recorder remains the
 shared implementation, including its legacy state and startup rollback behavior.
 

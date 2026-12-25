@@ -8,7 +8,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { evaluateStop } from "./checks.mjs";
 
-const STOP_EVENTS = new Set(["Stop", "agentStop", "SubagentStop"]);
+const STOP_EVENTS = new Set(["Stop", "agentStop"]);
 
 // Quiet verdicts are the normal outcome; anything else that allows a stop has to explain
 // itself, so a skipped sweep, a missing tool, or a red check that rode out the budget is
@@ -53,12 +53,17 @@ export function handleEvent(event, options = {}) {
 
   if (eventName && !STOP_EVENTS.has(eventName)) return {};
 
+  // Copilot also reports each subagent's stop. Sibling agents may still be editing then, and the
+  // parent that owns their combined work is gated when it stops.
+  if (event?.agentId ?? event?.agent_id ?? event?.parentAgentId ?? event?.parent_agent_id)
+    return {};
+
   const env = options.env ?? process.env;
 
   const cwd =
     typeof event?.cwd === "string" && event.cwd
       ? event.cwd
-      : env.COPILOT_PROJECT_DIR || env.CLAUDE_PROJECT_DIR || process.cwd();
+      : env.COPILOT_PROJECT_DIR || process.cwd();
 
   const verdict = evaluateStop(
     { ...event, cwd },

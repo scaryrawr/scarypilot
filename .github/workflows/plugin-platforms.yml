@@ -13,12 +13,7 @@ on:
       - "README.md"
       - "plugins/ado-codespaces/**"
       - "plugins/anti-slop/**"
-      - "plugins/copilot-autoresearch/**"
-      - "plugins/digivolution/**"
       - "plugins/quality-gate/**"
-      - "plugins/omlx-decisions/**"
-      - "tests/decide.test.mjs"
-      - "plugins/omlx-media/**"
       - "plugins/screen-record/**"
       - "tests/codex-media/**"
       - "package.json"
@@ -37,12 +32,7 @@ on:
       - "README.md"
       - "plugins/ado-codespaces/**"
       - "plugins/anti-slop/**"
-      - "plugins/copilot-autoresearch/**"
-      - "plugins/digivolution/**"
       - "plugins/quality-gate/**"
-      - "plugins/omlx-decisions/**"
-      - "tests/decide.test.mjs"
-      - "plugins/omlx-media/**"
       - "plugins/screen-record/**"
       - "tests/codex-media/**"
       - "package.json"
@@ -65,10 +55,8 @@ jobs:
           node-version: "22.18.0"
       - name: Check published plugin manifests and component paths
         run: node --test tools/plugin-manifests.test.mjs
-      - name: Check Codex reflection, quality-gate, and standalone decision contracts
-        run: >-
-          node --test plugins/digivolution/hooks/reflect.test.mjs
-          plugins/quality-gate/hooks/gate.test.mjs tests/decide.test.mjs
+      - name: Check quality-gate contracts
+        run: node --test plugins/quality-gate/hooks/gate.test.mjs
 
   portable-media:
     runs-on: ubuntu-latest
@@ -91,7 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        plugin: [ado-codespaces, copilot-autoresearch, digivolution, omlx-decisions]
+        plugin: [ado-codespaces]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
@@ -106,13 +94,6 @@ jobs:
           node-version: "22.18.0"
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Use Git for Windows Bash for experiments
-        if: runner.os == 'Windows' && matrix.plugin == 'copilot-autoresearch'
-        shell: pwsh
-        run: |
-          $bash = Join-Path $env:ProgramFiles "Git\bin\bash.exe"
-          if (-not (Test-Path $bash)) { throw "Git for Windows Bash is required" }
-          Split-Path $bash | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Check types
         run: npm run typecheck
       - name: Check runtime contracts
