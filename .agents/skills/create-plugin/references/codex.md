@@ -4,7 +4,7 @@ Read the [plugin packaging guide](https://developers.openai.com/plugins/build/pl
 
 ## Manifest and components
 
-Codex reads `.codex-plugin/plugin.json` inside the plugin root. Reuse the existing Copilot root and `skills/` tree whenever both hosts ship the feature; use `plugins/<name>/` for first-party work and `external_plugins/<name>/` for adapted integrations. Keep the published `name` stable, even when it differs from the directory name (`decide` in `plugins/omlx-decisions`, `autoresearch` in `plugins/copilot-autoresearch`).
+Codex reads `.codex-plugin/plugin.json` inside the plugin root. Reuse the existing Copilot root and `skills/` tree whenever both hosts ship the feature; use `plugins/<name>/` for first-party work and `external_plugins/<name>/` for adapted integrations. Keep the published `name` stable, even when it differs from the directory name (`decide` in `plugins/omlx-decisions`).
 
 This repo ships the **Codex compatibility manifest**, not the portable Agent Plugins package: omit `$schema`. The portable format requires the Agent Plugins `$schema`, discovers `skills/` and root `mcp.json` by fixed paths, and moves OpenAI-specific settings to `extensions.com.openai`, which then replaces this overlay entirely rather than merging with it. Do not add that schema to a shared ScaryPilot root: the Copilot side relies on legacy path fields.
 

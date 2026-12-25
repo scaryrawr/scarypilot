@@ -159,7 +159,9 @@ test("Codex publications use native manifests and share overlapping plugin roots
     readFileSync(path.join(root, "docs/scarydex-marketplace.json"), "utf8"),
   );
 
-  for (const entry of baseline.plugins.filter((plugin) => plugin.name !== "riverkids")) {
+  for (const entry of baseline.plugins.filter(
+    (plugin) => !["riverkids", "digivolution"].includes(plugin.name),
+  )) {
     assert.ok(
       codex.plugins.some((plugin) => plugin.name === entry.name),
       `Missing imported Codex plugin: ${entry.name}`,
@@ -299,15 +301,12 @@ test("Codex publications use native manifests and share overlapping plugin roots
   }
 });
 
-test("native decision and experiment publication aliases share their implementation roots", () => {
+test("native decision publication aliases share their implementation roots", () => {
   const codex = JSON.parse(
     readFileSync(path.join(root, ".agents/plugins/marketplace.json"), "utf8"),
   );
 
-  for (const [codexName, copilotName] of [
-    ["decide", "omlx-decisions"],
-    ["autoresearch", "copilot-autoresearch"],
-  ]) {
+  for (const [codexName, copilotName] of [["decide", "omlx-decisions"]]) {
     const codexEntry = codex.plugins.find((entry) => entry.name === codexName);
     const copilotEntry = marketplace.plugins.find((entry) => entry.name === copilotName);
     assert.ok(codexEntry, `Missing Codex publication ${codexName}`);

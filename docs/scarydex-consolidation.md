@@ -60,13 +60,6 @@ unlike the former scarydex CLI, it refuses local image paths. Do not encode
 local files as a workaround for missing approval. File uploads remain available
 through native tools with their per-call path-and-destination confirmation.
 
-Codex's `autoresearch` shares the `copilot-autoresearch` plugin root. Experiment
-commands are portable; Copilot's dashboard, session hooks and auto-resume remain
-native features. A CLI command does not create a host session or schedule an
-agent wake-up. The [experiment CLI guide](../plugins/copilot-autoresearch/docs/cli.md)
-documents manual and automatic Git policies, durable receipts, and interrupted-run
-recovery. Automatic Git requires ignored, untracked `.auto/cli*` control files.
-
 ## Validation
 
 `node --test tools/plugin-manifests.test.mjs` checks both catalogs and enforces

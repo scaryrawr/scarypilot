@@ -37,22 +37,6 @@
       "source": "./plugins/anti-slop"
     },
     {
-      "name": "digivolution",
-      "description": "Adaptive post-task reflection for keeping repo instructions and in-repo skills accurate.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./plugins/digivolution"
-    },
-    {
-      "name": "copilot-autoresearch",
-      "description": "Run measurable, resumable experiment loops with Copilot CLI tools, commands, and skills.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./plugins/copilot-autoresearch"
-    },
-    {
       "name": "quality-gate",
       "description": "Stop-hook quality gates that require formatting, lint, typecheck, and tests to pass before an agent finishes.",
       "author": {

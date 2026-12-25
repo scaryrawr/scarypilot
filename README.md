@@ -27,11 +27,10 @@ codex plugin marketplace add scaryrawr/scarypilot
 codex plugin add pstack@scarypilot
 ```
 
-Codex publishes `pstack`, `anti-slop`, `better-init`, `digivolution`,
-`omlx-media`, `screen-record`, `quality-gate`, `decide`, `autoresearch`, and `safari-mcp`. All share their
+Codex publishes `pstack`, `anti-slop`, `better-init`,
+`omlx-media`, `screen-record`, `quality-gate`, `decide`, and `safari-mcp`. All share their
 plugin roots with Copilot; skill-based plugins also share their skill content.
-Codex's `decide` is Copilot's `omlx-decisions`; Codex's `autoresearch` is
-Copilot's `copilot-autoresearch`. Native names remain compatible while each
+Codex's `decide` is Copilot's `omlx-decisions`. Native names remain compatible while the
 pair has one maintained implementation.
 
 Scarydex users can add this repository and reinstall their selected plugins
@@ -116,8 +115,6 @@ hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 | **azure-devops**    | DevOps             | Create, inspect, and review Azure DevOps pull requests, drive them through completion, and manage Azure Boards work items.                       | [📖 Docs](./plugins/azure-devops/README.md)             |
 | **better-init**      | Workflow           | Create concise repository instructions and a code-review skill by default, with additional Copilot guidance and agents when needed; audit existing guidance into enforceable checks. | [📖 Docs](./plugins/better-init/README.md)              |
 | **chrome-devtools** | Browser Automation | Chrome DevTools Protocol integration for automation, debugging, accessibility testing (WCAG), and performance analysis (Core Web Vitals). Includes specialized agents. | [📖 Docs](./external_plugins/chrome-devtools/README.md) |
-| **copilot-autoresearch** | Workflow       | Measurable, resumable experiment loops with Copilot CLI tools, commands, skills, Git integration, and live reporting.                                                  | [📖 Docs](./plugins/copilot-autoresearch/README.md)     |
-| **digivolution**    | Workflow           | Adaptive post-task reflection that triggers only on strong evidence of durable repository learning.                                                                    | [📖 Docs](./plugins/digivolution/README.md)             |
 | **kokoro**         | Media              | Local Kokoro ONNX speech synthesis and WAV narration, with setup and Windows ARM64 CPU/accelerator evidence boundaries. | [📖 Docs](./skills/kokoro/README.md) |
 | **omlx-media**      | Media              | Generate or edit images, synthesize speech, transcribe audio, or turn recordings into grounded written content with local OMLX models.                                | [📖 Docs](./plugins/omlx-media/README.md)               |
 | **omlx-decisions** | AI Models | Use installed oMLX SystemOne decision models for routing, classification, and rubric evaluation. | [📖 Docs](./plugins/omlx-decisions/README.md) |
@@ -192,12 +189,11 @@ that an external service, browser bridge, or capture device is available.
 | --- | --- |
 | `pstack` | Core skills target all three platforms. Statechart TLA+ checking requires Java and TLC; Lean proof charts require an existing Lean toolchain. Images need an approved renderer. Stacked PR workflows use the official [`github/gh-stack`](https://github.com/github/gh-stack) extension for GitHub CLI. Confined artifact validation requires macOS or Linux and fails explicitly on unsupported platforms. Apple simulator workflows remain macOS-only. |
 | `ado-codespaces`, `azure-devops` | Local clients target all three platforms. Codespaces workloads run in their Linux container. Azure DevOps workflows also need their documented CLI and authentication setup. |
-| `anti-slop`, `better-init`, `digivolution` | Target all three platforms with their documented tools. |
+| `anti-slop`, `better-init` | Target all three platforms with their documented tools. |
 | `quality-gate` | Targets all three platforms with Git and the repository's own tooling on `PATH`. File-scoped commands use POSIX quoting; prefer repository-wide checks on Windows. |
 | `uv` | Requires Node.js and uv on the Copilot CLI host. |
 | `skill-creator` | Requires uv and Python 3.10+. Optional model-backed evals require a supported harness CLI, Git, explicit approval, and an externally isolated disposable environment. |
 | `kokoro` | Requires uv, compatible Python/native speech dependencies, and local model/voice assets. Windows ARM64 CPU synthesis has succeeded locally; GPU/NPU acceleration is unverified. |
-| `copilot-autoresearch` | Targets all three platforms with Bash installed. Experiment commands and repository-specific tools must match the execution host. |
 | `chrome-devtools` | Requires Node.js/npm plus network access for `npx chrome-devtools-mcp@latest`, and Google Chrome (current stable or newer) installed on the host. The server launches its own Chrome session from that installation; it does not download or bundle a browser. Sessions run with `--isolated` temporary profiles, so site state does not persist and concurrent sessions do not contend for one profile. |
 | `playwright-ext`, `smahties` | Require the documented external browser bridge or CLI on the host. These integrations are not bundled implementations of those dependencies. |
 | `safari-mcp` | macOS with Safari 27 or later and remote automation/external agents enabled. Uses Apple's installed `safaridriver --mcp`; Safari is not bundled. |
