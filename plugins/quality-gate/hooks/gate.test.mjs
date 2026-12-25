@@ -581,6 +581,24 @@ test("TypeScript compiler scripts are selected only when they cannot emit", () =
     typecheckFor("tsc-node-noemit", "node node_modules/typescript/lib/tsc.js --noEmit", emitting),
   );
 
+  const forwardFor = (name, typecheck) =>
+    typecheckFor(name, typecheck, {
+      ...silent,
+      "package.json": JSON.stringify({ scripts: { typecheck, tc: "tsc" } }),
+    });
+
+  assert.ok(forwardFor("tsc-forward", "npm run tc"), "a plain forward is judged by its body");
+  assert.equal(
+    forwardFor("tsc-forward-args", "npm run tc -- --noEmit false"),
+    undefined,
+    "forwarded arguments can override noEmit",
+  );
+  assert.equal(
+    forwardFor("tsc-forward-cd", "cd packages/app && npm run tc"),
+    undefined,
+    "a preceding cd selects another package.json",
+  );
+
   assert.equal(
     typecheckFor("tsc-response-file", "tsc --noEmit @args.txt", silent),
     undefined,

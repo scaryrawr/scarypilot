@@ -713,11 +713,23 @@ const OTHER_DIRECTORY = /(?:^|[\s&|;])(?:--prefix|-C|--dir|--cwd|--filter)(?:$|[
 // below; every other package-manager call, including shorthand such as `yarn lint:fix`, names
 // a script whose body has to be inspected. A call that repeats its own script name instead
 // names the package manager's built-in subcommand, such as `bun fmt` inside `"fmt"`.
+//
+// Returns null when a forward cannot be judged from the referenced body alone: extra arguments
+// can override its options, and a preceding `cd` selects another package.json.
 function forwardedScripts(body, self) {
   const names = [];
 
-  for (const [, manager, keyword, name] of body.matchAll(SCRIPT_CALL)) {
+  for (const match of body.matchAll(SCRIPT_CALL)) {
+    const [call, manager, keyword, name] = match;
+
     if (EXECUTABLE_CALLS.has(manager) || EXECUTABLE_CALLS.has(keyword) || name === self) continue;
+
+    const rest = body
+      .slice(match.index + call.length)
+      .split(/[;&|]/)[0]
+      .trim();
+
+    if (rest || /(?:^|[;&|]\s*)cd\s/.test(body.slice(0, match.index))) return null;
 
     names.push(name);
   }
@@ -737,7 +749,11 @@ function scriptBodies(scripts, name, depth = 0, seen = new Set()) {
 
   const bodies = [body];
 
-  for (const referenced of forwardedScripts(body, name)) {
+  const forwarded = forwardedScripts(body, name);
+
+  if (forwarded === null) return null;
+
+  for (const referenced of forwarded) {
     const nested = scriptBodies(scripts, referenced, depth + 1, new Set(seen));
 
     if (nested === null) return null;
