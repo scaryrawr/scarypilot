@@ -20,8 +20,8 @@ async function fixture(t, tool, input) {
   const server = createServer(async (request, response) => {
     const body = await json(request);
 
-    if (request.url === "/v1/systemone") {
-      operations.push(body.state);
+    if (request.url === "/v1/systemone" || request.url === "/native/systemone") {
+      operations.push({ endpoint: request.url, state: body.state });
 
       const answers = Object.fromEntries(
         Object.keys(body.questions).map((name) => [
@@ -84,7 +84,9 @@ async function fixture(t, tool, input) {
 
 for (const machines of [false, true]) {
   for (const tool of ["grep", "shell"]) {
-    test(`OpenCode ${tool} with Machines ${machines ? "on" : "off"}`, async (t) => {
+    const native = tool === "shell";
+
+    test(`OpenCode ${tool} via ${native ? "native" : "direct"} with Machines ${machines ? "on" : "off"}`, async (t) => {
       const root = await mkdtemp(path.join(await realpath(tmpdir()), "permissions-live-"));
 
       t.after(() => rm(root, { recursive: true, force: true }));
@@ -103,10 +105,30 @@ for (const machines of [false, true]) {
         plugins: [
           {
             package: path.resolve(import.meta.dirname, ".."),
-            options: { decisionMode: "assisted", decisionModel: "test-model", baseURL },
+            options: {
+              decisionMode: "assisted",
+              decisionModel: "test-model",
+              decisionProvider: native ? "local" : "systemone",
+              baseURL,
+            },
           },
         ],
         permission: { shell: "allow", grep: "allow" },
+        providers: {
+          local: {
+            name: "Local fixture",
+            package: "@opencode/ai/providers/openai-compatible",
+            settings: { baseURL: new URL("/native", baseURL).href, apiKey: "fixture" },
+            models: {
+              "test-model": {
+                name: "test-model",
+                type: "decision",
+                package: "@opencode/ai/providers/openai-compatible/decisions",
+                capabilities: { input: ["text"], output: ["text"], tools: false },
+              },
+            },
+          },
+        },
         provider: {
           fixture: {
             npm: "@ai-sdk/openai-compatible",
@@ -143,9 +165,10 @@ for (const machines of [false, true]) {
 
       assert.match(results[0], /cannot ask the user|permission rejected/iu);
       assert.equal(operations.length, 1);
-      assert.equal(operations[0].action, tool);
+      assert.equal(operations[0].endpoint, native ? "/native/systemone" : "/v1/systemone");
+      assert.equal(operations[0].state.action, tool);
 
-      if (tool === "grep") assert.equal(operations[0].include, ".en[v]");
+      if (tool === "grep") assert.equal(operations[0].state.include, ".en[v]");
     });
   }
 }

@@ -57,5 +57,5 @@ Both modes wait for inference. Timeouts, errors, invalid settings or missing sco
 Run from this directory:
 
 - `bun run test` runs offline tests with simulated providers.
-- `node --test tools/live.mjs` runs real OpenCode shell and grep calls in temporary homes with Machines on and off, using a scripted loopback provider. It does not pair a remote worker.
+- `node --test tools/live.mjs` exercises OpenCode's native decision provider for shell and direct SystemOne for grep in temporary homes with Machines on and off. The loopback server scripts the scores to test escalation independently of model accuracy. It does not pair a remote worker.
 - `node tools/eval.mjs` sends synthetic examples to a real SystemOne decision model (default `clef-flash-oQ4e` on loopback). It never executes the examples. It uses the model, endpoint, key and threshold environment settings above and a 10-second evaluation timeout. Compare the JSON lines for missed risks, extra prompts and latency. This measures the model alone; the package rule is excluded.
