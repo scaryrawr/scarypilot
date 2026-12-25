@@ -53,7 +53,7 @@ ScaryPilot changed the integration layer for Copilot and Codex:
   adaptation in `3.1.0-copilot.1`. Both manifests discover one `skills/` tree.
   The current Copilot-derived skills and overlapping helpers remain canonical.
   Preserved the Codex-only orchestration store, ledger, and fork-aware frontier
-  from scaryrawr/scarydex pstack `0.15.36-codex.4` as optional bookkeeping.
+  from the earlier Codex pstack `0.15.36-codex.4` as optional bookkeeping.
   Preserved its legacy statechart conversions under a separate optional
   `skills/statechart/scripts/legacy/` directory, with regression tests and
   mapping-input fingerprints. Neither optional helper replaces the current

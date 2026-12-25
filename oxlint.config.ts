@@ -8,7 +8,6 @@ export default defineConfig({
     ...cloudflare.ignorePatterns,
     ".agent/**",
     ".agents/**",
-    ".claude/**",
     ".codex/**",
     ".continue/**",
     ".cursor/**",

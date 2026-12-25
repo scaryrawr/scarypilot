@@ -33,15 +33,9 @@ plugin roots with Copilot; skill-based plugins also share their skill content.
 Codex's `decide` is Copilot's `omlx-decisions`. Native names remain compatible while the
 pair has one maintained implementation.
 
-Scarydex users can add this repository and reinstall their selected plugins
-with `@scarypilot`. Existing `@scarydex` installations do not change automatically.
-Keep the old installation until the replacement is verified. Do not enable
-duplicate hook plugins in the same session.
-
 Trust native hook definitions separately where the client requires it.
 Installation does not authorize capture, inference, external posts, or new
-tool access. See [the consolidation notes](docs/scarydex-consolidation.md)
-for provenance, runtime differences, and validation.
+tool access.
 
 ### OpenCode
 

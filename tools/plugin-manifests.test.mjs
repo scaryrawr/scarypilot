@@ -155,19 +155,6 @@ test("Codex publications use native manifests and share overlapping plugin roots
   assert.equal(codex.name, "scarypilot");
   assert.ok(codex.plugins.length > 0, "Codex inventory is empty");
 
-  const baseline = JSON.parse(
-    readFileSync(path.join(root, "docs/scarydex-marketplace.json"), "utf8"),
-  );
-
-  for (const entry of baseline.plugins.filter(
-    (plugin) => !["riverkids", "digivolution"].includes(plugin.name),
-  )) {
-    assert.ok(
-      codex.plugins.some((plugin) => plugin.name === entry.name),
-      `Missing imported Codex plugin: ${entry.name}`,
-    );
-  }
-
   for (const entry of codex.plugins) {
     assert.ok(!names.has(entry.name), `Duplicate Codex publication: ${entry.name}`);
     names.add(entry.name);

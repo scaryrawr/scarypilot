@@ -11,7 +11,6 @@ const roots = ["plugins", "external_plugins", "skills"];
 
 const globalInputs = [
   "AGENTS.md",
-  "CLAUDE.md",
   ".github/copilot-instructions.md",
   ".github/plugin/marketplace.json",
   ".agents/plugins/marketplace.json",

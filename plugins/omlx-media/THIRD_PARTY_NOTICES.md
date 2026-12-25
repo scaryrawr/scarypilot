@@ -1,7 +1,7 @@
 # Media source attribution
 
 The portable CLI adapter, highlight-reel skill, supporting scripts, and Codex
-regressions derive from [scaryrawr/scarydex](https://github.com/scaryrawr/scarydex),
+regressions derive from Mike Wallio's earlier Codex plugins,
 copyright 2026 Mike Wallio, under the MIT license included in `LICENSE`.
 The CLI uses ScaryPilot's existing shared media execution source rather than a
 second copy of the Codex media implementation.

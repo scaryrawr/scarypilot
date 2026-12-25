@@ -16,7 +16,6 @@
     "codexVersion": "0.15.51-codex.2",
     "runtimeActions": "docs/runtime-actions.md",
     "preservedCodexHelpers": {
-      "source": "https://github.com/scaryrawr/scarydex",
       "pluginVersion": "0.15.36-codex.4",
       "orchestration": "skills/poteto-mode/scripts/orch",
       "legacyConversions": "skills/statechart/scripts/legacy",

@@ -94,7 +94,7 @@
     },
     {
       "name": "playwright-ext",
-      "description": "Browser automation and end-to-end testing MCP server by Microsoft. Enables Claude to interact with web pages, take screenshots, fill forms, click elements, and perform automated browser testing workflows.",
+      "description": "Browser automation and end-to-end testing MCP server by Microsoft. Enables agents to interact with web pages, take screenshots, fill forms, click elements, and perform automated browser testing workflows.",
       "author": {
         "name": "Microsoft"
       },

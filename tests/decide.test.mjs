@@ -89,7 +89,7 @@ async function fixture({
   stall,
   commandTimeout = 10_000,
 } = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "scarydex-decide-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "scarypilot-decide-"));
   cleanups.push(() => rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, "input.json");
   await writeFile(file, JSON.stringify(input));

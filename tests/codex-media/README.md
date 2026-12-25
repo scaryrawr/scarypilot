@@ -1,6 +1,6 @@
 # Portable media regressions
 
-These tests adapt the pinned `scaryrawr/scarydex` media and recorder regressions.
+These tests adapt the earlier Codex media and recorder regressions.
 The source is copyright 2026 Mike Wallio under the MIT license retained in both
 plugin roots. Preparation coverage includes only the original network-free
 cases. Existing Copilot extension suites retain their broader coverage.
