@@ -37,7 +37,8 @@
     "Added declared read-only Markdown fixtures for natural-language trigger cases using the existing skill-relative files format; queries remain unchanged.",
     "Accepted the observed Copilot instruction.update lifecycle event while retaining strict discovery, model, tool, completion, and unknown-event checks.",
     "Tolerated structured not-found results from admitted read-only view tools during exploration and recorded evidence views only on successful completion; every other failed tool completion remains an infrastructure error.",
-    "Admitted the exact-hash-pinned pixel-art task suite with four explicit game outputs, response-only planning cases, and semantic grades pending independent review; retained the default Better-init write restrictions.",
+    "Admitted the exact-hash-pinned pixel-art task suite with four explicit game outputs, response-only planning cases, and semantic grades pending independent review.",
+    "Removed the retired fixture-backed guidance task suite and its lexical file-contract grader; the task runner now admits only the pinned pixel-art suite, and scripts/grading.py only verifies persisted grades.",
     "Accepted only disabled/skipped session.indexed_search metadata from Copilot 1.0.128; enabled or unreviewed states remain evidence errors.",
     "Explicitly rejected model.call_failure and assistant.turn_retry evidence even when the CLI later completes successfully."
   ]

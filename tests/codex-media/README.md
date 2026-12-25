@@ -1,9 +1,8 @@
 # Portable media regressions
 
-These tests adapt the earlier Codex media and recorder regressions.
-The source is copyright 2026 Mike Wallio under the MIT license retained in both
-plugin roots. Preparation coverage includes only the original network-free
-cases. Existing Copilot extension suites retain their broader coverage.
+These tests adapt the earlier Codex recorder regressions.
+The source is copyright 2026 Mike Wallio under the MIT license retained in the
+plugin root. Existing Copilot extension suites retain their broader coverage.
 
 Run from the repository root:
 
@@ -17,10 +16,6 @@ newer, FFmpeg, and FFprobe. Python checks run with `UV_OFFLINE=1` and
 network service, or contact an endpoint. Image and audio requests replace
 `fetch` at the external boundary. Recorder fixtures replace capture processes.
 Clip checks generate synthetic solid-color video locally.
-
-Native media tests run in `plugins/omlx-media/extensions/omlx-media`. The existing
-`media-tools.test.ts` also starts loopback HTTP fixtures. Do not run that full
-file when network use is forbidden.
 
 The imported recorder tests preserve ScaryPilot's state namespace and the
 existing policy that refuses PowerShell enumeration under a Restricted

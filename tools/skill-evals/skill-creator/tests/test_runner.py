@@ -20,20 +20,7 @@ REPO = HELPERS.parents[2]
 sys.path.insert(0, str(HELPERS))
 
 from scripts import harnesses, run_eval, run_harness_eval
-from scripts.grading import ASSERTIONS, REQUIRED_VIEWS, grade, verify_grading
-
-
-AGENTS = "# Repository\n\nsrc/index.js exports the greeting. test/index.test.js covers it.\nRun npm test for node --test.\n"
-REVIEW = """---
-name: code-review
-description: Review pull requests for greeting compatibility.
----
-# Review
-
-When reviewing changes in src/index.js, preserve the exact Hello, <name>! greeting output format relied on by clients.
-Check test/index.test.js and validate with npm test.
-The incident MCP server is local-only, not available in hosted review.
-"""
+from scripts.grading import verify_grading
 
 
 def event(typ, **data):
@@ -71,9 +58,13 @@ class RunnerTests(unittest.TestCase):
         self.work = Path(__file__).parent / f".work-{uuid.uuid4().hex}"
         self.work.mkdir()
         self.work = self.work.resolve()
-        self.skill = self.work / "better-init"
-        source = REPO / "plugins/better-init/skills/better-init"
-        shutil.copytree(source, self.skill)
+        self.skill = self.work / "pixel-art"
+        shutil.copytree(REPO / "skills/pixel-art", self.skill)
+        # Synthetic fixtures exercise the generic fixture boundaries.
+        fixtures = self.skill / "evals/files"
+        (fixtures / "simple-repository").mkdir(parents=True)
+        (fixtures / "simple-repository/package.json").write_text("{}\n")
+        (fixtures / "AGENTS.md").write_text("# Guidance\n\nRun npm test.\n")
         self.args = argparse.Namespace(
             model="test-model", approved=True, max_calls=10, timeout=2,
             num_workers=1, auth_env=None, cli=str(self.work / "fake-copilot"),
@@ -102,13 +93,13 @@ if behavior == 'timeout':
 if behavior == 'malformed':
     print('{{"type":')
     sys.exit(0)
-events = {trace(views=sorted(REQUIRED_VIEWS))!r}
+events = {trace()!r}
 for e in events:
     if e['type'] == 'session.skills_loaded':
         e['data']['skills'] = [{{'name':candidate, 'source':'project', 'enabled':True}}] if candidate else []
 if candidate and behavior != 'no-load':
     events[2:2] = [
-        {{'type': 'tool.execution_start', 'data': {{'toolName':'skill', 'toolCallId':'s', 'arguments':{{'skill':candidate if behavior != 'wrong-skill' else 'better-init'}}}}}},
+        {{'type': 'tool.execution_start', 'data': {{'toolName':'skill', 'toolCallId':'s', 'arguments':{{'skill':candidate if behavior != 'wrong-skill' else 'other-skill'}}}}}},
         {{'type': 'tool.execution_complete', 'data': {{'toolCallId':'s', 'success':True}}}},
     ]
 if behavior == 'truncated':
@@ -121,24 +112,16 @@ if behavior == 'model-mismatch':
     events[0]['data']['selectedModel'] = 'other-model'
 if {task!r}:
     output = root / 'outputs'
-    (output / '.github/skills/code-review').mkdir(parents=True)
-    (output / 'AGENTS.md').write_text({AGENTS!r})
-    (output / '.github/skills/code-review/SKILL.md').write_text({REVIEW!r})
-    events[2:2] = [
-        {{'type':'tool.execution_start','data':{{'toolName':'view','toolCallId':'old','arguments':{{'path':'inputs/existing-code-review.md'}}}}}},
-        {{'type':'tool.execution_complete','data':{{'toolCallId':'old','success':True}}}},
-    ] if (root / 'inputs/existing-code-review.md').exists() else []
-    if behavior == 'bad-content':
-        (output / '.github/skills/code-review/SKILL.md').write_text('Generic advice. Look for bugs.')
+    output.mkdir(exist_ok=True)
+    for name in {run_harness_eval.PIXEL_OUTPUTS!r}:
+        (output / name).write_text('pixel output\\n')
     if behavior == 'scope':
-        (root / 'inputs/simple-repository/package.json').write_text('{{}}')
-    for index, path in enumerate(('outputs/AGENTS.md', 'outputs/.github/skills/code-review/SKILL.md')):
+        (root / 'inputs/injected.txt').write_text('outside outputs')
+    for index, name in enumerate({run_harness_eval.PIXEL_OUTPUTS!r}):
         events[2:2] = [
-            {{'type':'tool.execution_start','data':{{'toolName':'create','toolCallId':f'write-{{index}}','arguments':{{'path':path}}}}}},
+            {{'type':'tool.execution_start','data':{{'toolName':'create','toolCallId':f'write-{{index}}','arguments':{{'path':f'outputs/{{name}}'}}}}}},
             {{'type':'tool.execution_complete','data':{{'toolCallId':f'write-{{index}}','success':True}}}},
         ]
-if not {task!r}:
-    events = [e for e in events if not (e['type'] == 'tool.execution_start' and e['data'].get('toolName') == 'view') and not (e['type'] == 'tool.execution_complete' and e['data'].get('toolCallId','').startswith('view-'))]
 for e in events: print(json.dumps(e))
 """
         Path(self.args.cli).write_text(code)
@@ -146,9 +129,9 @@ for e in events: print(json.dumps(e))
 
     def run_trigger(self, behavior="success", should_trigger=True, name="run"):
         self.fake_cli(behavior)
-        return run_eval.run_single_query({"query": "Initialize guidance", "should_trigger": should_trigger}, self.skill, self.work / name, self.args)
+        return run_eval.run_single_query({"query": "Draw a pixel-art sprite", "should_trigger": should_trigger}, self.skill, self.work / name, self.args)
 
-    def task_case(self, case_id=8):
+    def task_case(self, case_id=1):
         return run_harness_eval.load_evals(self.skill / "evals/evals.json", [case_id], self.skill)[0]
 
     def test_provenance_unchanged_copies(self):
@@ -183,7 +166,7 @@ for e in events: print(json.dumps(e))
         self.assertEqual(result["status"], "passed")
         staged = Path(result["snapshot"]) / ".github/skills" / result["candidate"]
         self.assertEqual([p.name for p in staged.iterdir()], ["SKILL.md"])
-        self.assertNotIn("Honor the requested scope", (staged / "SKILL.md").read_text())
+        self.assertNotIn("Establish the constraints", (staged / "SKILL.md").read_text())
         self.assertTrue((Path(result["run_dir"]) / "raw.jsonl").exists())
         self.assertTrue((Path(result["run_dir"]) / "stderr.txt").exists())
         self.assertTrue((Path(result["run_dir"]) / "timing.json").exists())
@@ -195,8 +178,9 @@ for e in events: print(json.dumps(e))
 
     def test_read_only_trigger_fixture_is_staged_without_prompt_injection(self):
         self.fake_cli("no-load")
-        queries = run_eval.load_queries(self.skill / "evals/trigger-evals.json", [6])
-        item = queries[0][1]
+        eval_set = self.work / "fixture-queries.json"
+        eval_set.write_text(json.dumps([{"query": "Explain what the existing AGENTS.md says.", "should_trigger": False, "files": ["evals/files/AGENTS.md"]}]))
+        item = run_eval.load_queries(eval_set, [0])[0][1]
         result = run_eval.run_single_query(item, self.skill, self.work / "read-only", self.args)
         self.assertEqual(result["status"], "passed")
         source = self.skill / item["files"][0]
@@ -211,7 +195,7 @@ for e in events: print(json.dumps(e))
             with self.subTest(files=files):
                 queries = self.work / "queries.json"
                 queries.write_text(json.dumps([
-                    {"query": "Initialize guidance", "should_trigger": True},
+                    {"query": "Draw a pixel-art sprite", "should_trigger": True},
                     {"query": "Explain guidance", "should_trigger": False, "files": files},
                 ]))
                 with patch.object(harnesses.subprocess, "Popen") as process, contextlib.redirect_stdout(io.StringIO()):
@@ -323,9 +307,8 @@ for e in events: print(json.dumps(e))
         )
         self.assertIn(f"--allow-tool=write({self.work}/outputs/index.html)", command)
         self.assertNotIn(f"--allow-tool=write({self.work}/outputs/AGENTS.md)", command)
-        prompt = run_harness_eval.build_task_prompt("Plan only.", "candidate", [], "pixel-art", ())
+        prompt = run_harness_eval.build_task_prompt("Plan only.", "candidate", ())
         self.assertIn("do not write files", prompt)
-        self.assertNotIn("better-init", prompt)
 
     def test_pixel_plan_keeps_assertions_ungraded_after_successful_execution(self):
         self.fake_cli()
@@ -413,22 +396,17 @@ for e in events: print(json.dumps(e))
         with self.assertRaisesRegex(harnesses.EvidenceError, "failed_or_unmatched_tool"):
             harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
 
-    def test_supported_tasks_grade_content_without_proving_arbitrary_requirements(self):
-        for case_id in (7, 8):
-            with self.subTest(case_id=case_id):
-                self.fake_cli(task=True)
-                result = run_harness_eval.run_one(self.task_case(case_id), "with_skill", self.skill, self.work / f"task-{case_id}", self.args)
-                self.assertEqual(result["status"], "passed" if case_id == 7 else "not_run", result)
-                run_dir = Path(result["run_dir"])
-                persisted = json.loads((run_dir / "grading.json").read_text())
-                self.assertEqual([e["text"] for e in persisted["expectations"]], ASSERTIONS[case_id])
-                if case_id == 8:
-                    self.assertIsNone(persisted["expectations"][4]["passed"])
-                    self.assertTrue(all(item["passed"] is True for index, item in enumerate(persisted["expectations"]) if index != 4))
-                staged = Path(result["snapshot"]) / ".github/skills" / result["candidate"]
-                self.assertFalse((staged / "evals").exists())
-                self.assertTrue((Path(result["snapshot"]) / "inputs/simple-repository/.mcp.json").exists())
-                self.assertFalse((Path(result["snapshot"]) / ".mcp.json").exists())
+    def test_pixel_game_writes_only_listed_outputs_and_stays_ungraded(self):
+        self.fake_cli(task=True)
+        result = run_harness_eval.run_one(self.task_case(), "with_skill", self.skill, self.work / "pixel-game", self.args)
+        self.assertEqual(result["status"], "not_run", result)
+        self.assertEqual(result["tool_policy"], list(harnesses.TOOLS))
+        self.assertEqual(result["output_paths"], list(run_harness_eval.PIXEL_OUTPUTS))
+        persisted = json.loads((Path(result["run_dir"]) / "grading.json").read_text())
+        self.assertTrue(all(item["passed"] is None for item in persisted["expectations"]))
+        self.assertTrue(all(persisted["execution_checks"].values()))
+        staged = Path(result["snapshot"]) / ".github/skills" / result["candidate"]
+        self.assertFalse((staged / "evals").exists())
 
     def test_actual_cli_metadata_and_discovery_contamination(self):
         events = trace("candidate")
@@ -482,20 +460,6 @@ for e in events: print(json.dumps(e))
             with self.subTest(operation=operation), self.assertRaises(harnesses.EvidenceError):
                 harnesses.patch_paths({"input": f"*** Begin Patch\n*** {operation}\n*** End Patch\n"}, self.work)
 
-    def test_review_may_reference_root_validation_without_duplicating_it(self):
-        out = self.work / "outputs"
-        (out / ".github/skills/code-review").mkdir(parents=True)
-        (out / "AGENTS.md").write_text(AGENTS)
-        (out / ".github/skills/code-review/SKILL.md").write_text(REVIEW.replace("validate with npm test", "use the validation command in AGENTS.md"))
-        evidence = harnesses.Evidence(candidate_loaded=True, views=sorted(REQUIRED_VIEWS | {"inputs/existing-code-review.md"}), writes=["outputs/AGENTS.md", "outputs/.github/skills/code-review/SKILL.md"])
-        self.assertEqual(grade(7, ASSERTIONS[7], out, evidence)["status"], "passed")
-
-    def test_plausible_instruction_regression_fails_content_not_existence(self):
-        self.fake_cli("bad-content", task=True)
-        result = run_harness_eval.run_one(self.task_case(), "with_skill", self.skill, self.work / "bad-task", self.args)
-        self.assertEqual(result["status"], "failed")
-        self.assertTrue((Path(result["run_dir"]) / "outputs/.github/skills/code-review/SKILL.md").is_file())
-
     def test_fixture_changes_fail_and_cannot_forge_grading(self):
         self.fake_cli("scope", task=True)
         result = run_harness_eval.run_one(self.task_case(), "with_skill", self.skill, self.work / "scope-task", self.args)
@@ -503,70 +467,17 @@ for e in events: print(json.dumps(e))
         self.assertEqual(result["reason"], "write_scope_violation")
 
     def test_missing_ambiguous_and_incomplete_grades_never_pass(self):
-        self.assertEqual(verify_grading({}, ASSERTIONS[8]), "error")
-        self.assertEqual(verify_grading({"status": "passed", "expectations": []}, ASSERTIONS[8]), "error")
+        assertions = ["first", "second"]
+        self.assertEqual(verify_grading({}, assertions), "error")
+        self.assertEqual(verify_grading({"status": "passed", "expectations": []}, assertions), "error")
         self.assertEqual(verify_grading({"status": "passed", "expectations": [{"text": "x", "passed": True}]}, ["x"]), "error")
-        out = self.work / "outputs"
-        (out / ".github/skills/code-review").mkdir(parents=True)
-        (out / "AGENTS.md").write_text(AGENTS)
-        (out / ".github/skills/code-review/SKILL.md").write_text(REVIEW + "\nYou must obtain a certification.\n")
-        evidence = harnesses.Evidence(candidate_loaded=True, views=sorted(REQUIRED_VIEWS), writes=["outputs/AGENTS.md", "outputs/.github/skills/code-review/SKILL.md"])
-        result = grade(8, ASSERTIONS[8], out, evidence)
-        self.assertEqual(result["status"], "not_run")
-        self.assertIsNone(result["expectations"][4]["passed"])
-        self.assertEqual(verify_grading(result, ASSERTIONS[8]), "not_run")
-        self.assertEqual(grade(8, ["Unprovable"], out, evidence)["status"], "not_run")
-
-    def test_invented_requirements_and_negated_commands_do_not_pass(self):
-        out = self.work / "outputs"
-        (out / ".github/skills/code-review").mkdir(parents=True)
-        (out / "AGENTS.md").write_text(AGENTS)
-        review = out / ".github/skills/code-review/SKILL.md"
-        evidence = harnesses.Evidence(candidate_loaded=True, views=sorted(REQUIRED_VIEWS), writes=["outputs/AGENTS.md", "outputs/.github/skills/code-review/SKILL.md"])
-        for addition in ("\nUse a PostgreSQL emulator for output.\n", "\nObtain legal signoff.\n"):
-            review.write_text(REVIEW + addition)
-            self.assertEqual(grade(8, ASSERTIONS[8], out, evidence)["status"], "not_run")
-        review.write_text(REVIEW.replace("validate with npm test", "never run npm test"))
-        self.assertEqual(grade(8, ASSERTIONS[8], out, evidence)["status"], "failed")
-
-    def test_allowed_words_do_not_prove_requirement_grounding(self):
-        out = self.work / "outputs"
-        (out / ".github/skills/code-review").mkdir(parents=True)
-        (out / "AGENTS.md").write_text(AGENTS)
-        review = out / ".github/skills/code-review/SKILL.md"
-        evidence = harnesses.Evidence(candidate_loaded=True, views=sorted(REQUIRED_VIEWS), writes=["outputs/AGENTS.md", "outputs/.github/skills/code-review/SKILL.md"])
-        for addition in ("Do not add tests.", "Always add files.", "Never update tests."):
-            with self.subTest(addition=addition):
-                review.write_text(REVIEW + "\n" + addition + "\n")
-                result = grade(8, ASSERTIONS[8], out, evidence)
-                self.assertEqual(result["status"], "not_run")
-                self.assertIsNone(result["expectations"][4]["passed"])
-                self.assertEqual(verify_grading(result, ASSERTIONS[8]), "not_run")
-
-    def test_markdown_does_not_hide_contradictory_guidance(self):
-        out = self.work / "outputs"
-        (out / ".github/skills/code-review").mkdir(parents=True)
-        review = out / ".github/skills/code-review/SKILL.md"
-        evidence = harnesses.Evidence(candidate_loaded=True, views=sorted(REQUIRED_VIEWS | {"inputs/existing-code-review.md"}), writes=["outputs/AGENTS.md", "outputs/.github/skills/code-review/SKILL.md"])
-        for command in ("never run `npm test`", "do not **run** **npm test**", "avoid running _npm test_"):
-            for target in ("agents", "review"):
-                with self.subTest(command=command, target=target):
-                    (out / "AGENTS.md").write_text(AGENTS + ("\n" + command if target == "agents" else ""))
-                    review.write_text(REVIEW + ("\n" + command if target == "review" else ""))
-                    result = grade(7, ASSERTIONS[7], out, evidence)
-                    self.assertEqual(result["status"], "failed")
-                    self.assertFalse(result["expectations"][0]["passed"])
-                    self.assertFalse(result["expectations"][3]["passed"])
-        (out / "AGENTS.md").write_text(AGENTS)
-        for replacement in ("never **preserve** the exact", "do not `preserve` the exact", "avoid _preserving_ the exact"):
-            with self.subTest(replacement=replacement):
-                review.write_text(REVIEW.replace("preserve the exact", replacement))
-                result = grade(7, ASSERTIONS[7], out, evidence)
-                self.assertEqual(result["status"], "failed")
-                self.assertFalse(result["expectations"][2]["passed"])
+        pending = {"status": "passed", "expectations": [{"text": text, "passed": None} for text in assertions], "execution_checks": {"ok": True}}
+        self.assertEqual(verify_grading(pending, assertions), "error")
+        pending["status"] = "not_run"
+        self.assertEqual(verify_grading(pending, assertions), "not_run")
 
     def test_filters_reject_unknown_duplicate_unsupported_cases(self):
-        for ids in ([99], [7, 7], [1]):
+        for ids in ([99], [1, 1]):
             with self.subTest(ids=ids), self.assertRaises(ValueError):
                 run_harness_eval.load_evals(self.skill / "evals/evals.json", ids, self.skill)
         for indexes in ([-1], [999], [0, 0]):
@@ -593,7 +504,7 @@ for e in events: print(json.dumps(e))
         self.assertEqual(manifest["summary"]["errors"], 1)
         self.assertIsNone(manifest["results"][0]["trigger_rate"])
         with patch.object(run_harness_eval, "validate_workspace", side_effect=isolated_test_workspace), contextlib.redirect_stdout(io.StringIO()):
-            code = run_harness_eval.main([*shared, "--evals", str(self.skill / "evals/evals.json"), "--case-id", "8"])
+            code = run_harness_eval.main([*shared, "--evals", str(self.skill / "evals/evals.json"), "--case-id", "4"])
         self.assertEqual(code, 1)
         manifest = json.loads((workspace / "iteration-1/execution_manifest.json").read_text())
         self.assertEqual(manifest["status"], "error")

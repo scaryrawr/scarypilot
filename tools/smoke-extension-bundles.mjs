@@ -7,8 +7,6 @@ const root = path.resolve(import.meta.dirname, "..");
 
 const extensions = [
   "plugins/ado-codespaces/extensions/ado-codespaces",
-  "plugins/omlx-media/extensions/omlx-media",
-  "plugins/omlx-decisions/extensions/omlx-decisions",
   "plugins/screen-record/extensions/screen-record",
 ];
 
@@ -115,14 +113,6 @@ for (const extension of extensions) {
         ])
     ) {
       throw new Error(`${extension}: missing expected capture lifecycle tools`);
-    }
-
-    if (
-      extension === "plugins/omlx-decisions/extensions/omlx-decisions" &&
-      JSON.stringify(registration.toolNames.toSorted()) !==
-        JSON.stringify(["omlx_decide", "omlx_decision_models"])
-    ) {
-      throw new Error(`${extension}: missing expected SystemOne decision tools`);
     }
 
     console.log(`${extension}: isolated startup verified`);

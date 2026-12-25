@@ -287,20 +287,3 @@ test("Codex publications use native manifests and share overlapping plugin roots
     }
   }
 });
-
-test("native decision publication aliases share their implementation roots", () => {
-  const codex = JSON.parse(
-    readFileSync(path.join(root, ".agents/plugins/marketplace.json"), "utf8"),
-  );
-
-  for (const [codexName, copilotName] of [["decide", "omlx-decisions"]]) {
-    const codexEntry = codex.plugins.find((entry) => entry.name === codexName);
-    const copilotEntry = marketplace.plugins.find((entry) => entry.name === copilotName);
-    assert.ok(codexEntry, `Missing Codex publication ${codexName}`);
-    assert.ok(copilotEntry, `Missing Copilot publication ${copilotName}`);
-    assert.equal(
-      confinedPath(root, codexEntry.source.path),
-      confinedPath(root, copilotEntry.source),
-    );
-  }
-});

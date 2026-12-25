@@ -14,9 +14,6 @@ on:
       - "plugins/ado-codespaces/**"
       - "plugins/anti-slop/**"
       - "plugins/quality-gate/**"
-      - "plugins/omlx-decisions/**"
-      - "tests/decide.test.mjs"
-      - "plugins/omlx-media/**"
       - "plugins/screen-record/**"
       - "tests/codex-media/**"
       - "package.json"
@@ -36,9 +33,6 @@ on:
       - "plugins/ado-codespaces/**"
       - "plugins/anti-slop/**"
       - "plugins/quality-gate/**"
-      - "plugins/omlx-decisions/**"
-      - "tests/decide.test.mjs"
-      - "plugins/omlx-media/**"
       - "plugins/screen-record/**"
       - "tests/codex-media/**"
       - "package.json"
@@ -61,8 +55,8 @@ jobs:
           node-version: "22.18.0"
       - name: Check published plugin manifests and component paths
         run: node --test tools/plugin-manifests.test.mjs
-      - name: Check quality-gate and standalone decision contracts
-        run: node --test plugins/quality-gate/hooks/gate.test.mjs tests/decide.test.mjs
+      - name: Check quality-gate contracts
+        run: node --test plugins/quality-gate/hooks/gate.test.mjs
 
   portable-media:
     runs-on: ubuntu-latest
@@ -85,7 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        plugin: [ado-codespaces, omlx-decisions]
+        plugin: [ado-codespaces]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:

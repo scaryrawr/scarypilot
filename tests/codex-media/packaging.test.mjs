@@ -13,7 +13,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
-for (const name of ["omlx-media", "screen-record"]) {
+for (const name of ["screen-record"]) {
   test(`${name} manifests share skills and installed CLI works without SDK, source or node_modules`, async () => {
     const root = await mkdtemp(path.join(tmpdir(), "installed-media-"));
     roots.push(root);
@@ -36,10 +36,7 @@ for (const name of ["omlx-media", "screen-record"]) {
       await realpath(path.resolve(installed, copilot.skills[0])),
     );
 
-    const script =
-      name === "omlx-media"
-        ? path.join(installed, "scripts", "media.mjs")
-        : path.join(installed, "skills", "screen-record", "scripts", "screen-record.mjs");
+    const script = path.join(installed, "skills", "screen-record", "scripts", "screen-record.mjs");
 
     const result = spawnSync(process.execPath, [script, "--help"], {
       cwd: root,

@@ -10,9 +10,7 @@ const root = path.resolve(import.meta.dirname, "..");
 
 const extensions = [
   "plugins/ado-codespaces/extensions/ado-codespaces",
-  "plugins/omlx-media/extensions/omlx-media",
   "plugins/screen-record/extensions/screen-record",
-  "plugins/omlx-decisions/extensions/omlx-decisions",
 ];
 
 const importKinds = new Set(["import-statement", "dynamic-import"]);

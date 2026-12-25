@@ -21,14 +21,6 @@
       "source": "./plugins/ado-codespaces"
     },
     {
-      "name": "better-init",
-      "description": "Create or audit concise, Copilot-aware repository instructions, skills, and custom agents.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./plugins/better-init"
-    },
-    {
       "name": "anti-slop",
       "description": "Bundled Anti-Slop checks and pre-edit guardrails without per-repository lint setup.",
       "author": {
@@ -43,22 +35,6 @@
         "name": "Mike Wallio"
       },
       "source": "./plugins/quality-gate"
-    },
-    {
-      "name": "omlx-media",
-      "description": "Generate images and speech, transcribe audio, or turn recordings into grounded written content with local OMLX models.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./plugins/omlx-media"
-    },
-    {
-      "name": "omlx-decisions",
-      "description": "Use installed oMLX SystemOne decision models for routing, classification, and rubric evaluation.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./plugins/omlx-decisions"
     },
     {
       "name": "screen-record",
@@ -115,14 +91,6 @@
         "name": "Mike Wallio"
       },
       "source": "./plugins/safari-mcp"
-    },
-    {
-      "name": "smahties",
-      "description": "Local semantic code-search MCP server powered by smahtutils. Requires the smahties CLI to be installed first.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./plugins/smahties"
     }
   ]
 }
