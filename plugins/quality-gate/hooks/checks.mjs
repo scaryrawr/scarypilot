@@ -275,6 +275,12 @@ export function loadConfig(root) {
   )
     reject(`timeout_sec must be between 1 and ${MAX_TIMEOUT_SEC}`);
 
+  if (
+    parsed.defer_on_concurrent_edits !== undefined &&
+    typeof parsed.defer_on_concurrent_edits !== "boolean"
+  )
+    reject("defer_on_concurrent_edits must be a boolean");
+
   let checks = null;
 
   if (parsed.checks !== undefined) {
@@ -336,6 +342,7 @@ export function loadConfig(root) {
     enabled: parsed.enabled ?? true,
     max_blocks: parsed.max_blocks ?? DEFAULT_MAX_BLOCKS,
     timeout_sec: parsed.timeout_sec ?? DEFAULT_TIMEOUT_SEC,
+    defer_on_concurrent_edits: parsed.defer_on_concurrent_edits ?? false,
     checks,
   };
 }
@@ -593,6 +600,9 @@ function configOption(file, name, ancestors = new Set()) {
 // make the compiler ignore the config, so they need an explicit `--noEmit`.
 function compilerEmits(call, root, movedDirectory) {
   if (!TYPESCRIPT_COMPILER.test(call.replace(/["']/g, ""))) return false;
+
+  // Shell or cmd.exe substitution expands to arguments the gate cannot see.
+  if (/\$[\w{(]|`|%\w+%/.test(call)) return true;
 
   const words = (call.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((word) =>
     word.replace(/^(['"])(.*?)\1$/s, "$2"),
@@ -1279,10 +1289,14 @@ export function evaluateStop(
   if (outcome.status === "timeout")
     return allow("checks did not finish before the timeout", { incomplete: outcome.results });
 
-  // Checks that write files are never selected, so an already-changed file that moves while they
-  // run means another writer, such as a background agent, is still editing. Its unfinished work is
-  // not this stop's failure: allow without charging the block budget or caching a verdict.
-  if (!sweep && changeToken(root, paths) !== settled)
+  // Discovered checks are selected only when they cannot write files, so an already-changed file
+  // that moves while they run means another writer, such as a background agent, is still editing.
+  // Its unfinished work is not this stop's failure: allow without charging the block budget or
+  // caching a verdict. A configured check may write files itself, so its run is only deferred
+  // when the configuration opts in.
+  const deferrable = !config?.checks || config.defer_on_concurrent_edits;
+
+  if (deferrable && !sweep && changeToken(root, paths) !== settled)
     return allow("files changed while checks ran; another agent may still be editing", {
       failures: outcome.failures,
       unsettled: true,

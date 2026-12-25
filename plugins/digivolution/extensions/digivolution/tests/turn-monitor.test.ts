@@ -130,6 +130,28 @@ describe("TurnMonitor", () => {
     expect(monitor.claimReflection()).toBe(false);
   });
 
+  it("does not split commands inside shell comments", () => {
+    const monitor = new TurnMonitor();
+    monitor.start("Investigate the package.");
+
+    for (let attempt = 0; attempt < 2; attempt++)
+      monitor.recordFailure(
+        {
+          toolName: "bash",
+          toolArgs: { command: "false # note; pytest ./package.json" },
+          workingDirectory: cwd,
+        },
+        "exit status 1",
+      );
+    monitor.recordSuccess({
+      toolName: "bash",
+      toolArgs: { command: "true # note; pytest ./package.json" },
+      workingDirectory: cwd,
+    });
+
+    expect(monitor.claimReflection()).toBe(false);
+  });
+
   it("does not split commands at quoted shell operators", () => {
     const monitor = new TurnMonitor();
     monitor.start("Investigate the package.");

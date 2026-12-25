@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
-import { importSpecifiers } from "./check-extension-bundles.mjs";
+import { importSpecifiers, loadEsbuild } from "./check-extension-bundles.mjs";
 
 test("bundle import scan finds static, side-effect, re-export, and dynamic specifiers", async () => {
   const source = [
@@ -57,4 +60,25 @@ test("bundle import scan ignores imports inside comments, strings, templates, an
     "after-postfix",
     "after-tricky-code",
   ]);
+});
+
+test("esbuild resolves from the calling package before the repository", async (t) => {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), "bundle-esbuild-"));
+
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+
+  const caller = path.join(scratch, "caller");
+  const empty = path.join(scratch, "empty");
+  const fake = path.join(caller, "node_modules", "esbuild");
+
+  await mkdir(fake, { recursive: true });
+  await mkdir(empty);
+  await writeFile(
+    path.join(fake, "package.json"),
+    JSON.stringify({ name: "esbuild", type: "module", main: "index.js" }),
+  );
+  await writeFile(path.join(fake, "index.js"), 'export const source = "caller";\n');
+
+  assert.equal((await loadEsbuild([empty, caller, process.cwd()])).source, "caller");
+  await assert.rejects(loadEsbuild([empty]), /esbuild is required to scan bundle imports/);
 });

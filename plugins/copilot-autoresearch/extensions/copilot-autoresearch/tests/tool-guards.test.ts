@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -512,6 +512,28 @@ describe("log_experiment automatic Git", () => {
       );
     } finally {
       rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses automatic init from a subdirectory while a sibling change is staged", async () => {
+    const root = gitRepo();
+    const cwd = path.join(root, "pkg");
+
+    try {
+      mkdirSync(cwd);
+      const runtime = defaultRuntimeState();
+      runtime.autoresearchMode = true;
+      const init = createInitTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });
+
+      if (!init.handler) throw new Error("init_experiment must define a handler");
+      writeFileSync(path.join(root, "code.txt"), "sibling work\n");
+      execSync("git add code.txt", { cwd: root });
+
+      expect(await init.handler({ name: "x", metric_name: "time" }, invocation)).toContain(
+        "Staged changes exist",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

@@ -43,7 +43,8 @@ export function findBestMetric(
  * Uses Median Absolute Deviation (MAD) of all measured (non-crash) metric
  * values in the current segment as a robust noise estimator. Returns `|best_delta| / MAD`.
  *
- * Returns null when there are fewer than 3 data points or when MAD is 0.
+ * Returns null when there are fewer than 3 data points, when MAD is 0, or when
+ * no kept result beats the baseline in the configured direction.
  */
 export function computeConfidence(
   results: ReconstructedRun[],
@@ -75,7 +76,8 @@ export function computeConfidence(
     }
   }
 
-  if (bestKept === null || bestKept === baseline) return null;
+  // Only an improvement over the baseline in the configured direction earns a confidence score.
+  if (bestKept === null || !isBetter(bestKept, baseline, direction)) return null;
 
   return Math.abs(bestKept - baseline) / mad;
 }

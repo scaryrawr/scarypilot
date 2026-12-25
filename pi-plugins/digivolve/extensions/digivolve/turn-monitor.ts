@@ -269,7 +269,12 @@ function shellSegments(command: string): ShellSegment[] {
     }
 
     if (char === "\\" && next === "\n") index++;
-    else if (char === "\\" && ESCAPABLE.test(next)) {
+    else if (char === "#" && !started) {
+      // An unquoted word starting with # comments out the rest of the line.
+      const newline = command.indexOf("\n", index);
+
+      index = (newline === -1 ? command.length : newline) - 1;
+    } else if (char === "\\" && ESCAPABLE.test(next)) {
       word += command[++index];
       started = true;
     } else if (char === "'" || char === '"') {

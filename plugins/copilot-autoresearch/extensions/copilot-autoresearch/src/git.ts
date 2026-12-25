@@ -92,7 +92,10 @@ export async function gitStagedOutsideSession(
   workDir: string,
 ): Promise<{ staged: boolean; error: string | null }> {
   try {
-    const diff = await runShell(`git diff --cached --quiet -- . ${SESSION_EXCLUDES}`, {
+    // Keep runs `git add -A` over the whole repository, so inspect the index from its root.
+    const repoWide = SESSION_EXCLUDES.replaceAll(":(exclude,glob)", ":(top,exclude,glob)");
+
+    const diff = await runShell(`git diff --cached --quiet -- ':(top)' ${repoWide}`, {
       cwd: workDir,
       timeoutMs: 5_000,
     });

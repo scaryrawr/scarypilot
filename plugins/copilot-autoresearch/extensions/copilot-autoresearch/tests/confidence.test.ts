@@ -61,6 +61,22 @@ describe("findBaselineMetric / findBestMetric", () => {
 });
 
 describe("computeConfidence", () => {
+  it.each([
+    ["lower", [0, 1, 2]],
+    ["higher", [2, 1, 0]],
+  ] as const)(
+    "makes no %s-is-better claim when the best keep is worse than baseline",
+    (direction, metrics) => {
+      const results = [
+        run({ run: 1, metric: metrics[0], status: "discard" }),
+        run({ run: 2, metric: metrics[1], status: "discard" }),
+        run({ run: 3, metric: metrics[2], status: "keep" }),
+      ];
+
+      expect(computeConfidence(results, 0, direction)).toBeNull();
+    },
+  );
+
   it("returns null with fewer than 3 runs", () => {
     const results = [run({ metric: 100 }), run({ run: 2, metric: 90, status: "keep" })];
     expect(computeConfidence(results, 0, "lower")).toBeNull();

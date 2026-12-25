@@ -16,7 +16,12 @@ import {
 
 const REQUEST_TIMEOUT_MS = 300_000;
 
-const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// A flat class keeps validation linear; a repeated group overflows the regex stack on large images.
+const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
+
+function isBase64(value: string): boolean {
+  return value.length > 0 && value.length % 4 === 0 && BASE64_PATTERN.test(value);
+}
 
 export interface OmlxClientOptions {
   signal?: AbortSignal;
@@ -658,7 +663,7 @@ export class OmlxClient {
     }
 
     if (item.b64_json !== undefined) {
-      if (!item.b64_json || !BASE64_PATTERN.test(item.b64_json)) {
+      if (!isBase64(item.b64_json)) {
         throw new OmlxToolError(
           "INVALID_RESPONSE",
           `OMLX image data ${index} was not valid base64`,

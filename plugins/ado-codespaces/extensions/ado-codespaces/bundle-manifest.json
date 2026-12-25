@@ -2,8 +2,8 @@
   "version": 1,
   "inputs": {
     "extension.mjs": "f5fac73e0d348827c3757f7b4780bf90fb5e306d28be08400022a3054dc577eb",
-    "package-lock.json": "e55f30ab480b935f3ef2a74827a7c827bbdf92b5db9fc39d5e28cbfd815c8563",
-    "package.json": "f148c14a4a489f1514e0bf4647301d94e156b3f7cd27c576675bd493aa70bf09",
+    "package-lock.json": "33e4cf0df59f0d3c29aaf7934d33c5a575bac186efb2ff7d5031c3dc41603e34",
+    "package.json": "c3c67199045038985988fcd868e304a5e2c518d92d49dc6b65254654ddd8ebe5",
     "src/agent-event-inbox.ts": "cf9a64a9569c4bff28c786e1adbff45df4ec02b4e18275921e21b0034d325712",
     "src/extension.ts": "553ad9063c96164e8dae58e8b7e13f19028dc494abfa19bff599519c657318fc",
     "src/supervisor-client.ts": "4bfba46b50c96c6fa6c330d7f71383b082aa31116fbcbc1084c9b7c4d1b7cf61",

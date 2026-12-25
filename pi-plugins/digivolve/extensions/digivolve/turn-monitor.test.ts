@@ -224,6 +224,16 @@ describe("TurnMonitor", () => {
     expect(recovered("cd packages/a && npm test")).toBe(true);
   });
 
+  it("does not split commands inside shell comments", () => {
+    const monitor = new TurnMonitor();
+    monitor.start("Investigate the package.");
+    monitor.recordFailure("false # note; pytest ./package.json", "failed", cwd);
+    monitor.recordFailure("false # note; pytest ./package.json", "failed", cwd);
+    monitor.recordSuccess("true # note; pytest ./package.json", cwd);
+
+    expect(monitor.hasEvidence).toBe(false);
+  });
+
   it("does not split commands at quoted shell operators", () => {
     const monitor = new TurnMonitor();
     monitor.start("Investigate the package.");

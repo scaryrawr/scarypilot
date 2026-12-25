@@ -174,7 +174,10 @@ export function proposedChanges(toolName, args) {
 // Like apply_patch, each hunk is searched from where the previous one ended; a hunk with no
 // match past that point is searched from the top so out-of-order hunks still resolve.
 function locate(lines, fragment, { anchors = [], endOfFile = false } = {}, from = 0) {
-  if (fragment.length === 0) throw new Error("edit has no matching context");
+  const end = lines.at(-1) === "" ? lines.length - 1 : lines.length;
+
+  // apply_patch appends a hunk without old lines at the end of the file, before its final newline.
+  if (fragment.length === 0) return end;
 
   let matches = [];
 
@@ -183,8 +186,6 @@ function locate(lines, fragment, { anchors = [], endOfFile = false } = {}, from 
   }
 
   if (endOfFile) {
-    const end = lines.at(-1) === "" ? lines.length - 1 : lines.length;
-
     matches = matches.filter((index) => index + fragment.length === end);
   }
 

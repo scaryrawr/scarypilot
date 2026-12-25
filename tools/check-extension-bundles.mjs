@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { EOL } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
 import { hashBundleFile } from "./bundle-hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -19,8 +19,31 @@ const extensions = [
 
 const importKinds = new Set(["import-statement", "dynamic-import"]);
 
+// Package builds install only their own dependencies, so prefer the caller's esbuild over the repository's.
+export async function loadEsbuild(directories = [process.cwd(), root]) {
+  for (const directory of directories) {
+    let resolved;
+
+    try {
+      resolved = createRequire(path.join(directory, "package.json")).resolve("esbuild");
+    } catch (error) {
+      if (error?.code !== "MODULE_NOT_FOUND") throw error;
+
+      continue;
+    }
+
+    return import(pathToFileURL(resolved).href);
+  }
+
+  throw new Error(
+    `esbuild is required to scan bundle imports; install it in ${directories.join(" or ")}`,
+  );
+}
+
 // Parses with esbuild so comments, strings, templates, and regexes never look like imports.
-export async function importSpecifiers(source) {
+export async function importSpecifiers(source, esbuild) {
+  const { build } = esbuild ?? (await loadEsbuild());
+
   const result = await build({
     stdin: { contents: source, sourcefile: "bundle.mjs", loader: "js" },
     bundle: true,

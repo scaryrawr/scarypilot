@@ -155,6 +155,26 @@ test("the validator script is not the recovery target", async () => {
   );
 });
 
+test("shell comments do not start a validator segment", async () => {
+  const { run } = await session();
+  await run("UserPromptSubmit", { prompt: "Inspect the notes" });
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await run("PostToolUse", {
+      tool_name: "Bash",
+      tool_input: { command: "false # note; pytest ./tests" },
+      tool_response: { exit_code: 1, stderr: "failed" },
+    });
+  }
+
+  await run("PostToolUse", {
+    tool_name: "Bash",
+    tool_input: { command: "true # note; pytest ./tests" },
+    tool_response: { exit_code: 0 },
+  });
+  assert.deepEqual(await run("Stop"), {});
+});
+
 test("quoted shell operators do not start a validator segment", async () => {
   const { run } = await session();
   await run("UserPromptSubmit", { prompt: "Inspect the notes" });

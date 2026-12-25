@@ -515,6 +515,44 @@ describe("anti-slop preToolUse guard", () => {
     ]);
   });
 
+  it("appends add-only patch hunks at the end of the file like apply_patch", async () => {
+    const appended = (text, rows) =>
+      projectedEdit(
+        { hunks: [{ rows: rows.map((line) => ({ kind: "+", text: line })) }] },
+        text,
+        "pre",
+        false,
+      );
+
+    const newline = appended("const a = 1;\n", ["const b = 2;"]);
+
+    assert.equal(newline.text, "const a = 1;\nconst b = 2;\n");
+    assert.deepEqual([...newline.touched], [2]);
+    assert.equal(appended("const a = 1;", ["const b = 2;"]).text, "const a = 1;\nconst b = 2;");
+
+    const cwd = await workspace();
+    await mkdir(path.join(cwd, "src"), { recursive: true });
+    await writeFile(path.join(cwd, "src/append.ts"), "export const a = 1;\n");
+
+    for (const footer of [[], ["*** End of File"]]) {
+      const result = await guard(
+        event(cwd, "apply_patch", {
+          input: [
+            "*** Begin Patch",
+            "*** Update File: src/append.ts",
+            "@@",
+            "+export const b = input as unknown as number;",
+            ...footer,
+            "*** End Patch",
+          ].join("\n"),
+        }),
+      );
+
+      assert.equal(result.permissionDecision, "deny");
+      assert.match(result.permissionDecisionReason, /chained-assertion/);
+    }
+  });
+
   it("resolves repeated patch context with @@ anchors and end-of-file markers", async () => {
     const cwd = await workspace();
     await mkdir(path.join(cwd, "src"), { recursive: true });

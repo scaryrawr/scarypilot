@@ -200,10 +200,38 @@ describe("executeImage", () => {
     );
   });
 
+  it("saves multi-megabyte base64 image data", async () => {
+    const root = await workspace();
+    const image = Buffer.alloc(8 * 1024 ** 2 + 1, 7);
+    const output = path.join(root, "large.png");
+
+    await executeImage(
+      { prompt: "a fox", model: "image-model", output },
+      {
+        environment: { OMLX_BASE_URL: "http://omlx.test" },
+        fetchImplementation: async (input: string | URL | Request) =>
+          String(input).endsWith("/v1/models/status")
+            ? Response.json({
+                models: [{ id: "image-model", model_type: "image", capabilities: ["generation"] }],
+              })
+            : Response.json({ data: [{ b64_json: image.toString("base64") }] }),
+      },
+    );
+
+    assert.deepEqual(await readFile(output), image);
+  });
+
   it("rejects image responses without decodable image data", async () => {
     const root = await workspace();
 
-    for (const [index, item] of [{}, { b64_json: "YWJj!!!!" }, { b64_json: "" }].entries()) {
+    for (const [index, item] of [
+      {},
+      { b64_json: "YWJj!!!!" },
+      { b64_json: "" },
+      { b64_json: "YWJ" },
+      { b64_json: "YW=j" },
+      { b64_json: "Y===" },
+    ].entries()) {
       const output = path.join(root, `fox-${index}.png`);
 
       await rejectsWithCode(

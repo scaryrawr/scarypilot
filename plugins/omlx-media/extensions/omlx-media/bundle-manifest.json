@@ -16,7 +16,7 @@
     "src/media-domain.ts": "9ee1e0349b840e51b3ede557e619a3c90e3b16e3810839d1a00cc4cf01f7d12e",
     "src/media-io.ts": "1af98dce38f5defd9986742259add3fd1879451bbc79adb858aa6faebfddb86a",
     "src/media.ts": "ecc665043689a0b8199f9b0082d0bb821b25dea458c29487e270b84d247519ee",
-    "src/omlx-client.ts": "b1495ce4186d4075d0268df02090bdf7a4bd5450bacd6df851c863e0661d85f6",
+    "src/omlx-client.ts": "edbd7f016880af64ba35d658ef4d93f68adaf57825b6941954f9ed30c1323fd0",
     "src/prepare-frames.ts": "d27666a0e07567f5068f305ebf8807b1b9532c78317c25e5b28bf40c1dae5ebf",
     "src/prepare-recording.ts": "22061188c3d3c3da65d3e8b5f4c4b59b530e7950e14ca0b3e003822313b0a80a",
     "src/tool-schemas.ts": "5a419c293fbfc2f5fbe15654195bfbef450446e47631175f76956dbd79f63ce3",
@@ -24,8 +24,8 @@
     "tsdown.config.mjs": "30770ab7eb42af18fda02cc2302313c70aaccc1d7849edf5ea21ef3414ebe53f"
   },
   "outputs": {
-    "dist/extension.mjs": "9ac85c299eedd1190abb251f09c0b38a22eccbcbae3d0fa5fc5d86009ba8ef7c",
-    "dist/media.mjs": "cf3fdff54aa533c0ca54f238e47135609246c91d236456225dfc859e647a657e",
-    "dist/prepare-frames-KyKJk-Ke.mjs": "bd8f98225211cd49d4d27ec3eaa7ff97896d12ed1224772cb10414728681b744"
+    "dist/extension.mjs": "8575226eca46090ebb2b6df0fddb2b657e54979d1c2d34f5b693d7b3755804a1",
+    "dist/media.mjs": "bdf03de3310ecfcba3d6eeda1c19e4e08df7d96b469eb7c656d8f9fa449009b2",
+    "dist/prepare-frames-DcBW7p5J.mjs": "84376892b5d3dceede8eb8f41c16e8aeb5ebeaeba1a536f9aa20773bd286260b"
   }
 }

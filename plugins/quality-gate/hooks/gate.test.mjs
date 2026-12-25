@@ -586,6 +586,21 @@ test("TypeScript compiler scripts are selected only when they cannot emit", () =
     undefined,
     "a response file hides its options",
   );
+
+  for (const [name, script] of [
+    ["tsc-env-flags", "tsc --noEmit $TSC_FLAGS"],
+    ["tsc-braced-flags", "tsc --noEmit ${TSC_FLAGS}"],
+    ["tsc-command-flags", "tsc --noEmit $(cat flags.txt)"],
+    ["tsc-backtick-flags", "tsc --noEmit `cat flags.txt`"],
+    ["tsc-windows-flags", "tsc --noEmit %TSC_FLAGS%"],
+  ]) {
+    assert.equal(
+      typecheckFor(name, script, silent),
+      undefined,
+      `${script} expands to options the gate cannot see`,
+    );
+  }
+
   assert.equal(
     typecheckFor("tsc-extends-cycle", "tsc", {
       "tsconfig.json": '{ "extends": "./tsconfig.json" }',
@@ -815,6 +830,7 @@ test("configuration is validated and defaulted", () => {
     enabled: true,
     max_blocks: 3,
     timeout_sec: 60,
+    defer_on_concurrent_edits: false,
     checks: [
       {
         name: "lint",
@@ -833,6 +849,7 @@ test("configuration is validated and defaulted", () => {
     { max_blocks: 0 },
     { timeout_sec: 0 },
     { timeout_sec: 101 },
+    { defer_on_concurrent_edits: "yes" },
     { checks: [{ name: "a", command: "x", scope: "both" }] },
     { checks: [{ name: "a", command: "x", suffixes: ["src/index.ts"] }] },
   ]) {
@@ -1097,6 +1114,7 @@ test("files edited while checks run allow the stop without charging the budget",
   const directory = configure(repository("concurrent", { "app.ts": "export const one = 1;\n" }), {
     checks: [{ name: "lint", command: edit }],
     max_blocks: 1,
+    defer_on_concurrent_edits: true,
   });
 
   const dataRoot = path.join(workspace, "data-concurrent");
@@ -1115,6 +1133,21 @@ test("files edited while checks run allow the stop without charging the budget",
 
   assert.equal(settled.block, true, "a quiet tree is judged normally");
   assert.equal(settled.blocks, 1, "the unsettled stop did not spend the budget");
+});
+
+test("a configured check that edits a changed file and fails still blocks", () => {
+  const edit = `node -e "require('fs').appendFileSync('app.ts','// touched\\n');process.exit(1)"`;
+
+  const directory = configure(repository("self-edit", { "app.ts": "export const one = 1;\n" }), {
+    checks: [{ name: "lint", command: edit }],
+  });
+
+  write(directory, { "app.ts": "export const one = 2;\n" });
+
+  const verdict = stop(directory, { dataRoot: path.join(workspace, "data-self-edit") });
+
+  assert.equal(verdict.block, true);
+  assert.equal(verdict.unsettled, undefined);
 });
 
 test("fail-open verdicts explain themselves on stderr", () => {
