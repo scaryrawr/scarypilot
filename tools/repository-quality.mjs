@@ -10,8 +10,14 @@ import {
 
 const root = path.resolve(import.meta.dirname, "..");
 
+let watched;
+
+// Watches only the files already changed at the first snapshot; a file that starts changing
+// mid-run is not evidence about the files the checks judged.
 export function changedFilesSnapshot() {
-  return changeToken(root, changedPaths(root));
+  watched ??= changedPaths(root);
+
+  return changeToken(root, watched);
 }
 
 export function checkRepositoryQuality(names = [], run = runChecks, settle = null) {

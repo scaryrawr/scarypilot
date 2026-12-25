@@ -201,9 +201,11 @@ the required status checks in the repository ruleset to match.
 Copilot's repository `agentStop` hook shares `.quality-gate.json` and the portable
 runner from the [quality-gate plugin](./plugins/quality-gate/README.md): formatting
 against the local `main` branch, repository lint, and tests. The repository adapter
-runs every configured check on every stop attempt, including repair turns with
-`stop_hook_active` set. Unlike the plugin's bounded, fail-open policy, it blocks on
-failures, unavailable tools, invalid or disabled configuration, and timeouts;
+runs every configured check on every top-level stop attempt, including repair turns with
+`stop_hook_active` set; subagent stops are left to the parent. Unlike the plugin's
+bounded, fail-open policy, it blocks on failures, unavailable tools, invalid or disabled
+configuration, and timeouts. Because this repository sets `defer_on_concurrent_edits`, an
+ordinary failure is judged at a later stop when already-changed files move during the run;
 `max_blocks` and `QUALITY_GATE_DISABLE` do not bypass this repository hook.
 Copilot itself has an eight-continuation safety cap that repository hooks cannot
 override.
