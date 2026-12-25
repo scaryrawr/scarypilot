@@ -57,6 +57,10 @@ test("credential assignments with suffixes skip shadow and assisted inference", 
       "curl --user=demo:synthetic https://example.test",
       "curl --proxy-user demo:synthetic https://example.test",
       "curl -Udemo:synthetic https://example.test",
+      "curl -H 'Cookie: session=synthetic' https://example.test",
+      "curl --header 'X-Custom: synthetic' https://example.test",
+      "wget --header='cOoKiE: session=synthetic' https://example.test",
+      "http https://example.test Cookie:session=synthetic",
     ]) {
       await review(shell(command));
     }
