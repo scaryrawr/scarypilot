@@ -37,5 +37,7 @@ export async function fetchModelCatalog<Schema extends TSchema>(
 
 /** A server-reported context length, or undefined when it is missing, invalid, or non-positive. */
 export function positiveLength(value: number | undefined): number | undefined {
-  return value !== undefined && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined;
+  return value !== undefined && Number.isFinite(value) && value >= 1
+    ? Math.floor(value)
+    : undefined;
 }

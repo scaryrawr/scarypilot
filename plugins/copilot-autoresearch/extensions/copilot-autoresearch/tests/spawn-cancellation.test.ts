@@ -33,6 +33,25 @@ const directories: string[] = [];
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Linux leaves orphans as zombies until init reaps them; a zombie no longer runs. */
+function isLive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+
+  if (process.platform !== "linux") return true;
+
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+
+    return stat.slice(stat.lastIndexOf(")") + 1).trim()[0] !== "Z";
+  } catch {
+    return false;
+  }
+}
+
 const quote = (text: string) => `'${text.replace(/'/g, "'\\''")}'`;
 
 async function cleanKnownPid(pid: number) {
@@ -420,7 +439,33 @@ sleep 10`,
       expect(result.killed).toBe(true);
       const worker = Number(readFileSync(path.join(directory, "worker"), "utf8"));
       expect(worker).toBeGreaterThan(0);
-      expect(() => process.kill(worker, 0)).toThrow();
+      expect(isLive(worker)).toBe(false);
     }, 15_000);
+
+    it.each([
+      ["linux", "rejects"],
+      ["darwin", "resolves"],
+    ] as const)(
+      "on %s, an EPERM group probe %s the timeout",
+      async (platform, outcome) => {
+        // Linux EPERM means an unsignalable member remains; macOS also uses it for our own zombies.
+        const control: ProcessControl = {
+          platform,
+          kill: (pid, signal) => {
+            if (pid < 0 && signal === 0)
+              throw Object.assign(new Error("Operation not permitted"), { code: "EPERM" });
+
+            return process.kill(pid, signal);
+          },
+          spawn,
+        };
+
+        const pending = run("sleep 10", { timeoutMs: 50, processControl: control });
+
+        if (outcome === "rejects") await expect(pending).rejects.toThrow(ProcessTerminationError);
+        else expect((await pending).killed).toBe(true);
+      },
+      15_000,
+    );
   },
 );

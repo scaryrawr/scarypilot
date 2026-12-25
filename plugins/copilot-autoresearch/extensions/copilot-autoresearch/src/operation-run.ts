@@ -95,6 +95,7 @@ export async function runExperiment(
       signal,
       maxBytes: STREAM_MAX_BYTES,
       maxLines: STREAM_MAX_LINES,
+      primaryMetric: state.metricName,
       onTick: ctx.progress
         ? (elapsedMs, tail) => {
             const latest = latestOutputLine(tail);
@@ -219,7 +220,7 @@ export async function runExperiment(
 
     if (result.metricLimitReached)
       lines.push(
-        `⚠️ Metric limit reached: kept the first ${MAX_METRIC_NAMES} metric names; later new names were ignored.`,
+        `⚠️ Metric limit reached: kept ${MAX_METRIC_NAMES} metric names, always including ${state.metricName}; later new names were ignored.`,
       );
     const secondaryJson = secondary.map(([k, v]) => `"${k}": ${v}`).join(", ");
     lines.push(

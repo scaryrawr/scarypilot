@@ -137,6 +137,21 @@ test("failures found while changed files are still moving wait for a later stop"
   const shared = checkRepositoryQuality(["format"], (_cwd, checks) => failed(checks));
 
   assert.equal(shared.decision, "block", "the OpenCode runner never defers failures");
+
+  for (const outcome of [
+    (checks) => ({ ...passed(checks), results: [{ ...checks[0], status: "unavailable" }] }),
+    () => ({ status: "timeout", results: [], failures: [] }),
+  ]) {
+    const moving = ["before", "after"];
+
+    const blocked = checkStop(
+      {},
+      (_cwd, checks) => outcome(checks),
+      () => moving.shift(),
+    );
+
+    assert.equal(blocked.decision, "block", "checks that could not run are never deferred");
+  }
 });
 
 test("configured command emits blocking JSON for invalid input", () => {

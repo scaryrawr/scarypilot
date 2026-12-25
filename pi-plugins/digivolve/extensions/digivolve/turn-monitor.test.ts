@@ -192,6 +192,20 @@ describe("TurnMonitor", () => {
     expect(monitor.hasEvidence).toBe(false);
   });
 
+  it("does not use the validator script as the recovery target", () => {
+    const recovered = (success: string): boolean => {
+      const monitor = new TurnMonitor();
+      monitor.start("Validate the change.");
+      monitor.recordFailure("node scripts/check.mjs ./a.json --bad", "Usage: check [options]", cwd);
+      monitor.recordSuccess(success, cwd);
+
+      return monitor.hasEvidence;
+    };
+
+    expect(recovered("node scripts/check.mjs ./b.json")).toBe(false);
+    expect(recovered("node scripts/check.mjs ./a.json")).toBe(true);
+  });
+
   it("takes the target only from the validator segment", () => {
     const recovered = (success: string): boolean => {
       const monitor = new TurnMonitor();

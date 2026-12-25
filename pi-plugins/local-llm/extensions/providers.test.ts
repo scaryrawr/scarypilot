@@ -99,7 +99,7 @@ it.each([
     factory: lmstudio,
     payload: {
       models: [
-        { key: "chat", type: "llm", max_context_length: 0 },
+        { key: "chat", type: "llm", max_context_length: 0.5 },
         { key: "embed", type: "embedding" },
         { key: "tiny", max_context_length: 3 },
       ],
@@ -109,7 +109,7 @@ it.each([
     factory: geniex,
     payload: {
       data: [
-        { id: "chat", context_length: 0 },
+        { id: "chat", context_length: 0.5 },
         { id: "tiny", context_length: 3 },
       ],
     },

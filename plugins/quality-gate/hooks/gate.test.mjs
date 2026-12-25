@@ -566,6 +566,21 @@ test("TypeScript compiler scripts are selected only when they cannot emit", () =
     "named inputs ignore the config's noEmit",
   );
 
+  for (const [name, script] of [
+    ["tsc-cmd", "tsc.cmd -p tsconfig.json"],
+    ["tsc-bin-cmd", "node_modules\\.bin\\tsc.cmd"],
+    ["tsc-node-lib", "node node_modules/typescript/lib/tsc.js"],
+    ["tsc-node-internal", "node ./node_modules/typescript/lib/_tsc.js"],
+    ["tsc-node-bin", "node node_modules/typescript/bin/tsc"],
+    ["vue-tsc-node", "node node_modules/vue-tsc/bin/vue-tsc.js"],
+  ]) {
+    assert.equal(typecheckFor(name, script, emitting), undefined, `${script} can emit`);
+  }
+
+  assert.ok(
+    typecheckFor("tsc-node-noemit", "node node_modules/typescript/lib/tsc.js --noEmit", emitting),
+  );
+
   assert.equal(
     typecheckFor("tsc-response-file", "tsc --noEmit @args.txt", silent),
     undefined,

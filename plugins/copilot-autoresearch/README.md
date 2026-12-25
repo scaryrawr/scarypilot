@@ -65,7 +65,7 @@ tool names; the second copy will be rejected by Copilot CLI.
 **Tools**
 | Tool | Description |
 | --- | --- |
-| `init_experiment` | One-time session config — name, primary metric, unit, direction. Writes a config header to `.auto/log.jsonl`. |
+| `init_experiment` | One-time session config — name, primary metric, unit, direction. Writes a config header to `.auto/log.jsonl`. With automatic Git, refuses to start while changes outside session files are staged, because discard restores the index to `HEAD`. |
 | `run_experiment` | Runs any shell command, times wall-clock duration, captures output, parses `METRIC name=value` lines, retains overflow output in a bounded temporary file until the next run, and runs `.auto/checks.sh` after a passing benchmark when present. |
 | `log_experiment` | Records `keep` / `discard` / `crash` / `checks_failed`. On `keep`, auto-runs `git add -A && git commit`. On other statuses, auto-reverts code changes while preserving `.auto/**`. Computes a session confidence score after 3+ runs. |
 

@@ -81,6 +81,35 @@ export async function gitAutoCommit(
   }
 }
 
+const SESSION_EXCLUDES =
+  "':(exclude,glob)**/.auto' ':(exclude,glob)**/.auto/**' ':(exclude,glob)**/autoresearch.*' ':(exclude,glob)**/autoresearch.*/**'";
+
+/**
+ * Report staged changes outside session files. Discard restores the index to
+ * HEAD, so automatic mode starts only from an index that matches HEAD.
+ */
+export async function gitStagedOutsideSession(
+  workDir: string,
+): Promise<{ staged: boolean; error: string | null }> {
+  try {
+    const diff = await runShell(`git diff --cached --quiet -- . ${SESSION_EXCLUDES}`, {
+      cwd: workDir,
+      timeoutMs: 5_000,
+    });
+
+    if (diff.exitCode === 0) return { staged: false, error: null };
+
+    if (diff.exitCode === 1) return { staged: true, error: null };
+
+    return {
+      staged: false,
+      error: `git diff failed (exit ${diff.exitCode}): ${diff.combined.slice(0, 200)}`,
+    };
+  } catch (e) {
+    return { staged: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 /**
  * Revert experiment changes while preserving the current `.auto/` session
  * directory and legacy flat autoresearch files.
@@ -91,7 +120,7 @@ export async function gitRevertNonAutoresearch(
   try {
     const script = `
       set -e
-      git restore --source=HEAD --staged --worktree -- . ':(exclude,glob)**/.auto' ':(exclude,glob)**/.auto/**' ':(exclude,glob)**/autoresearch.*' ':(exclude,glob)**/autoresearch.*/**'
+      git restore --source=HEAD --staged --worktree -- . ${SESSION_EXCLUDES}
       git clean -fd -e '.auto' -e '**/.auto/**' -e 'autoresearch.*' -e '**/autoresearch.*/**' >/dev/null
     `;
 

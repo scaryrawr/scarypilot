@@ -103,6 +103,7 @@ function gitFixture(root: string) {
     `#!/usr/bin/env bash
 case "$*" in
   *"rev-parse --is-inside-work-tree") printf 'true\\n'; exit 0;;
+  *"diff --cached --quiet"*) exit 0;;
   *"ls-files --cached -z -- .auto/cli"*)
     if [ "$FIXTURE_TRACKED" = yes ]; then printf '.auto/cli.json\\0'; fi
     exit 0;;

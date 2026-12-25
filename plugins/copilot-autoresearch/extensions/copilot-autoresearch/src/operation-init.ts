@@ -8,6 +8,8 @@ import {
 } from "./paths.ts";
 import { ExperimentError, type InitArgs, type OperationContext } from "./operations.ts";
 import { appendJsonlEntry } from "./jsonl.ts";
+import { gitStagedOutsideSession } from "./git.ts";
+import { isGitRepo } from "./state.ts";
 
 export async function initExperiment(ctx: OperationContext, args: InitArgs): Promise<string> {
   if (!ctx.runtime.autoresearchMode) {
@@ -19,6 +21,18 @@ export async function initExperiment(ctx: OperationContext, args: InitArgs): Pro
 
   if (workDirError) throw new ExperimentError(`❌ ${workDirError}`);
   const workDir = resolveWorkDir(cwd);
+
+  if (ctx.git === "automatic" && (await isGitRepo(workDir))) {
+    const index = await gitStagedOutsideSession(workDir);
+
+    if (index.error) throw new ExperimentError(`❌ Cannot inspect the Git index: ${index.error}`);
+
+    if (index.staged) {
+      throw new ExperimentError(
+        "❌ Staged changes exist outside autoresearch session files. Automatic Git mode commits every change on keep and restores the index to HEAD on discard, so commit or unstage them before initializing.",
+      );
+    }
+  }
 
   const jsonlPath = autoresearchJsonlPath(workDir);
   const jsonlExists = fs.existsSync(jsonlPath);

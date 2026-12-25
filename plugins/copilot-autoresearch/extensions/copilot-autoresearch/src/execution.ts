@@ -106,8 +106,14 @@ export async function killTree(
   }
 }
 
-// macOS reports EPERM for a group whose only remaining members are our own unreaped zombies.
-const GONE_GROUP_CODES = new Set(["ESRCH", "EPERM"]);
+/**
+ * ESRCH means the group is gone. macOS also reports EPERM for a group whose only
+ * remaining members are our own unreaped zombies; elsewhere EPERM means a member
+ * still exists but cannot be signaled.
+ */
+function goneGroupCodes(platform: NodeJS.Platform): ReadonlySet<string> {
+  return new Set(platform === "darwin" ? ["ESRCH", "EPERM"] : ["ESRCH"]);
+}
 
 /** Poll the process group until it has no members or the deadline passes. */
 async function waitForGroupExit(
@@ -121,9 +127,12 @@ async function waitForGroupExit(
     try {
       control.kill(-pgid, 0);
     } catch (error) {
-      if (error instanceof Error && "code" in error && GONE_GROUP_CODES.has(String(error.code)))
-        return true;
-      throw error;
+      if (!(error instanceof Error) || !("code" in error)) throw error;
+
+      if (goneGroupCodes(control.platform).has(String(error.code))) return true;
+
+      if (error.code !== "EPERM") throw error;
+      // EPERM: a member we cannot signal still exists; keep waiting.
     }
 
     if (linuxGroupOnlyHasZombies(pgid, control)) return true;
@@ -147,7 +156,10 @@ async function terminateGroup(pid: number, control: ProcessControl): Promise<voi
   try {
     control.kill(-pid, "SIGKILL");
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && GONE_GROUP_CODES.has(String(error.code))))
+    if (
+      !(error instanceof Error && "code" in error) ||
+      !goneGroupCodes(control.platform).has(String(error.code))
+    )
       throw error;
   }
 

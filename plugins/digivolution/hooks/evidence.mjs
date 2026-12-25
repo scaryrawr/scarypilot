@@ -204,9 +204,11 @@ export function validationTarget(command, base, root) {
       continue;
     }
 
-    if (!isValidatorInvocation(words)) continue;
+    const operands = validatorOperands(words);
 
-    const candidates = pathCandidates(words);
+    if (!operands) continue;
+
+    const candidates = pathCandidates(operands);
 
     if (candidates.length === 0) return directory;
 
@@ -222,7 +224,11 @@ export function validationTarget(command, base, root) {
   return null;
 }
 
-function isValidatorInvocation(segment) {
+/**
+ * The operands a segment passes to a validator, after its executable, subcommand, module, or
+ * script; null when the segment merely mentions a validation word rather than invoking one.
+ */
+function validatorOperands(segment) {
   const words = segment.filter(Boolean);
 
   while (words.length > 0) {
@@ -240,27 +246,31 @@ function isValidatorInvocation(segment) {
   const [executable = "", ...args] = words;
   const name = path.posix.basename(executable.replaceAll("\\", "/")).toLowerCase();
 
-  if (VALIDATOR_TOOLS.has(name)) return true;
+  if (VALIDATOR_TOOLS.has(name)) return args;
 
   if (SUBCOMMAND_RUNNERS.has(name) || name.startsWith("gradle")) {
-    const subcommand = args.find((arg) => !arg.startsWith("-") && arg !== "run");
+    const subcommand = args.findIndex((arg) => !arg.startsWith("-") && arg !== "run");
 
-    if (subcommand && VALIDATION_WORD.test(subcommand)) return true;
+    if (subcommand !== -1 && VALIDATION_WORD.test(args[subcommand] ?? ""))
+      return args.slice(subcommand + 1);
   }
 
   if (INTERPRETERS.has(name)) {
-    if (args.includes("--test")) return true;
+    if (args.includes("--test")) return args;
 
-    const module = args[args.indexOf("-m") + 1];
+    const flag = args.indexOf("-m");
+    const module = args[flag + 1];
 
-    if (args.includes("-m") && module && /^(?:pytest|unittest|mypy|json\.tool)$/u.test(module))
-      return true;
+    if (flag !== -1 && module && /^(?:pytest|unittest|mypy|json\.tool)$/u.test(module))
+      return args.slice(flag + 2);
 
-    const script = args.find((arg) => !arg.startsWith("-"));
+    const script = args.findIndex((arg) => !arg.startsWith("-"));
 
-    if (script && !args.includes("-m") && !args.includes("-c") && !args.includes("-e"))
-      return VALIDATION_NAME.test(path.posix.basename(script));
+    if (script !== -1 && !args.includes("-m") && !args.includes("-c") && !args.includes("-e"))
+      return VALIDATION_NAME.test(path.posix.basename(args[script] ?? ""))
+        ? args.slice(script + 1)
+        : null;
   }
 
-  return executable.includes("/") && VALIDATION_NAME.test(name);
+  return executable.includes("/") && VALIDATION_NAME.test(name) ? args : null;
 }

@@ -429,13 +429,16 @@ describe("run_experiment output handling", () => {
       if (!tool.handler) throw new Error("run_experiment must define a handler");
 
       const result = await tool.handler(
-        { command: 'for i in $(seq 1 150); do echo "METRIC m$i=$i"; done' },
+        {
+          command: 'for i in $(seq 1 150); do echo "METRIC m$i=$i"; done; echo "METRIC metric=7"',
+        },
         invocation,
       );
 
       expect(result).toContain("Metric limit reached");
-      expect(result).toContain("m100=100");
-      expect(result).not.toContain("m101=");
+      expect(result).toContain("★ metric=7");
+      expect(result).toContain("m99=99");
+      expect(result).not.toContain("m100=");
 
       if (runtime.lastOutputPath) rmSync(runtime.lastOutputPath, { force: true });
     } finally {
@@ -482,6 +485,35 @@ describe("log_experiment automatic Git", () => {
 
   const head = (cwd: string) =>
     execSync("git rev-parse --short=7 HEAD", { cwd, encoding: "utf8" }).trim();
+
+  it("refuses automatic init while non-session changes are staged, keeping them staged", async () => {
+    const cwd = gitRepo();
+
+    try {
+      const runtime = defaultRuntimeState();
+      runtime.autoresearchMode = true;
+      const init = createInitTool({ cwdRef: createCwdRef(cwd), runtime, log: () => {} });
+
+      if (!init.handler) throw new Error("init_experiment must define a handler");
+      writeFileSync(path.join(cwd, "code.txt"), "user work\n");
+      execSync("git add code.txt", { cwd });
+
+      const result = await init.handler({ name: "x", metric_name: "time" }, invocation);
+
+      expect(result).toContain("Staged changes exist");
+      expect(existsSync(autoresearchJsonlPath(cwd))).toBe(false);
+      expect(execSync("git diff --cached --name-only", { cwd, encoding: "utf8" })).toBe(
+        "code.txt\n",
+      );
+
+      execSync("git commit -q -m user", { cwd });
+      expect(await init.handler({ name: "x", metric_name: "time" }, invocation)).toContain(
+        "✅ Experiment initialized",
+      );
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
 
   it("discards staged candidate changes so the next keep does not commit them", async () => {
     const cwd = gitRepo();

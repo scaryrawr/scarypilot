@@ -144,6 +144,17 @@ test("an explicit validator target is part of the recovery key", async () => {
   );
 });
 
+test("the validator script is not the recovery target", async () => {
+  assert.equal(
+    await usageRecovery("node scripts/check.mjs ./a.json --bad", "node scripts/check.mjs ./b.json"),
+    undefined,
+  );
+  assert.equal(
+    await usageRecovery("node scripts/check.mjs ./a.json --bad", "node scripts/check.mjs ./a.json"),
+    "block",
+  );
+});
+
 test("quoted shell operators do not start a validator segment", async () => {
   const { run } = await session();
   await run("UserPromptSubmit", { prompt: "Inspect the notes" });

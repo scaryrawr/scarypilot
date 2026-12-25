@@ -151,6 +151,31 @@ describe("TurnMonitor", () => {
     expect(monitor.claimReflection()).toBe(false);
   });
 
+  it("does not use the validator script as the recovery target", () => {
+    const recovered = (success: string): boolean => {
+      const monitor = new TurnMonitor();
+      monitor.start("Validate the change.");
+      monitor.recordFailure(
+        {
+          toolName: "bash",
+          toolArgs: { command: "node scripts/check.mjs ./a.json --bad" },
+          workingDirectory: cwd,
+        },
+        "Usage: check [options]",
+      );
+      monitor.recordSuccess({
+        toolName: "bash",
+        toolArgs: { command: success },
+        workingDirectory: cwd,
+      });
+
+      return monitor.claimReflection();
+    };
+
+    expect(recovered("node scripts/check.mjs ./b.json")).toBe(false);
+    expect(recovered("node scripts/check.mjs ./a.json")).toBe(true);
+  });
+
   it("takes the target only from the validator segment", () => {
     const recovered = (success: string): boolean => {
       const monitor = new TurnMonitor();

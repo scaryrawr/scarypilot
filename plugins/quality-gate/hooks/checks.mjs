@@ -461,8 +461,12 @@ function invocations(text) {
     .filter(Boolean);
 }
 
-const TYPESCRIPT_COMPILER = /(?:^|[\s/])(?:tsc|tsgo|vue-tsc)(?:$|\s)/;
-const COMPILER_NAME = /(?:^|\/)(?:tsc|tsgo|vue-tsc)$/;
+// Covers the bare command, Windows shims (`tsc.cmd`), and JS entry points run through node
+// (`node node_modules/typescript/lib/tsc.js`, `lib/_tsc.js`, `bin/tsc`, `vue-tsc/bin/vue-tsc.js`).
+const TYPESCRIPT_COMPILER =
+  /(?:^|[\s/\\])_?(?:tsc|tsgo|vue-tsc)(?:\.(?:cmd|exe|ps1|[cm]?js))?(?:$|\s)/i;
+
+const COMPILER_NAME = /(?:^|[/\\])_?(?:tsc|tsgo|vue-tsc)(?:\.(?:cmd|exe|ps1|[cm]?js))?$/i;
 const CHANGES_DIRECTORY = /^(?:cd|pushd)(?:$|\s)/;
 
 // Options that consume the next word, so it is not mistaken for a source file.

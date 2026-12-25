@@ -3,6 +3,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { EOL } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
 import { hashBundleFile } from "./bundle-hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -16,198 +17,35 @@ const extensions = [
   "plugins/omlx-decisions/extensions/omlx-decisions",
 ];
 
-const regexKeywords = new Set([
-  "await",
-  "case",
-  "delete",
-  "do",
-  "else",
-  "in",
-  "instanceof",
-  "new",
-  "of",
-  "return",
-  "throw",
-  "typeof",
-  "void",
-  "yield",
-]);
+const importKinds = new Set(["import-statement", "dynamic-import"]);
 
-const controlKeywords = new Set(["for", "if", "while", "with"]);
+// Parses with esbuild so comments, strings, templates, and regexes never look like imports.
+export async function importSpecifiers(source) {
+  const result = await build({
+    stdin: { contents: source, sourcefile: "bundle.mjs", loader: "js" },
+    bundle: true,
+    write: false,
+    metafile: true,
+    platform: "node",
+    format: "esm",
+    logLevel: "silent",
+    plugins: [
+      {
+        name: "external-imports",
+        setup(context) {
+          context.onResolve({ filter: /.*/ }, ({ kind, path: specifier }) =>
+            kind === "entry-point" ? undefined : { path: specifier, external: true },
+          );
+        },
+      },
+    ],
+  });
 
-// Yields code tokens only, so text inside comments, strings, templates, and regexes is never read as an import.
-function* tokens(source) {
-  const templateDepths = [];
-  const parens = [];
-  let depth = 0;
-  let previous;
-  let index = 0;
+  const imports = result.metafile.inputs["bundle.mjs"].imports.filter((entry) =>
+    importKinds.has(entry.kind),
+  );
 
-  const skipQuoted = (quote) => {
-    let value = "";
-
-    for (index++; index < source.length && source[index] !== quote; index++) {
-      if (source[index] === "\\") index++;
-
-      value += source[index];
-    }
-
-    index++;
-
-    return value;
-  };
-
-  const skipTemplateText = () => {
-    while (index < source.length) {
-      const char = source[index];
-
-      if (char === "\\") {
-        index += 2;
-      } else if (char === "`") {
-        index++;
-
-        return;
-      } else if (char === "$" && source[index + 1] === "{") {
-        index += 2;
-        templateDepths.push(depth);
-        depth++;
-
-        return;
-      } else {
-        index++;
-      }
-    }
-  };
-
-  const keyword = (token, words) =>
-    token?.type === "word" && !token.member && words.has(token.value);
-
-  const endsOperand = (token) =>
-    token !== undefined &&
-    (token.type !== "punctuator" ||
-      token.value === "]" ||
-      (token.value === ")" && !token.controlHeader)) &&
-    !keyword(token, regexKeywords);
-
-  const regexAllowed = () => {
-    if (previous === undefined) return true;
-
-    if (previous.type === "word") return keyword(previous, regexKeywords);
-
-    if (previous.type !== "punctuator") return false;
-
-    if (previous.value === ")") return previous.controlHeader;
-
-    return previous.value !== "]" && !previous.postfix;
-  };
-
-  while (index < source.length) {
-    const char = source[index];
-    const next = source[index + 1];
-
-    if (/\s/.test(char)) {
-      index++;
-    } else if (char === "/" && next === "/") {
-      index = source.indexOf("\n", index);
-
-      if (index === -1) index = source.length;
-    } else if (char === "/" && next === "*") {
-      const end = source.indexOf("*/", index + 2);
-
-      index = end === -1 ? source.length : end + 2;
-    } else if (char === '"' || char === "'") {
-      previous = { type: "string", value: skipQuoted(char) };
-      yield previous;
-    } else if (char === "`") {
-      index++;
-      skipTemplateText();
-      previous = { type: "template" };
-    } else if (char === "/" && regexAllowed()) {
-      let inClass = false;
-
-      for (index++; index < source.length; index++) {
-        const current = source[index];
-
-        if (current === "\\") index++;
-        else if (current === "[") inClass = true;
-        else if (current === "]") inClass = false;
-        else if (current === "/" && !inClass) break;
-      }
-
-      index++;
-
-      while (/[\w$]/.test(source[index] ?? "")) index++;
-
-      previous = { type: "regex" };
-    } else if (/[\w$]/.test(char)) {
-      const start = index;
-
-      while (/[\w$]/.test(source[index] ?? "")) index++;
-
-      previous = {
-        type: "word",
-        value: source.slice(start, index),
-        member: previous?.type === "punctuator" && previous.value === ".",
-      };
-      yield previous;
-    } else if ((char === "+" || char === "-") && next === char) {
-      index += 2;
-      previous = { type: "punctuator", value: char + char, postfix: endsOperand(previous) };
-      yield previous;
-    } else {
-      index++;
-
-      if (char === "(") {
-        parens.push(keyword(previous, controlKeywords));
-      } else if (char === ")") {
-        previous = { type: "punctuator", value: char, controlHeader: parens.pop() === true };
-        yield previous;
-        continue;
-      } else if (char === "{") {
-        depth++;
-      } else if (char === "}") {
-        depth--;
-
-        if (templateDepths.at(-1) === depth) {
-          templateDepths.pop();
-          skipTemplateText();
-          previous = { type: "template" };
-          continue;
-        }
-      }
-
-      previous = { type: "punctuator", value: char };
-      yield previous;
-    }
-  }
-}
-
-export function importSpecifiers(source) {
-  const specifiers = [];
-  const recent = [];
-
-  for (const token of tokens(source)) {
-    if (token.type === "string") {
-      const [before, keyword, paren] = recent.slice(-3);
-      const afterKeyword = (word, prior) => word?.type === "word" && prior?.value !== ".";
-
-      if (afterKeyword(paren, keyword) && /^(?:from|import)$/.test(paren.value)) {
-        specifiers.push(token.value);
-      } else if (
-        paren?.value === "(" &&
-        afterKeyword(keyword, before) &&
-        keyword.value === "import"
-      ) {
-        specifiers.push(token.value);
-      }
-    }
-
-    recent.push(token);
-
-    if (recent.length > 3) recent.shift();
-  }
-
-  return specifiers;
+  return [...new Set(imports.map((entry) => entry.path))].sort();
 }
 
 async function main() {
@@ -315,7 +153,7 @@ async function main() {
     for (const file of outputs.filter((entry) => entry.endsWith(".mjs"))) {
       const source = await readFile(file, "utf8");
 
-      for (const specifier of importSpecifiers(source)) {
+      for (const specifier of await importSpecifiers(source)) {
         if (
           !specifier.startsWith(".") &&
           !specifier.startsWith("node:") &&

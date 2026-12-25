@@ -44,8 +44,13 @@ export function checkRepositoryQuality(names = [], run = runChecks, settle = nul
   }
 
   // Opt-in for hosts that stop while background agents may still edit: the checks never write
-  // files, so changed files that moved during the run mean another writer is still editing.
-  if (settle && settle() !== before) {
+  // files, so changed files that moved during the run mean another writer is still editing. Only
+  // ordinary failures wait; a timeout or a missing tool says the checks could not run at all.
+  const judged =
+    outcome.status !== "timeout" &&
+    outcome.results.every((check) => check.status !== "unavailable");
+
+  if (settle && judged && settle() !== before) {
     console.error(
       "Repository checks ran while files were still changing; judging at a later stop.",
     );
