@@ -36,6 +36,17 @@
         "@types/node": "^24.0.0",
       },
     },
+    "opencode-plugins/permissions": {
+      "name": "@scarypilot/opencode-permissions",
+      "version": "0.2.0",
+      "dependencies": {
+        "@opencode/plugin": "2.4.3",
+        "@sinclair/typebox": "^0.34.41",
+      },
+      "devDependencies": {
+        "@types/node": "^24.0.0",
+      },
+    },
     "opencode-plugins/safari": {
       "name": "@scarypilot/opencode-safari",
       "version": "0.1.0",
@@ -568,6 +579,8 @@
     "@scarypilot/opencode-anti-slop": ["@scarypilot/opencode-anti-slop@workspace:opencode-plugins/anti-slop"],
 
     "@scarypilot/opencode-cua-driver": ["@scarypilot/opencode-cua-driver@workspace:opencode-plugins/cua-driver"],
+
+    "@scarypilot/opencode-permissions": ["@scarypilot/opencode-permissions@workspace:opencode-plugins/permissions"],
 
     "@scarypilot/opencode-safari": ["@scarypilot/opencode-safari@workspace:opencode-plugins/safari"],
 
