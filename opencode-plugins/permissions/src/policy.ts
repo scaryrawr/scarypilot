@@ -278,7 +278,14 @@ function shellWords(command: string, shell: "posix" | "windows" | "powershell") 
             command.slice(i + 1),
           );
 
-        if (code) {
+        if (next === "c" && command[i + 2] && command[i + 2] !== "'") {
+          const control = command.charCodeAt(i + 2) % 32;
+
+          if (control === 0) truncated = true;
+          else word += String.fromCharCode(control);
+
+          i += 2;
+        } else if (code) {
           const value = Number.parseInt(code[1] ?? code[2] ?? code[3] ?? code[4], code[2] ? 8 : 16);
 
           // Bash terminates only this quoted segment at the first NUL.
