@@ -494,6 +494,7 @@ class UrlParsingTests(unittest.TestCase):
             "git@ssh.dev.azure.com:v3/example/Project/repo",
             "ssh://git@ssh.dev.azure.com/v3/example/Project/repo",
             "ssh://git@ssh.dev.azure.com:v3/example/Project/repo",
+            "ssh://git@ssh.dev.azure.com:22/v3/example/Project/repo",
         ):
             with self.subTest(remote=remote):
                 self.assertEqual(make_pr.parse_azure_remote(remote), {

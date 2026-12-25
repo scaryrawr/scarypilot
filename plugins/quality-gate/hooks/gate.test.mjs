@@ -593,6 +593,7 @@ test("TypeScript compiler scripts are selected only when they cannot emit", () =
     ["tsc-command-flags", "tsc --noEmit $(cat flags.txt)"],
     ["tsc-backtick-flags", "tsc --noEmit `cat flags.txt`"],
     ["tsc-windows-flags", "tsc --noEmit %TSC_FLAGS%"],
+    ["tsc-comment", "tsc --noEmit # only check types"],
   ]) {
     assert.equal(
       typecheckFor(name, script, silent),
@@ -1145,6 +1146,21 @@ test("a configured check that edits a changed file and fails still blocks", () =
   write(directory, { "app.ts": "export const one = 2;\n" });
 
   const verdict = stop(directory, { dataRoot: path.join(workspace, "data-self-edit") });
+
+  assert.equal(verdict.block, true);
+  assert.equal(verdict.unsettled, undefined);
+});
+
+test("a discovered check that edits a changed file and fails still blocks", () => {
+  const edit = `node -e "require('fs').appendFileSync('app.ts','// snapshot\\n');process.exit(1)"`;
+  const directory = repository("discovered-self-edit", { "app.ts": "export const one = 1;\n" });
+
+  write(directory, {
+    "package.json": JSON.stringify({ scripts: { test: edit } }),
+    "app.ts": "export const one = 2;\n",
+  });
+
+  const verdict = stop(directory, { dataRoot: path.join(workspace, "data-discovered-self-edit") });
 
   assert.equal(verdict.block, true);
   assert.equal(verdict.unsettled, undefined);

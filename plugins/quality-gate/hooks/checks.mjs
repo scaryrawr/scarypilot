@@ -601,8 +601,9 @@ function configOption(file, name, ancestors = new Set()) {
 function compilerEmits(call, root, movedDirectory) {
   if (!TYPESCRIPT_COMPILER.test(call.replace(/["']/g, ""))) return false;
 
-  // Shell or cmd.exe substitution expands to arguments the gate cannot see.
-  if (/\$[\w{(]|`|%\w+%/.test(call)) return true;
+  // Shell or cmd.exe substitution expands to arguments the gate cannot see, and a shell comment
+  // hides which words are arguments.
+  if (/\$[\w{(]|`|%\w+%|(?:^|\s)#/.test(call)) return true;
 
   const words = (call.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((word) =>
     word.replace(/^(['"])(.*?)\1$/s, "$2"),
@@ -1289,12 +1290,11 @@ export function evaluateStop(
   if (outcome.status === "timeout")
     return allow("checks did not finish before the timeout", { incomplete: outcome.results });
 
-  // Discovered checks are selected only when they cannot write files, so an already-changed file
-  // that moves while they run means another writer, such as a background agent, is still editing.
-  // Its unfinished work is not this stop's failure: allow without charging the block budget or
-  // caching a verdict. A configured check may write files itself, so its run is only deferred
-  // when the configuration opts in.
-  const deferrable = !config?.checks || config.defer_on_concurrent_edits;
+  // When every check is read-only, an already-changed file that moves while they run means another
+  // writer, such as a background agent, is still editing. Its unfinished work is not this stop's
+  // failure: allow without charging the block budget or caching a verdict. Any check may write
+  // files itself (a test can update a snapshot), so only the configuration can vouch for that.
+  const deferrable = config?.defer_on_concurrent_edits === true;
 
   if (deferrable && !sweep && changeToken(root, paths) !== settled)
     return allow("files changed while checks ran; another agent may still be editing", {

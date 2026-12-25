@@ -41,7 +41,7 @@ Failures block the stop with a reason listing each check, its command, exit code
 
 Failures block the stop, and every other outcome allows it while explaining itself on stderr: invalid configuration, a sweep that ran out of time, skipped tools, a deliberate opt-out, and red checks released by the block budget are all reported instead of being hidden behind an empty `{}` verdict. Every stop attempt counts toward `max_blocks`, and edited content starts a fresh budget.
 
-The gate re-reads the size and modification time of the already-changed files after discovered checks finish. Discovery never selects checks that write files, so a change during the run means another writer is still editing, such as a background agent. That stop is allowed with the failures reported on stderr. It neither spends the block budget nor caches a verdict. Configured checks are not trusted the same way, because the change could be their own write: their failures block regardless unless `defer_on_concurrent_edits` is `true`.
+With `defer_on_concurrent_edits` set to `true`, the gate re-reads the size and modification time of the already-changed files after the checks finish. A change during the run means another writer is still editing, such as a background agent. That stop is allowed with the failures reported on stderr. It neither spends the block budget nor caches a verdict. The setting is off by default because a failing check, such as a test that updates a snapshot, could otherwise release the stop with its own write.
 
 ## Configuration
 
@@ -71,7 +71,7 @@ The gate re-reads the size and modification time of the already-changed files af
 | `checks[].empty_output_passes` | Fail on a zero exit with non-empty output, for tools such as `gofmt -l`. |
 | `max_blocks` | Blocked stops allowed for one set of changes before the stop is permitted with failures reported. Defaults to 3. |
 | `timeout_sec` | Total budget for one sweep, 1-100 seconds, default 60. The bundled host timeouts are 120 (Codex) and 130 (Copilot) seconds, so the configured budget always leaves room to return a verdict. |
-| `defer_on_concurrent_edits` | Set `true` only when every configured check is read-only, so a changed file moving during the sweep is treated as another writer's edit and the stop is allowed without charging the budget. Defaults to `false`, which blocks configured failures even when the files moved. |
+| `defer_on_concurrent_edits` | Set `true` only when every check is read-only, so a changed file moving during the sweep is treated as another writer's edit and the stop is allowed without charging the budget. Defaults to `false`, which blocks failures even when the files moved. |
 | `enabled` | Set `false` to leave the plugin installed and inactive. |
 
 Discovery without configuration:
