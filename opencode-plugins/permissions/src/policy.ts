@@ -341,7 +341,7 @@ function executable(words: string[]) {
   while (i < words.length) {
     const word = words[i++];
 
-    if (/^\w+=/u.test(word) || word === "&" || word === ".") continue;
+    if (/^\w+\+?=/u.test(word) || word === "&" || word === ".") continue;
 
     const name = word
       .replace(/^&/u, "")
@@ -599,7 +599,8 @@ function installVerb(manager: string, args: string[], index: number, globalInsta
       return (
         verb === "add" ||
         ((globalInstall || next !== undefined) &&
-          /^(?:install|i|in|ins|inst|insta|instal)$/u.test(verb))
+          (/^(?:install|i|in|ins|inst|insta|instal)$/u.test(verb) ||
+            (manager === "npm" && /^(?:isnt|isnta|isntal|isntall)$/u.test(verb))))
       );
     case "corepack":
       return verb === "install" && globalInstall;

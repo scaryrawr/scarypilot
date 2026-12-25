@@ -50,6 +50,13 @@ test("credential assignments with suffixes skip shadow and assisted inference", 
       "AWS_SECRET_ACCESS_KEY=synthetic-value aws sts get-caller-identity",
       "export SERVICE_TOKEN_PROD=synthetic",
       "API_KEY_BACKUP=synthetic make",
+      "TOKEN+=synthetic make",
+      "AWS_SECRET_ACCESS_KEY+=synthetic make",
+      "curl -u demo:synthetic https://example.test",
+      "curl -fsSuuser:synthetic https://example.test",
+      "curl --user=demo:synthetic https://example.test",
+      "curl --proxy-user demo:synthetic https://example.test",
+      "curl -Udemo:synthetic https://example.test",
     ]) {
       await review(shell(command));
     }

@@ -133,7 +133,14 @@ function classify(scores: Map<string, number>, threshold: number) {
 
 // Avoid forwarding obvious inline credentials. Shell text can still contain sensitive data.
 const credential =
-  /(?:authorization\s*:|\bbearer\s+|(?:password|passwd|token|api[_-]?key|secret|access[_-]?key|private[_-]?key|credential)(?:[_-][\w-]*)?["']?[=:\s]|:\/\/[^/\s]+@|-----BEGIN [\w ]*PRIVATE KEY)/iu;
+  /(?:authorization\s*:|\bbearer\s+|(?:password|passwd|token|api[_-]?key|secret|access[_-]?key|private[_-]?key|credential)(?:[_-][\w-]*)?["']?(?:\+=|[=:\s])|:\/\/[^/\s]+@|-----BEGIN [\w ]*PRIVATE KEY)/iu;
+
+const curlAuth =
+  /(?:^|[\s"'])(?:--(?:user|proxy-user|oauth2-bearer|pass|aws-sigv4|cookie)(?:[\s="']|$)|-[a-zA-Z]*[uUb])/u;
+
+function containsCredentials(command: string) {
+  return credential.test(command) || (/\bcurl\b/iu.test(command) && curlAuth.test(command));
+}
 
 export function configureReview(
   options: PluginOptions,
@@ -190,7 +197,7 @@ export function configureReview(
     if (
       started < retryAfter ||
       Buffer.byteLength(JSON.stringify(event.resources)) > 32 * 1024 ||
-      event.resources.some((command) => credential.test(command))
+      event.resources.some(containsCredentials)
     )
       return;
 
