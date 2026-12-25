@@ -193,6 +193,9 @@ test("explicit shell references to private dotenv files ask", () => {
   for (const command of [
     "cat '.env'",
     "cat $'.env'",
+    "cat $'.env\\0ignored'",
+    "cat $'.env\\x00ignored'",
+    "cat $'.e\\000ignored'nv",
     'cat $".env"',
     "cat $'\\x2eenv'",
     "cat $'\\056env'",
@@ -314,6 +317,7 @@ test("global and user-wide installs ask even with manifest checks disabled", () 
   for (const command of [
     "npm install -g",
     "npm install -gf",
+    "npm $'install\\0ignored' demo",
     "npm isnt demo",
     "npm isnta demo",
     "npm isntal demo",
@@ -489,6 +493,22 @@ test("workspace manifests use the workspace roots without local filesystem acces
       evaluate(event, policy);
       assert.equal(event.effect, expected, file);
     }
+  }
+});
+
+test("Machines asks for relative manifests when the active directory is unknown", () => {
+  const policy = { directory: process.cwd(), project: process.cwd(), machines: true };
+
+  for (const [file, expected] of [
+    ["linked/package.json", "ask"],
+    ["README.md", "allow"],
+    [path.resolve("package.json"), "allow"],
+    [path.join(tmpdir(), "package.json"), "allow"],
+  ]) {
+    const event = { action: "edit", resources: [file], effect: "allow" };
+
+    evaluate(event, policy);
+    assert.equal(event.effect, expected, file);
   }
 });
 

@@ -18,17 +18,17 @@ export default Plugin.define({
       ctx.experimental.generate.decisions(input, options),
     );
 
-    await ctx.permission.hook("evaluate", async (event) => {
-      evaluate(event, policy);
-      await review?.(event);
-    });
-
     // Machines can change the tool cwd independently of the plugin location.
     // The server SDK exposes the cd tool but not its per-step working directory.
     let machines = true;
 
     await ctx.tool.transform((editor) => {
       machines = editor.get("cd") !== undefined;
+    });
+
+    await ctx.permission.hook("evaluate", async (event) => {
+      evaluate(event, { ...policy, machines });
+      await review?.(event);
     });
 
     // The grep permission resource is the query, not the file being searched.

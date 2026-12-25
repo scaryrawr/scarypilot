@@ -210,6 +210,7 @@ function shellWords(command: string, shell: "posix" | "windows" | "powershell") 
   let word = "";
   let started = false;
   let quoted = false;
+  let truncated = false;
 
   function finish() {
     if (!started) return;
@@ -266,8 +267,12 @@ function shellWords(command: string, shell: "posix" | "windows" | "powershell") 
     }
 
     if (quote === "$'") {
-      if (char === "'") quote = "";
-      else if (char === "\\" && next) {
+      if (char === "'") {
+        quote = "";
+        truncated = false;
+      } else if (truncated) {
+        if (char === "\\" && next) i++;
+      } else if (char === "\\" && next) {
         const code =
           /^(?:x([\da-fA-F]{1,2})|([0-7]{1,3})|u([\da-fA-F]{1,4})|U([\da-fA-F]{1,8}))/u.exec(
             command.slice(i + 1),
@@ -276,7 +281,11 @@ function shellWords(command: string, shell: "posix" | "windows" | "powershell") 
         if (code) {
           const value = Number.parseInt(code[1] ?? code[2] ?? code[3] ?? code[4], code[2] ? 8 : 16);
 
-          word += String.fromCodePoint(Math.min(value, 0x10ffff));
+          // Bash terminates only this quoted segment at the first NUL.
+          const point = code[2] ? value % 256 : value;
+
+          if (point === 0) truncated = true;
+          else word += String.fromCodePoint(Math.min(point, 0x10ffff));
           i += code[0].length;
         } else word += command[++i];
       } else word += char;
@@ -640,6 +649,7 @@ interface EditPolicy {
   project: string;
   askManifests?: boolean;
   remote?: boolean;
+  machines?: boolean;
 }
 
 const temporary = [tmpdir()];
@@ -683,6 +693,8 @@ function reviewManifest(file: string, policy: EditPolicy) {
 
     const paths = /^[A-Za-z]:[/\\]|^\\\\/u.test(policy.directory) ? path.win32 : path.posix;
 
+    if (policy.machines && !paths.isAbsolute(file)) return true;
+
     if (
       !paths.isAbsolute(policy.directory) ||
       (paths === path.posix && path.win32.isAbsolute(file) && !file.startsWith("/"))
@@ -703,6 +715,8 @@ function reviewManifest(file: string, policy: EditPolicy) {
   }
 
   if (path.win32.isAbsolute(file) && !path.isAbsolute(file)) return named;
+
+  if (policy.machines && !path.isAbsolute(file)) return named;
 
   const absolute = canonical(path.resolve(policy.directory, file));
 

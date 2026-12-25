@@ -17,6 +17,8 @@ Use an interactive client without `--auto` if you want to review prompts yoursel
 
 ## What prompts
 
+When Machines exposes `cd`, the plugin cannot verify the active directory for relative manifest edits. Those edits prompt by default. Absolute paths still use the directory exemptions below.
+
 | Operation | Behavior |
 | --- | --- |
 | `bun add -d typescript`, `npm i lodash`, `pnpm --filter app add zod`, `yarn workspace web add react`, `cargo add serde` | Ask before execution. |
