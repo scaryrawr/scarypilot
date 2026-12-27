@@ -1,0 +1,86 @@
+{
+  "scope": "verification-skill extraction and Pstack compatibility publications",
+  "canonical_skill": "skills/verification-skill",
+  "publications": {
+    "standalone": "verification-skill create|maintain",
+    "pstack_copilot": "4.0.0-copilot.3",
+    "pstack_codex": "0.15.51-codex.3",
+    "legacy_names_preserved": ["create-verification-skill", "maintain-verification-skill"]
+  },
+  "offline_validation": {
+    "frontmatter": "passed",
+    "focused_tests": {
+      "command": "node --test tools/verification-skill.test.mjs external_plugins/pstack/tools/pstack-sync.test.mjs tools/skill-evals.test.mjs",
+      "status": "passed",
+      "tests": 38,
+      "coverage": "deterministic sync, stale/foreign-file rejection, symlink safety, CRLF comparison, attribution, upstream ownership, installed adapter paths, standalone references, and eval inventory"
+    },
+    "pstack_build": "passed",
+    "review_regressions": {
+      "command": "node --test external_plugins/pstack/tools/bundled-helpers.test.mjs tools/verification-skill.test.mjs external_plugins/pstack/tools/pstack-sync.test.mjs tools/skill-evals.test.mjs",
+      "status": "passed",
+      "tests": 47,
+      "coverage": "Trailing-slash root symlink rejection, destination file-type preflight before any writes, restored browser search state before proof capture, and the existing CRLF rebuild regression.",
+      "limitations": "Search example checked as a recipe and synchronized into Pstack; no actual Notes app is bundled or claimed driven. Model-backed evaluations remain not_run."
+    },
+    "pstack_bundle_freshness": "passed",
+    "portable_rebuild_regression": {
+      "command": "node --test external_plugins/pstack/tools/bundled-helpers.test.mjs tools/verification-skill.test.mjs",
+      "status": "passed",
+      "tests": 15,
+      "repair": "The CRLF rebuild fixture now mirrors the repository layout and includes canonical references. The portable workflow monitors canonical skill changes and runs migration tests on Linux and Windows.",
+      "limitations": "Local regression run passed; hosted checks were restarted after the repair. The original hosted failure was a missing fixture input, not a relaxed freshness requirement."
+    },
+    "pstack_upstream_sync_policy": "passed",
+    "repository_test_command": { "command": "bun run test", "status": "passed" },
+    "repository_lint": {
+      "command": "bun run lint",
+      "status": "passed",
+      "limitations": "Warnings remain in untouched Pstack statechart sources/tests; changed JavaScript passes targeted lint without findings."
+    },
+    "formatting_and_diff_whitespace": "passed"
+  },
+  "model_free_discovery": {
+    "opencode": {
+      "status": "passed",
+      "version": "2.6.7",
+      "project_skills": [
+        "create-verification-skill",
+        "maintain-verification-skill",
+        "verification-skill"
+      ],
+      "cli_builtin_skills": ["browser", "opencode", "report"],
+      "environment": "disposable Linux container, copied skill/resources only, no host mounts or source checkout, no credentials, network disabled",
+      "available_inference_models": 0,
+      "model_calls": 0,
+      "cleanup": "container removed",
+      "limitations": "Registry discovery and package paths only, not generated-app execution. Initial smoke assertion was corrected to distinguish native built-in skills from the three copied project skills."
+    },
+    "codex": {
+      "command": "node tools/smoke-codex-plugins.mjs",
+      "status": "passed",
+      "plugins_installed": 5,
+      "skills_discovered": 64,
+      "mcp_configurations_discovered": 1,
+      "environment": "isolated temporary CODEX_HOME",
+      "model_calls": 0,
+      "limitations": "Pstack native installation/discovery; not standalone Codex skill invocation or app-driving proof."
+    },
+    "copilot": "manifest and installed-layout tests passed; native model-backed invocation not_run"
+  },
+  "behavioral_evals": {
+    "canonical_task_cases": 6,
+    "canonical_trigger_cases": 8,
+    "legacy_adapter_task_cases": 2,
+    "execution": "not_run",
+    "grading": "not_run",
+    "reason": "Cases and dependency routing are inventoried. No model-backed execution was authorized for this different suite. Existing offline pilot policy does not admit it."
+  },
+  "coverage_review": {
+    "command": "node tools/skill-evals.mjs select --base main",
+    "structural_status": "passed",
+    "directly_changed_skills": "All three have cases_available, with no missing cases for the extraction's entry points.",
+    "shared_dependencies": "Canonical references and generated Pstack resources explicitly select both compatibility consumers.",
+    "limitations": "Shared policy/manifest inputs widen selection to existing suites; 48 other selected skills lack eval cases. Those broader behaviors were not claimed passed."
+  }
+}

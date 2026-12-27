@@ -5,6 +5,8 @@ on:
     paths:
       - ".github/workflows/pstack-portable.yml"
       - "external_plugins/pstack/**"
+      - "skills/verification-skill/**"
+      - "tools/verification-skill.test.mjs"
   workflow_dispatch:
   push:
     branches:
@@ -12,6 +14,8 @@ on:
     paths:
       - ".github/workflows/pstack-portable.yml"
       - "external_plugins/pstack/**"
+      - "skills/verification-skill/**"
+      - "tools/verification-skill.test.mjs"
 
 permissions:
   contents: read
@@ -35,7 +39,7 @@ jobs:
       - name: Check shared helper bundles and installed execution
         run: >-
           node external_plugins/pstack/build.mjs --check &&
-          node --test external_plugins/pstack/tools/bundled-helpers.test.mjs
+          node --test external_plugins/pstack/tools/bundled-helpers.test.mjs tools/verification-skill.test.mjs
       - name: Check portable artifact validation and confinement
         run: >-
           node --test

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "source": "skills/verification-skill",
+  "files": {
+    "LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
+    "NOTICE.md": "86cac9df1970fefd2340472ed511c8f6e9f85e5ee0d8c7b735f6f2aa51a1e011",
+    "README.md": "2c8124fe4a4cecabef24c77e3dfbf81a528416df5fb13638da5fd7d2f2ab1e38",
+    "references/common.md": "88fd08be967b4fe5af7996d2f5d688858e3ed6410fc9e29d9dad8a1abe29933a",
+    "references/create.md": "278dbfb30739fe4cdda0b202c7bf0cb0631f14a448823a8028d03bce5ad5ee23",
+    "references/feature-map-example/create-note.md": "644a44c74f35d38c2feb7cd05a0121fdebbb623e8dc376c185b565a581d1ccf7",
+    "references/feature-map-example/README.md": "896196c89d34b957253ad13b67b54e1ede65baa92450591a45ee12e029ac1bf2",
+    "references/feature-map-example/search.md": "496705860697c9520a719ea42b32561af396deff7377c8c530c374896b387225",
+    "references/maintain.md": "2c64b9305d4e31c68323a2d8018c8e02cafabc75e52b639e0e3fefaf6d4b3fbe"
+  }
+}

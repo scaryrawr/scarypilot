@@ -3,6 +3,22 @@
   "execution": "approval-required",
   "sharedDependencies": [
     {
+      "source": "skills/verification-skill/",
+      "consumers": [
+        "external_plugins/pstack/skills/create-verification-skill",
+        "external_plugins/pstack/skills/maintain-verification-skill"
+      ],
+      "reason": "Both Pstack compatibility entry points consume bundled resources generated from the canonical verification-skill workflows."
+    },
+    {
+      "source": "external_plugins/pstack/docs/verification/",
+      "consumers": [
+        "external_plugins/pstack/skills/create-verification-skill",
+        "external_plugins/pstack/skills/maintain-verification-skill"
+      ],
+      "reason": "Generated verification references and notices are runtime inputs to the legacy Pstack entry points."
+    },
+    {
       "source": "external_plugins/pstack/skills/",
       "consumers": ["external_plugins/pstack/skills/"],
       "reason": "Pstack skills and playbooks route to sibling skills."

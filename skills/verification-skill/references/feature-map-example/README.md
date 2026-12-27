@@ -1,5 +1,9 @@
 # Notes verification map
 
+Worked example only: these commands describe an illustrative Notes app, not
+executables or services bundled with the verification-skill generator. Replace
+them with observed commands and entry points from the target project.
+
 This directory is the maintained source for verifying the user-facing behavior of Notes. Read the index before driving the app, then use the matching feature file as the recipe.
 
 ## Baseline preconditions

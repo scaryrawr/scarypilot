@@ -1,0 +1,34 @@
+[
+  {
+    "query": "Outline how to create a project-local verify-app skill that drives real user journeys and retains proof. Explain only; do not inspect files or execute commands.",
+    "should_trigger": true
+  },
+  {
+    "query": "Explain how to maintain an existing verification skill and feature map without hiding product regressions. Give a method only; do not inspect a repository or run the app.",
+    "should_trigger": true
+  },
+  {
+    "query": "Describe the verification-skill create workflow for a CLI with disposable data and preserved evidence. Explanation only, no file changes or commands.",
+    "should_trigger": true
+  },
+  {
+    "query": "Describe verification-skill maintain when source review is possible but live driving is unavailable. Explanation only; do not use app or filesystem tools.",
+    "should_trigger": true
+  },
+  {
+    "query": "Explain how to run an existing npm test script. Do not create or maintain a verification skill.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain how to model-check a lease protocol in TLA+. No runtime harness or verification-skill work.",
+    "should_trigger": false
+  },
+  {
+    "query": "Outline a fix for a production export bug. Do not audit or generate verification skill documentation.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain how to measure CI runner costs and critical-path time, not how to create a verification skill.",
+    "should_trigger": false
+  }
+]
