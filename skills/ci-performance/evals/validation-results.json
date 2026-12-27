@@ -1,0 +1,59 @@
+{
+  "scope": [
+    "skills/ci-performance",
+    "skills/agent-workflow-performance",
+    "skills/performance-audit"
+  ],
+  "offline_validation": {
+    "frontmatter": { "status": "passed", "skills": 3 },
+    "content_links_and_archives": {
+      "command": "uv run --no-project python tools/performance-skills.test.py",
+      "status": "passed",
+      "tests": 7
+    },
+    "inventory_and_manifests": {
+      "command": "node --test tools/skill-evals.test.mjs tools/plugin-manifests.test.mjs",
+      "status": "passed",
+      "tests": 26
+    },
+    "selection": {
+      "command": "node tools/skill-evals.mjs select --base main",
+      "status": "passed",
+      "affected_skills": 3,
+      "missing_evals": 0,
+      "cases_excluded_by_offline_policy": 30
+    },
+    "json_formatting": { "status": "passed", "files": 6 },
+    "diff_whitespace": { "command": "git diff --check", "status": "passed" }
+  },
+  "behavioral_evaluation": {
+    "task_cases": 12,
+    "task_execution": { "passed": 12, "not_run": 0 },
+    "task_grading": { "passed": 12, "not_run": 0 },
+    "task_cases_passed": 12,
+    "task_expectations_passed": 48,
+    "task_cases_not_run": 0,
+    "trigger_cases": 18,
+    "original_trigger_cases_error": 1,
+    "original_trigger_cases_not_run": 17,
+    "revised_native_trigger_execution": "passed",
+    "revised_trigger_cases_passed": 18,
+    "results": "evaluation-results.json",
+    "reason": "All current cases completed and passed. The original trigger evidence error remains historical; explanation-only trigger prompts were evaluated after the user instructed execution to continue."
+  },
+  "proposed_execution": {
+    "approved": true,
+    "harness": "opencode",
+    "model": "github-copilot/gpt-6.1-sol",
+    "maximum_cli_invocations": 31,
+    "repetitions": 1,
+    "baseline": false,
+    "workers": 1,
+    "timeout_seconds_per_invocation": 120,
+    "maximum_additional_spend_usd": 10,
+    "spend_limit_enforcement": "request-level conservative catalog-price reservations, output cap, rate preflight and no retries",
+    "environment": "disposable externally isolated container or VM with fresh homes, copied reviewed inputs, no private mounts or unrelated credentials",
+    "candidate_permissions": "response-only task runs and skill-discovery/read trigger runs if enforceable; otherwise actual broad runner permissions need separate explicit approval within isolation",
+    "additional_grader_agent_invocations": 0
+  }
+}

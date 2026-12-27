@@ -1,0 +1,26 @@
+[
+  {
+    "query": "Outline an application audit for measurable request-latency wins and fewer billable database trips. Give the method and evidence requirements only; do not inspect files or access services.",
+    "should_trigger": true
+  },
+  {
+    "query": "Explain how to find a runtime startup bottleneck, challenge the hypothesis, and verify a small fix on realistic large inputs. Provide a plan only; do not inspect files or run benchmarks.",
+    "should_trigger": true
+  },
+  {
+    "query": "Outline an investigation of app background jobs, payload sizes, and cache overhead for correctness-preserving cost savings. Explain only; do not inspect source files, bills, or services.",
+    "should_trigger": true
+  },
+  {
+    "query": "Explain how to optimize a GitHub Actions job graph and runner-minute costs, not app runtime. Provide a method only; do not inspect workflow files or run CI.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain a method for finding repeated tool calls in coding-agent history and reducing local workflow RAM pressure. Give a plan only; do not inspect history files or processes.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain how a human can update the credit card on a cloud billing account. Discuss billing administration only, not performance or usage auditing; do not access the account or inspect files.",
+    "should_trigger": false
+  }
+]

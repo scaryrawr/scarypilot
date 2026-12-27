@@ -90,9 +90,22 @@ interactive guidance for learning libraries, frameworks, tools, and builds:
 gh skill install scaryrawr/scarypilot tutorial-mode
 ```
 
+Performance workflows are standalone skills with separate scopes:
+
+- [`ci-performance`](./skills/ci-performance/README.md): CI critical paths,
+  cache correctness, runner minutes, and estimated cost.
+- [`agent-workflow-performance`](./skills/agent-workflow-performance/README.md):
+  coding-agent tool latency, repeated work, and compute contention.
+- [`performance-audit`](./skills/performance-audit/README.md): application runtime
+  and operating-cost improvements backed by comparable measurements.
+
+Install any by name with `gh skill install scaryrawr/scarypilot <skill-name>`.
+They default to read-only investigation and do not authorize PRs or merges.
+
 `kokoro` and `skill-creator` also keep a small `plugin.json` that registers the
 skill directory itself for existing plugin installs. `pixel-art` and
-`tutorial-mode` are skill-only and do not register marketplace plugins.
+`tutorial-mode`, and the three performance workflows are skill-only and do not
+register marketplace plugins.
 Cohesive multi-skill packages such as `azure-devops`, and integrations requiring
 hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 `external_plugins/`.
