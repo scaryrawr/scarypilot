@@ -1,0 +1,26 @@
+[
+  {
+    "query": "Outline a read-only audit of a GitHub Actions critical path to find measurable CI wall-time improvements without removing checks. Explain the method only; do not inspect repository files or execute commands.",
+    "should_trigger": true
+  },
+  {
+    "query": "Our pipeline runner bill doubled after test sharding. Explain how to compare wall time, billed minutes, and cache overhead. Provide an investigation plan only; do not inspect repository files or run tools against CI.",
+    "should_trigger": true
+  },
+  {
+    "query": "Explain how to evaluate whether changing CI runners would really lower monthly cost, starting with a read-only pipeline audit. Give the method and evidence requirements only; do not inspect files or access providers.",
+    "should_trigger": true
+  },
+  {
+    "query": "Explain how to fix an unused-variable lint failure. Discuss that code fix only, not pipeline optimization; do not inspect or edit files.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain a plan for profiling slow API database queries and runtime request latency, not CI. Do not inspect files, query a database, or run a benchmark.",
+    "should_trigger": false
+  },
+  {
+    "query": "Outline a method for analyzing slow coding-agent tool calls in local session traces, not CI workflows. Explain only; no traces are supplied and do not inspect files.",
+    "should_trigger": false
+  }
+]
