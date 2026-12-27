@@ -4,7 +4,9 @@ Each directory here is an individual skill with its own `SKILL.md` and bundled
 resources, not a plugin package containing another `skills/` tree.
 Existing plugin-compatible skills keep a small `plugin.json` registering `./`.
 New standalone skills can be installed directly without plugin manifests.
-There are no generated copies or cross-package symlinks.
+The standalone directories are canonical sources, not generated copies or
+cross-package symlinks. Plugins may bundle checked copies of their shared
+resources, as Pstack does for `verification-skill`.
 
 | Skill | Purpose | Documentation |
 | --- | --- | --- |
@@ -12,6 +14,7 @@ There are no generated copies or cross-package symlinks.
 | `pixel-art` | Create and polish playable pixel-art games and assets | [Pixel art](pixel-art/README.md) |
 | `skill-creator` | Create, validate, package, and evaluate skills | [Skill Creator](skill-creator/README.md) |
 | `tutorial-mode` | Learn libraries, frameworks, tools, and builds through incremental guided steps | [Tutorial mode](tutorial-mode/README.md) |
+| `verification-skill` | Create and maintain project-specific runtime verification skills and feature maps | [Verification skill](verification-skill/README.md) |
 
 Install a selected skill by name:
 

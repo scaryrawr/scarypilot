@@ -90,6 +90,23 @@ format. Writing a Copilot instruction file does not configure Codex.
 
 ## Usage
 
+### Runtime verification compatibility
+
+`/create-verification-skill` and `/maintain-verification-skill` remain available.
+They now use [bundled canonical workflows](./docs/verification/README.md) from
+the standalone `skills/verification-skill/` source. Installed Pstack users need
+neither a separate skill installation nor a repository checkout. The standalone
+interface is `/verification-skill create` or `/verification-skill maintain`.
+
+Copilot publishes `4.0.0-copilot.3`; Codex publishes `0.15.51-codex.3` for this
+extraction. The upstream provenance boundary remains pstack `0.15.51`.
+
+Developers edit the standalone canonical references, not the bundled copies.
+`node build.mjs` synchronizes them before building; `node build.mjs --check`
+checks both resource freshness and the existing code bundles. The dedicated
+`node tools/verification-resources.mjs sync|check` command handles only these
+resources, preserving one authored implementation and both legacy names.
+
 Invoke a focused skill:
 
 ```text
@@ -119,7 +136,8 @@ Use the full workflow style:
 
 The shared tree integrates upstream `0.15.37` through `0.15.51` at
 [`aa9d1df`](https://github.com/cursor/plugins/commit/aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb).
-Copilot publishes `4.0.0-copilot.2`; Codex publishes `0.15.51-codex.2`.
+That refresh originally published `4.0.0-copilot.2` and `0.15.51-codex.2`;
+the subsequent verification extraction is described above.
 Neither publication requires a native SDK or extension.
 
 New `/reframe` teaches expert terms, checks its sources, and rewrites a problem

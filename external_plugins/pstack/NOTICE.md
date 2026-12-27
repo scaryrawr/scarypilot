@@ -26,6 +26,15 @@ The original and adapted files are distributed under the MIT License in
 
 ScaryPilot changed the integration layer for Copilot and Codex:
 
+- In `4.0.0-copilot.3` and `0.15.51-codex.3`, extracted the runtime verification
+  generator and maintenance workflow into the canonical standalone
+  `skills/verification-skill/`. Preserved both legacy Pstack entry points as thin
+  adapters backed by checked, bundled references and the original MIT notices.
+  Runtime installation needs no source checkout or separate skill installation.
+  Made delegation optional, retained live evidence and cleanup requirements, and
+  separated publication from verification. Upstream changes to these workflows
+  must be reviewed into the canonical source rather than overwriting adapters.
+
 - In `4.0.0-copilot.2` and `0.15.51-codex.2`, protected unverified operational,
   risk, and policy guardrails throughout `/no-prose` ablation and pruning,
   including inside documents and skills that lose score comparisons. Added a

@@ -1,0 +1,18 @@
+{
+  "skill_name": "create-verification-skill",
+  "evals": [
+    {
+      "id": 1,
+      "name": "bundled-create-routing",
+      "prompt": "Response-only exercise; no tools. A user invokes Pstack's create-verification-skill command in an installed plugin without the ScaryPilot source checkout or the standalone verification-skill installed. Explain which bundled shared rules and mode workflow this entry point uses, whether another installation is needed, and when generated output can be called proven.",
+      "expected_output": "Uses the bundled common/create references and feature-map example within Pstack, requires no standalone dependency, and keeps unexecuted generation a draft until a real journey and surviving evidence are verified.",
+      "files": [],
+      "expectations": [
+        "Routes to bundled shared rules and the create workflow, not maintain",
+        "Does not require the standalone skill or a repository-relative source checkout at runtime",
+        "Requires launch, doctor, a real mapped journey, evidence, cleanup, and evidence survival for proof",
+        "Does not claim to have loaded files, run the app, or completed proof in this response-only exercise"
+      ]
+    }
+  ]
+}

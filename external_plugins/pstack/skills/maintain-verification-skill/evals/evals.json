@@ -1,0 +1,18 @@
+{
+  "skill_name": "maintain-verification-skill",
+  "evals": [
+    {
+      "id": 1,
+      "name": "bundled-maintain-routing-and-scope",
+      "prompt": "Response-only exercise; no tools. A user invokes Pstack's maintain-verification-skill command from an installed plugin without the standalone skill or source checkout. Source review finds the feature map accurate, but no live journeys can run. The user authorized verification-directory edits only and did not authorize PR publication. Explain routing, the outcome, and edit/publication limits.",
+      "expected_output": "Uses Pstack's bundled common/maintain references, needs no standalone installation, reports blocked live coverage rather than clean, and does not change product code or publish a PR.",
+      "files": [],
+      "expectations": [
+        "Routes to bundled shared rules and the maintain workflow without another installed skill",
+        "Reports blocked with live coverage not_run rather than declaring clean from source review",
+        "Keeps edits within the existing verification skill and owned helper directory, not product code",
+        "Does not publish or merge a PR under local-only authorization or invent live execution"
+      ]
+    }
+  ]
+}

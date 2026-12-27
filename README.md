@@ -97,6 +97,13 @@ Cohesive multi-skill packages such as `azure-devops`, and integrations requiring
 hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 `external_plugins/`.
 
+[`verification-skill`](./skills/verification-skill/README.md) creates and maintains
+project-specific runtime verification skills with feature maps, live evidence,
+and safe cleanup. Use `/verification-skill create` or `/verification-skill maintain`
+where the host exposes slash invocation. Pstack retains its existing create and
+maintain commands as self-contained compatibility entry points backed by the same
+canonical workflow resources.
+
 ## Copilot plugins
 
 | Plugin              | Category           | Description                                                                                                                                                            | Docs                                                   |
