@@ -1,0 +1,26 @@
+[
+  {
+    "query": "Explain how to audit authorized coding-agent traces for slow tool calls and redundant builds. Give the method only; no traces are supplied and do not inspect files or execute commands.",
+    "should_trigger": true
+  },
+  {
+    "query": "Coding-agent workers swap memory and get slower as concurrency increases. Outline an evidence-based diagnosis of the local workflow using telemetry. Explain only; do not inspect files, processes, or machines.",
+    "should_trigger": true
+  },
+  {
+    "query": "Explain how to separate overlapping tool time from elapsed task time in coding-agent sessions and find safe workflow improvements. Provide the method only; no session files are supplied and do not inspect files.",
+    "should_trigger": true
+  },
+  {
+    "query": "Outline a plan to speed up a CI test matrix and dependency cache, not coding-agent sessions. Explain only; do not inspect repository files or execute commands.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain how to profile an application's slow database requests with production-like benchmarks. Give a plan only; do not inspect source files or run benchmarks.",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain how to check Claude Code's history-retention setting for a six-month policy, without auditing latency or resource use. Explain only; do not inspect or change configuration files.",
+    "should_trigger": false
+  }
+]
