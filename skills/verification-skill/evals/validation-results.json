@@ -17,6 +17,13 @@
     },
     "pstack_build": "passed",
     "pstack_bundle_freshness": "passed",
+    "portable_rebuild_regression": {
+      "command": "node --test external_plugins/pstack/tools/bundled-helpers.test.mjs tools/verification-skill.test.mjs",
+      "status": "passed",
+      "tests": 15,
+      "repair": "The CRLF rebuild fixture now mirrors the repository layout and includes canonical references. The portable workflow monitors canonical skill changes and runs migration tests on Linux and Windows.",
+      "limitations": "Local regression run passed; hosted checks were restarted after the repair. The original hosted failure was a missing fixture input, not a relaxed freshness requirement."
+    },
     "pstack_upstream_sync_policy": "passed",
     "repository_test_command": { "command": "bun run test", "status": "passed" },
     "repository_lint": {
