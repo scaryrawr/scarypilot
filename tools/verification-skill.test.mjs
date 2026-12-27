@@ -69,6 +69,69 @@ test("sync refuses foreign files before overwriting any expected resource", asyn
   assert.equal(await readFile(expected, "utf8"), "do not overwrite while scope is uncertain");
 });
 
+test("destination preflight rejects empty file-path directories before changing earlier resources", async (t) => {
+  const target = await scratch(t);
+  await syncVerificationResources({ pluginRoot: target });
+  const license = join(target, "docs/verification/LICENSE");
+  const blocked = join(target, "docs/verification/references/common.md");
+  await writeFile(license, "retain this earlier resource on failure");
+  await rm(blocked);
+  await mkdir(blocked);
+
+  for (const check of [false, true]) {
+    await assert.rejects(
+      syncVerificationResources({ pluginRoot: target, check }),
+      /Unsafe destination resource/,
+    );
+    assert.equal(await readFile(license, "utf8"), "retain this earlier resource on failure");
+  }
+});
+
+test(
+  "trailing-slash source and plugin root symlinks are rejected",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const root = await scratch(t);
+    const source = join(root, "source");
+    const target = join(root, "target");
+    const sourceLink = join(root, "source-link");
+    const targetLink = join(root, "target-link");
+    await cp(canonical, source, { recursive: true });
+    await mkdir(target);
+    await syncVerificationResources({ pluginRoot: target });
+    const license = join(target, "docs/verification/LICENSE");
+    await writeFile(license, "preserve target sentinel");
+    await symlink(source, sourceLink, "dir");
+    await symlink(target, targetLink, "dir");
+
+    for (const suffix of ["", sep]) {
+      await assert.rejects(
+        verificationResources({ sourceRoot: sourceLink + suffix }),
+        /Expected real directory/,
+      );
+      await assert.rejects(
+        syncVerificationResources({ pluginRoot: targetLink + suffix }),
+        /Expected real directory/,
+      );
+      assert.equal(await readFile(license, "utf8"), "preserve target sentinel");
+    }
+  },
+);
+
+test("search example restores populated browser state before capturing proof", async () => {
+  const text = await readFile(join(canonical, "references/feature-map-example/search.md"), "utf8");
+  const clear = text.indexOf("**Clear query.**");
+  const restore = text.indexOf("**Restore proof state.**");
+  const capture = text.indexOf("**Proof.**");
+  assert(clear >= 0 && restore > clear && capture > restore);
+  assert(text.slice(restore, capture).includes('--name "Search notes" --value "quarterly"'));
+  assert(
+    text
+      .slice(restore, capture)
+      .includes("Wait for the `Search results` list to contain `Quarterly plan`"),
+  );
+});
+
 test(
   "source and destination symlink escapes are rejected",
   { skip: process.platform === "win32" },

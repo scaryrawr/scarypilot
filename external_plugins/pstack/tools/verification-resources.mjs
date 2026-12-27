@@ -32,6 +32,7 @@ async function listFiles(directory, prefix = "") {
 }
 
 async function checkDirectories(root, components) {
+  root = resolve(root);
   const rootEntry = await lstat(root);
   assert(rootEntry.isDirectory() && !rootEntry.isSymbolicLink(), `Expected real directory: ${root}`);
   let directory = root;
@@ -102,6 +103,23 @@ export async function syncVerificationResources({ sourceRoot = canonicalDirector
   }
 
   for (const path of existing) assert(files.has(path), `Unexpected bundled resource; refusing to remove it: ${path}`);
+
+  // Validate every expected destination before writing even the first resource.
+  // Directory enumeration alone omits empty directories occupying file paths.
+  for (const path of files.keys()) {
+    await checkDirectories(pluginRoot, ["docs", "verification", ...path.split("/").slice(0, -1)]);
+    let entry;
+
+    try {
+      entry = await lstat(join(targetRoot, path));
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+
+      throw error;
+    }
+
+    assert(entry.isFile() && !entry.isSymbolicLink(), `Unsafe destination resource: ${path}`);
+  }
 
   for (const [path, bytes] of files) {
     const target = join(targetRoot, path);

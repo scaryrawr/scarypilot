@@ -16,6 +16,13 @@
       "coverage": "deterministic sync, stale/foreign-file rejection, symlink safety, CRLF comparison, attribution, upstream ownership, installed adapter paths, standalone references, and eval inventory"
     },
     "pstack_build": "passed",
+    "review_regressions": {
+      "command": "node --test external_plugins/pstack/tools/bundled-helpers.test.mjs tools/verification-skill.test.mjs external_plugins/pstack/tools/pstack-sync.test.mjs tools/skill-evals.test.mjs",
+      "status": "passed",
+      "tests": 47,
+      "coverage": "Trailing-slash root symlink rejection, destination file-type preflight before any writes, restored browser search state before proof capture, and the existing CRLF rebuild regression.",
+      "limitations": "Search example checked as a recipe and synchronized into Pstack; no actual Notes app is bundled or claimed driven. Model-backed evaluations remain not_run."
+    },
     "pstack_bundle_freshness": "passed",
     "portable_rebuild_regression": {
       "command": "node --test external_plugins/pstack/tools/bundled-helpers.test.mjs tools/verification-skill.test.mjs",

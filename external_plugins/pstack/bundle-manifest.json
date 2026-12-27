@@ -9,9 +9,9 @@
     "docs/verification/references/create.md": "278dbfb30739fe4cdda0b202c7bf0cb0631f14a448823a8028d03bce5ad5ee23",
     "docs/verification/references/feature-map-example/create-note.md": "644a44c74f35d38c2feb7cd05a0121fdebbb623e8dc376c185b565a581d1ccf7",
     "docs/verification/references/feature-map-example/README.md": "896196c89d34b957253ad13b67b54e1ede65baa92450591a45ee12e029ac1bf2",
-    "docs/verification/references/feature-map-example/search.md": "6e87b9e7f2791a7776ba1bb83f371cd285c306c67f19d245cc4dd6ca3015c823",
+    "docs/verification/references/feature-map-example/search.md": "496705860697c9520a719ea42b32561af396deff7377c8c530c374896b387225",
     "docs/verification/references/maintain.md": "2c64b9305d4e31c68323a2d8018c8e02cafabc75e52b639e0e3fefaf6d4b3fbe",
-    "docs/verification/resource-manifest.json": "7ab988ad0394d56022cb5263942fc28bf2c0f74b818c53c5fbc5c7acb0bb8348",
+    "docs/verification/resource-manifest.json": "2ad6c81f03c50ee611adbb8c8c134d396cdb050439eca230e845088660a74926",
     "package-lock.json": "daff39bb1d394ad512e13a94b36f41f603f221105af1d3c0f36c948a423298a7",
     "package.json": "5bec3e751b0d30b4c581d1c81121df27e847c963122c8a81fe3ca813324804ee",
     "skills/poteto-mode/scripts/orch/orch.mjs": "f5ebbbeee02ff8f710a1f6cdb455bf2a22087c66c8b90cc8126775434fcdcc99",
@@ -78,6 +78,6 @@
     "skills/statechart/scripts/worker.ts": "b06d5fd5ed749724b91d19311f7eeea1fd362a4d9e34cf24fd0403ee17016dd6",
     "tools/entries/orch.mjs": "b65d76daf70c3715240d43647d58e1de66e0cf30878b4380e18d7f6bfb304477",
     "tools/entries/watch-pr.mjs": "b11e4507ed1f2881d6f6e3662dbd59f1ad27bd0790434c369ad7f572fe335236",
-    "tools/verification-resources.mjs": "c1f099ade7a81b15a7ca9236d5042806e3d1d4e0866c4ad1d824149ea0de1577"
+    "tools/verification-resources.mjs": "efaca1fb3f679bcfe197cde79023d6b041826dd2aec8fc13d931f7bb876579b6"
   }
 }
