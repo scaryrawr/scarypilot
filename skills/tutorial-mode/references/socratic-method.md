@@ -26,6 +26,6 @@ Example:
 
 > What could happen if the request fails?
 >
-> If stuck: What should the program do next?
+> If stuck: The program should decide what to do next.
 >
 > If still stuck: The request can fail, so handle that failure explicitly.
