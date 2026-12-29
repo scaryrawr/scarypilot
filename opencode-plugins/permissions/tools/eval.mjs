@@ -32,6 +32,7 @@ const review = configureReview(
     decisionModel: model,
     decisionProvider: "systemone",
     decisionMode: "shadow",
+    decisionActions: ["shell", "grep", "glob"],
     decisionTimeoutMs: 10000,
   },
   process.env,

@@ -109,6 +109,7 @@ for (const machines of [false, true]) {
               decisionMode: "assisted",
               decisionModel: "test-model",
               decisionProvider: native ? "local" : "systemone",
+              decisionActions: native ? undefined : ["grep"],
               baseURL,
             },
           },
