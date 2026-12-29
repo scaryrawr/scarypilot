@@ -28,7 +28,7 @@ For direct SystemOne HTTP, omit `decisionProvider` and set `baseURL` to the API 
 - **Shadow:** Rules still apply. For remaining allowed operations, log scores, flagged categories and elapsed time without changing the result. Use this mode first to check accuracy and latency.
 - **Assisted:** Ask for confirmation if any score reaches the threshold. Use an interactive client without `--auto`; noninteractive clients may reject prompts. A matching operation may prompt again after **Allow always**.
 
-The model considers new software, system changes, data loss, access to secrets and outbound private data. Routine dependency restores are intended to stay quiet, although they may execute scripts. The plugin uses the [permission events](https://opencode.ai/docs/permissions/) OpenCode emits. By default it reviews shell commands, grep queries and glob patterns. For searches it also includes `path` and `include` when supplied. There is no filesystem crawl, command execution or tool argument inspection by the plugin.
+The model considers new software, system changes, data loss, access to secrets and outbound private data. Routine dependency restores are intended to stay quiet, although they may execute scripts. The plugin uses the [permission events](https://opencode.ai/docs/permissions/) OpenCode emits. By default it reviews only shell commands. Other actions, including grep queries and glob patterns, are opt-in. For opted-in searches it also includes `path` and `include` when supplied. There is no filesystem crawl, command execution or tool argument inspection by the plugin.
 
 Set `decisionActions` to an explicit replacement list such as `["shell", "grep", "glob", "docs_lookup"]`. Some MCP actions expose only a name and `*`; the model cannot infer hidden arguments or review tools that emit no permission event. Native read rules do not necessarily cover grep or shell access. With only rules or shadow mode, the plugin adds no dotenv protection. Use native restrictions and isolation for hard boundaries.
 
@@ -47,7 +47,7 @@ Plugin options override environment variables in the OpenCode server process. Us
 | `decisionTimeoutMs` | `TIMEOUT_MS` | `3000` (50–10000 ms) |
 | `baseURL` | `BASE_URL` | `http://127.0.0.1:8000/v1` |
 | `apiKey` | `API_KEY` | Optional SystemOne bearer key |
-| `decisionActions` | — | `["shell", "grep", "glob"]` |
+| `decisionActions` | — | `["shell"]`; other actions are opt-in |
 | `askPackages` | — | `true` |
 
 Both modes wait for inference. Timeouts, errors, invalid settings or missing scores preserve the existing decision, which can mean **allow**. After an inference failure the plugin skips model calls for 30 seconds. There is no chat model fallback.
@@ -57,5 +57,5 @@ Both modes wait for inference. Timeouts, errors, invalid settings or missing sco
 Run from this directory:
 
 - `bun run test` runs offline tests with simulated providers.
-- `node --test tools/live.mjs` exercises OpenCode's native decision provider for shell and direct SystemOne for grep in temporary homes with Machines on and off. The loopback server scripts the scores to test escalation independently of model accuracy. It does not pair a remote worker.
-- `node tools/eval.mjs` sends synthetic examples to a real SystemOne decision model (default `clef-flash-oQ4e` on loopback). It never executes the examples. It uses the model, endpoint, key and threshold environment settings above and a 10-second evaluation timeout. Compare the JSON lines for missed risks, extra prompts and latency. This measures the model alone; the package rule is excluded.
+- `node --test tools/live.mjs` exercises OpenCode's native decision provider for shell and direct SystemOne for explicitly opted-in grep in temporary homes with Machines on and off. The loopback server scripts the scores to test escalation independently of model accuracy. It does not pair a remote worker.
+- `node tools/eval.mjs` sends synthetic examples to a real SystemOne decision model (default `clef-flash-oQ4e` on loopback), explicitly enabling shell, grep and glob review for coverage. It never executes the examples. It uses the model, endpoint, key and threshold environment settings above and a 10-second evaluation timeout. Compare the JSON lines for missed risks, extra prompts and latency. This measures the model alone; the package rule is excluded.

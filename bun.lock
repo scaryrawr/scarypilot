@@ -38,7 +38,7 @@
     },
     "opencode-plugins/permissions": {
       "name": "@scarypilot/opencode-permissions",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@opencode/plugin": "2.4.3",
         "@sinclair/typebox": "^0.34.41",
