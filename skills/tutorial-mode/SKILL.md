@@ -42,6 +42,10 @@ complete solution. The user controls the pace and how much work the agent does.
 - If an overview would help, give a short roadmap with one or two lines per
   phase, then return to the current step. Add detail on demand instead of
   including everything by default.
+- For optional Socratic questioning, read
+  [Socratic questioning](references/socratic-method.md). Use it only when the
+  learner is ready to reason about a concept or decision, not for setup or exact
+  commands.
 
 ## Check work and adjust
 

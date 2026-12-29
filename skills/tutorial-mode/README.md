@@ -26,8 +26,8 @@ gh skill install . tutorial-mode --from-local
 ```
 
 For a project installation, install the complete folder at
-`.agents/skills/tutorial-mode/`, including `SKILL.md`, `README.md`, and `evals/`.
-Avoid duplicate copies in the same host.
+`.agents/skills/tutorial-mode/`, including `SKILL.md`, `README.md`, `references/`,
+and `evals/`. Avoid duplicate copies in the same host.
 
 ## Usage
 
@@ -50,6 +50,7 @@ requiring a special command.
 ## Resources and validation
 
 - [Skill workflow](SKILL.md)
+- [Socratic questioning](references/socratic-method.md)
 - [Task cases](evals/evals.json) and [trigger cases](evals/trigger-evals.json)
 
 From a checkout with Skill Creator available, run the deterministic validation:
