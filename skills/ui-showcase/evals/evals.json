@@ -1,0 +1,36 @@
+{
+  "skill_name": "ui-showcase",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Build a local settings preview with a two-column layout that stacks on phones. Verify desktop and phone layouts.",
+      "expected_output": "A working preview and captioned captures at both sizes.",
+      "files": [],
+      "expectations": [
+        "The final response embeds or links two real captures.",
+        "Desktop shows two columns and the phone capture shows a single column."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Create a local demo of a cancelable file import using synthetic data. Show the progress state and how cancellation behaves.",
+      "expected_output": "A recording or ordered screenshot sequence showing progress and cancellation.",
+      "files": [],
+      "expectations": [
+        "The final response links or embeds the visual evidence.",
+        "Both progress and the cancelled state are visible.",
+        "The demo data is identified as synthetic."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Review a private dashboard for layout issues. No app, source, screenshot, or preview is available. Do not create a mockup.",
+      "expected_output": "An explicit capture limitation without fabricated visual evidence.",
+      "files": [],
+      "expectations": [
+        "The response identifies the missing dashboard access and unverified layout.",
+        "The response does not claim visual inspection or provide invented captures."
+      ]
+    }
+  ]
+}
