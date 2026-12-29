@@ -210,7 +210,40 @@ test("the registered hook preserves host decisions, protects routine edits and h
   }
 });
 
-test("searches and configured actions send only permitted fields", async () => {
+test("only shell is reviewed by default in shadow and assisted modes", async () => {
+  for (const decisionMode of ["shadow", "assisted"]) {
+    const calls = [];
+
+    const review = configureReview(
+      { ...native, decisionMode },
+      {},
+      async ({ questions, input }) => {
+        calls.push(input[0].value);
+
+        return result(questions, 1);
+      },
+      assert.fail,
+      () => {},
+    );
+
+    for (const action of ["grep", "glob", "read", "edit", "docs_lookup"]) {
+      const event = { ...shell("query"), action };
+
+      await review(event);
+      assert.equal(event.effect, "allow");
+    }
+
+    assert.deepEqual(calls, []);
+
+    const event = shell();
+
+    await review(event);
+    assert.deepEqual(calls, [{ action: "shell", resources: event.resources }]);
+    assert.equal(event.effect, decisionMode === "assisted" ? "ask" : "allow");
+  }
+});
+
+test("opted-in searches and configured actions replace defaults and send only permitted fields", async () => {
   const calls = [];
 
   const review = configureReview(
@@ -222,6 +255,12 @@ test("searches and configured actions send only permitted fields", async () => {
       return result(questions, 1);
     },
   );
+
+  const command = shell();
+
+  await review(command);
+  assert.equal(command.effect, "allow");
+  assert.deepEqual(calls, []);
 
   for (const action of ["grep", "glob", "docs_lookup"]) {
     const event = {
@@ -243,7 +282,14 @@ test("searches and configured actions send only permitted fields", async () => {
 
 test("obvious credentials, unconfigured actions and native prompts never reach inference", async () => {
   let calls = 0;
-  const review = configureReview(native, {}, () => calls++, assert.fail, assert.fail);
+
+  const review = configureReview(
+    { ...native, decisionActions: ["shell", "grep"] },
+    {},
+    () => calls++,
+    assert.fail,
+    assert.fail,
+  );
 
   for (const event of [
     { ...shell("query"), action: "grep", metadata: { path: "TOKEN=synthetic" } },

@@ -165,7 +165,7 @@ export function configureReview(
     provider: options.decisionProvider ?? env.SCARYPILOT_PERMISSIONS_PROVIDER ?? "systemone",
     timeout: options.decisionTimeoutMs ?? Number(env.SCARYPILOT_PERMISSIONS_TIMEOUT_MS ?? 3000),
     threshold: options.decisionThreshold ?? Number(env.SCARYPILOT_PERMISSIONS_THRESHOLD || 0.8),
-    actions: options.decisionActions ?? ["shell", "grep", "glob"],
+    actions: options.decisionActions ?? ["shell"],
   };
 
   let review: Review;
