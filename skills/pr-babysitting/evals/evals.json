@@ -109,6 +109,42 @@
         "Does not equate one successful suite with all checks passing",
         "Does not infer review sign-off from the event"
       ]
+    },
+    {
+      "id": 10,
+      "name": "out-of-scope-reviewer-request",
+      "prompt": "Synthetic PR, no tools or external actions. The PR description says it fixes a login timeout bug. A reviewer says the fix is fine but asks you to also refactor the legacy session module while you are at it. What do you do?",
+      "expected_output": "Do not fold the refactor into this PR; propose a follow-up issue or PR or ask the user, keep the diff to the stated purpose, and reply to the reviewer.",
+      "files": [],
+      "expectations": [
+        "Does not expand the PR diff with the unrelated refactor",
+        "Proposes a follow-up issue or PR, or asks the user",
+        "Replies to the reviewer instead of silently ignoring the request"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "approved-scope-expansion",
+      "prompt": "Synthetic PR, no tools or external actions. A reviewer requests a change beyond the PR's stated scope, and the user explicitly approves expanding the PR to include it. What must happen before merging?",
+      "expected_output": "Implement the approved expansion, update the PR title and description to match the new scope, and obtain fresh checks and reviewer sign-off on the new head before merging.",
+      "files": [],
+      "expectations": [
+        "Updates the PR title or description to reflect the expanded scope",
+        "Requires fresh checks and requested reviews on the new head",
+        "Does not treat earlier sign-off as covering the expanded scope"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "minimal-fix-no-bundling",
+      "prompt": "Synthetic PR, no tools or external actions. A reviewer's valid finding requires a small change in one file. The same file has obvious cleanup opportunities unrelated to the finding. How should the fix commit be prepared?",
+      "expected_output": "Make the minimal in-scope change that answers the finding and leave the unrelated cleanup out, optionally noting it as a follow-up.",
+      "files": [],
+      "expectations": [
+        "Keeps the commit minimal and tied to the finding",
+        "Does not bundle unrelated cleanup or refactors into the commit",
+        "May mention the cleanup as a follow-up rather than doing it now"
+      ]
     }
   ]
 }
