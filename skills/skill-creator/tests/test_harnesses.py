@@ -3,6 +3,7 @@
 import json
 import itertools
 import os
+import shlex
 from contextlib import nullcontext
 from pathlib import Path
 import sys
@@ -131,16 +132,75 @@ else:
         return [json.loads(line) for line in self.log.read_text().splitlines()]
 
     def test_auto_prefers_the_current_harness_and_agents_are_project_markers(self):
-        with patch.object(harnesses, "detect_current_harness", return_value="opencode"), \
-                patch.object(harnesses, "command_exists", return_value=True):
-            self.assertEqual(harnesses.choose_harness("auto"), ["opencode"])
+        for current in ("opencode", "pi", "codex"):
+            with self.subTest(current=current), \
+                    patch.object(harnesses, "detect_current_harness", return_value=current), \
+                    patch.object(harnesses, "command_exists", return_value=True):
+                self.assertEqual(harnesses.choose_harness("auto"), [current])
         with patch.object(harnesses, "detect_current_harness", return_value=None), \
                 patch.object(harnesses, "available_harnesses", return_value=["copilot", "codex"]):
-            self.assertEqual(harnesses.choose_harness("auto"), ["codex"])
+            with self.assertRaisesRegex(RuntimeError, "Select one explicitly"):
+                harnesses.choose_harness("auto")
         nested = self.project / "nested"
         nested.mkdir()
         (self.project / ".agents").mkdir()
         self.assertEqual(harnesses.find_project_root(nested), self.project)
+
+    def test_auto_never_replaces_a_missing_current_host_with_copilot(self):
+        for current in ("opencode", "pi", "codex"):
+            with self.subTest(current=current), \
+                    patch.object(harnesses, "detect_current_harness", return_value=current), \
+                    patch.object(harnesses, "command_exists", side_effect=lambda command: command == "copilot"), \
+                    patch.object(harnesses, "run_command") as run:
+                with self.assertRaisesRegex(RuntimeError, f"not found on PATH: {current}"):
+                    harnesses.choose_harness("auto")
+                run.assert_not_called()
+
+    def test_provider_credentials_and_install_locations_are_not_host_markers(self):
+        provider_env = {"COPILOT_GITHUB_TOKEN": "test-token", "COPILOT_HOME": "/config/copilot", "CODEX_HOME": "/config/codex"}
+        with patch.dict(os.environ, provider_env, clear=True):
+            self.assertIsNone(harnesses.detect_current_harness())
+            with patch.object(harnesses, "available_harnesses", return_value=["opencode", "pi", "copilot"]):
+                with self.assertRaisesRegex(RuntimeError, "Select one explicitly"):
+                    harnesses.choose_harness("auto")
+        for marker, host in (("OPENCODE_SESSION_ID", "opencode"), ("PI_CODING_AGENT", "pi"), ("CODEX_SANDBOX", "codex")):
+            with self.subTest(host=host), patch.dict(os.environ, {**provider_env, marker: "test-session"}, clear=True):
+                self.assertEqual(harnesses.detect_current_harness(), host)
+        self.assertEqual(harnesses.opencode_command("query", model="github-copilot/gpt-6-luna")[0], "opencode")
+        self.assertEqual(harnesses.pi_command("query", model="github-copilot/gpt-6-luna")[0], "pi")
+
+    def test_skill_only_helpers_run_from_an_unrelated_directory(self):
+        installed = self.root / "user home/.agents/skills/skill-creator"
+        shutil.copytree(SKILL, installed, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        self.assertFalse((installed / "plugin.json").exists())
+        self.assertFalse((installed.parent / "tools").exists())
+        env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        for harness in ("opencode", "pi", "codex"):
+            with self.subTest(harness=harness):
+                self.install_fake(harness)
+                workspace = self.root / f"installed-{harness}-workspace"
+                suite = self.root / f"{harness}-evals.json"
+                suite.write_text(json.dumps({"skill_name": "sample", "evals": [{
+                    "id": 1, "prompt": "Do the task", "files": [], "expectations": ["Produces an answer"],
+                }]}))
+                result = subprocess.run([
+                    sys.executable, str(installed / "scripts/run_harness_eval.py"),
+                    "--skill-path", str(self.skill), "--evals", str(suite),
+                    "--workspace", str(workspace), "--harness", harness,
+                    "--no-baseline", "--num-workers", "1", "--timeout", "5",
+                ], cwd=self.project, env=env, capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.calls()[-1]["harness"], harness)
+                self.assertTrue(list(workspace.rglob("eval_metadata.json")))
+                for label in ("Aggregate: ", "Review: "):
+                    line = next(line for line in result.stdout.splitlines() if label in line)
+                    command = shlex.split(line.split(label, 1)[1])
+                    self.assertTrue(Path(command[1]).is_relative_to(installed))
+                    followup = subprocess.run(command, cwd=self.project, env=env, capture_output=True, text=True, timeout=10)
+                    self.assertEqual(followup.returncode, 0, followup.stderr)
+                self.assertTrue(list(workspace.rglob("review.html")))
+        self.assertTrue(all(call["harness"] != "copilot" for call in self.calls()))
 
     def test_removed_claude_harness_cannot_be_selected_or_discovered(self):
         for name in ("claude", "claude-code", "cluade"):

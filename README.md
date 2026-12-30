@@ -68,7 +68,7 @@ feature and any host or version requirements. See the
 
 Standalone skills live at `skills/<name>/SKILL.md` under
 [`skills/`](./skills/README.md). Install them directly with GitHub CLI or the
-Skills CLI, or keep using the existing Copilot plugin installs:
+Skills CLI. Kokoro also retains its existing Copilot plugin install:
 
 ```sh
 gh skill install scaryrawr/scarypilot kokoro
@@ -102,10 +102,16 @@ Performance workflows are standalone skills with separate scopes:
 Install any by name with `gh skill install scaryrawr/scarypilot <skill-name>`.
 They default to read-only investigation and do not authorize PRs or merges.
 
-`kokoro` and `skill-creator` also keep a small `plugin.json` that registers the
-skill directory itself for existing plugin installs. `pixel-art` and
-`tutorial-mode`, and the three performance workflows are skill-only and do not
-register marketplace plugins.
+[`skill-creator`](./skills/skill-creator/README.md) creates, revises, packages,
+and evaluates reusable skills. Install it as a standalone skill:
+
+```sh
+gh skill install scaryrawr/scarypilot skill-creator --scope user --agent codex
+```
+
+Only `kokoro` keeps a small `plugin.json` for existing plugin installs. Skill
+Creator, Pixel Art, Tutorial Mode, and the performance workflows are skill-only
+and do not register marketplace plugins.
 Cohesive multi-skill packages such as `azure-devops`, and integrations requiring
 hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 `external_plugins/`.
@@ -130,7 +136,6 @@ canonical workflow resources.
 | **quality-gate**    | Code Quality       | Stop-hook gates that run the repository's formatting, lint, typecheck, and test checks and block a finish until they pass.                                                        | [📖 Docs](./plugins/quality-gate/README.md)             |
 | **safari-mcp**      | Browser Automation | Apple's local Safari MCP server for page inspection, browser interactions, screenshots, console logs, and network debugging. Available for Copilot and Codex; no extra skill required. | [📖 Docs](./plugins/safari-mcp/README.md) |
 | **screen-record**   | Media              | Record agent-driven demos and edit them with trimming, side-by-side layouts, captions, and local narration.                                                              | [📖 Docs](./plugins/screen-record/README.md)            |
-| **skill-creator** | Workflow | Create, revise, validate, package, and evaluate reusable agent skills. | [📖 Docs](./skills/skill-creator/README.md) |
 | **uv**              | Python             | Guide Copilot to run Python and manage Python dependencies with uv.                                                                                                   | [📖 Docs](./plugins/uv/README.md)                       |
 
 **Install a Copilot plugin:**

@@ -70,6 +70,30 @@ class PiSkillCreatorPilotTests(unittest.TestCase):
         with patch.object(pilot, "POLICY", file), self.assertRaisesRegex(ValueError, "repin"):
             pilot.load_policy()
 
+    def test_candidate_and_trigger_changes_need_a_new_policy_review(self):
+        # Pins here are test data, never updates to the execution policy.
+        policy = json.loads(pilot.POLICY.read_text())
+        skill = self.project / "skill"
+        inputs = {"SKILL.md", "evals/trigger-evals.json"}
+        inputs.update(fixture["source"] for case in policy["cases"] for fixture in case["files"])
+        for relative in inputs:
+            target = skill / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((pilot.SKILL / relative).read_bytes())
+        policy["skillSha256"] = pilot.sha(skill / "SKILL.md")
+        policy["triggerSetSha256"] = pilot.sha(skill / "evals/trigger-evals.json")
+        policy_path = self.project / "policy.json"
+        policy_path.write_text(json.dumps(policy))
+        with patch.object(pilot, "POLICY", policy_path), patch.object(pilot, "SKILL", skill):
+            self.assertEqual(pilot.load_policy()[0], policy)
+            for relative in ("SKILL.md", "evals/trigger-evals.json"):
+                target = skill / relative
+                original = target.read_bytes()
+                target.write_bytes(original + b"\n")
+                with self.subTest(relative=relative), self.assertRaisesRegex(ValueError, "repin"):
+                    pilot.load_policy()
+                target.write_bytes(original)
+
     def test_scope_and_explicit_budget_are_enforced_before_execution(self):
         profile = pilot.sandbox_profile(self.project, self.project / "project", self.project / "package", 8000)
         self.assertIn('(deny network*)', profile)
@@ -147,7 +171,8 @@ class PiSkillCreatorPilotTests(unittest.TestCase):
         self.assertTrue(pilot.recover_results(self.project, [{"index": 0}], already_recorded)[0]["invocation_started"])
 
     def test_resume_only_admits_the_three_previously_unstarted_cases(self):
-        policy, _, _ = pilot.load_policy()
+        # Resume validation consumes policy metadata, not the live candidate.
+        policy = json.loads(pilot.POLICY.read_text())
         report = self.project / "prior.json"
         prior = {"harness": "pi", "model": pilot.MODEL, "invocations_started": 1,
                  "unstarted": [1, 4, 5], "results": [{"index": 0, "status": "error", "invocation_started": True}]}

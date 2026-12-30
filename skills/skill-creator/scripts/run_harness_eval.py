@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import shutil
 import stat
 import sys
@@ -340,8 +341,11 @@ def main() -> None:
     print(f"\nWorkspace: {iteration_dir}")
     print("Next steps:")
     print(f"  1. Grade runs and write grading.json files under each run directory.")
-    print(f"  2. Aggregate: python3 -m scripts.aggregate_benchmark {iteration_dir} --skill-name {name}")
-    print(f"  3. Review: python3 eval-viewer/generate_review.py {iteration_dir} --skill-name {name} --static {iteration_dir / 'review.html'}")
+    helper_root = Path(__file__).resolve().parents[1]
+    aggregate = shlex.join([sys.executable, str(helper_root / "scripts/aggregate_benchmark.py"), str(iteration_dir), "--skill-name", name])
+    review = shlex.join([sys.executable, str(helper_root / "eval-viewer/generate_review.py"), str(iteration_dir), "--skill-name", name, "--static", str(iteration_dir / "review.html")])
+    print(f"  2. Aggregate: {aggregate}")
+    print(f"  3. Review: {review}")
 
 
 if __name__ == "__main__":

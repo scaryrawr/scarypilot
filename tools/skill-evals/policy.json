@@ -26,6 +26,12 @@
   ],
   "offlineSuites": [
     {
+      "skill": "skills/skill-creator",
+      "taskIds": [1, 2, 4, 5, 6],
+      "triggerIndexes": [],
+      "reason": "Exact-hash-pinned file-only skill authoring and response-review pilot. Run in the disposable container described in README.md; no shells, nested inference, installations, MCPs or network tools. Independent grading required. Packaging case 3 and native discovery remain excluded."
+    },
+    {
       "skill": "skills/pixel-art",
       "taskIds": [1, 2, 3, 4],
       "triggerIndexes": [0, 1, 2, 3, 4, 5, 6, 7, 8],

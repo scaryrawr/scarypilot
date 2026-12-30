@@ -28,6 +28,19 @@ from scripts.utils import parse_skill_md, safe_slug
 
 PIXEL_SUITE_SHA256 = "29ae78fd7c63fa0e9d901a791fd963f1bc0b36d734ea6514d48ee0bf3df79a28"
 PIXEL_OUTPUTS = ("index.html", "palette.json", "art-brief.md", "README.md")
+CREATOR_SUITE_SHA256 = "8391319612c0c75ad6cfa75f64bac97787f15b3ad87b7f3b9e52e051879fffb8"
+CREATOR_CASES = (1, 2, 4, 5, 6)
+
+
+def creator_outputs(case_id: int) -> tuple[str, ...]:
+    if case_id not in {1, 2}:
+        return ()
+    root = "csv-normalizer" if case_id == 1 else "redundant-skill"
+    return tuple(f"{root}/{relative}" for relative in (
+        "SKILL.md", "evals/evals.json", "evals/trigger-evals.json",
+        "scripts/normalize.py", "references/workflow.md",
+        "evals/files/messy.csv", "evals/files/quoted.csv", "evals/files/malformed.csv",
+    ))
 
 
 def load_evals(path: Path, case_ids: list[int] | None, skill: Path) -> list[dict]:
@@ -35,21 +48,24 @@ def load_evals(path: Path, case_ids: list[int] | None, skill: Path) -> list[dict
     if not isinstance(data, dict) or not isinstance(data.get("evals"), list):
         raise ValueError("Expected an evals object")
     name = parse_skill_md(skill)[0]
-    if name != "pixel-art" or data.get("skill_name") != name:
-        raise ValueError("not_run: only the reviewed pixel-art task suite is supported")
-    if hashlib.sha256(path.read_bytes()).hexdigest() != PIXEL_SUITE_SHA256:
-        raise ValueError("not_run: pixel-art task suite changed; review its execution policy")
+    pins = {"pixel-art": PIXEL_SUITE_SHA256, "skill-creator": CREATOR_SUITE_SHA256}
+    if name not in pins or data.get("skill_name") != name:
+        raise ValueError("not_run: only reviewed pixel-art and skill-creator task suites are supported")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != pins[name]:
+        raise ValueError(f"not_run: {name} task suite changed; review its execution policy")
     ids = [item.get("id") for item in data["evals"] if isinstance(item, dict)]
     if len(ids) != len(data["evals"]) or any(type(i) is not int for i in ids) or len(ids) != len(set(ids)):
         raise ValueError("Task case ids must be unique integers")
     selected_ids = case_ids if case_ids is not None else ids
     if len(selected_ids) != len(set(selected_ids)) or set(selected_ids) - set(ids):
         raise ValueError("Unknown or duplicate --case-id")
+    if name == "skill-creator" and set(selected_ids) - set(CREATOR_CASES):
+        raise ValueError("not_run: skill-creator packaging case needs command execution and is not admitted")
     file_inventory(skill)
     return [item for item in data["evals"] if item["id"] in selected_ids]
 
 
-def build_task_prompt(prompt: str, candidate: str | None, output_paths: tuple[str, ...]) -> str:
+def build_task_prompt(prompt: str, candidate: str | None, output_paths: tuple[str, ...], skill_name: str = "pixel-art") -> str:
     instructions = [
         prompt,
         "",
@@ -59,9 +75,14 @@ def build_task_prompt(prompt: str, candidate: str | None, output_paths: tuple[st
         "Do not change inputs/ or .github/skills/.",
     ]
     if output_paths:
-        instructions.extend([
+        if skill_name == "pixel-art":
+            instructions.extend([
             "Make the game self-contained in outputs/index.html with inline drawing, styles, and code.",
             "Write the palette, art brief, and launch/controls instructions to the other listed files.",
+            ])
+        else:
+            instructions.append("Create the requested skill under outputs/. Optional resources may use only the listed paths; do not create unused placeholders.")
+        instructions.extend([
             "Only these output paths are writable:",
             *[f"- outputs/{path}" for path in output_paths],
         ])
@@ -99,11 +120,12 @@ def _run_one(item: dict, config: str, skill: Path, run_dir: Path, args: argparse
     candidate = None
     if config == "with_skill":
         candidate, _ = stage_skill(skill, sandbox, trigger=False)
-    output_paths = PIXEL_OUTPUTS if item["id"] == 1 else ()
+    skill_name = parse_skill_md(skill)[0]
+    output_paths = creator_outputs(item["id"]) if skill_name == "skill-creator" else PIXEL_OUTPUTS if item["id"] == 1 else ()
     tools = TOOLS if output_paths else ("skill", "view")
     before = file_inventory(sandbox)
     env = isolated_environment(run_dir, args.auth_env)
-    prompt = build_task_prompt(item["prompt"], candidate, output_paths)
+    prompt = build_task_prompt(item["prompt"], candidate, output_paths, skill_name)
     (run_dir / "prompt.txt").write_text(prompt)
     manifest = {
         "kind": "explicit_task_compliance", "eval_id": item["id"], "config": config,
@@ -114,12 +136,15 @@ def _run_one(item: dict, config: str, skill: Path, run_dir: Path, args: argparse
         "status": "error", "run_dir": str(run_dir), "sandbox": str(sandbox),
         "input_hashes": before, "usage": None, "tool_policy": list(tools),
         "output_paths": list(output_paths),
+        "skill_name": skill_name,
         "source_hashes": file_inventory(skill),
         "grader_sha256": hashlib.sha256(Path(__file__).with_name("grading.py").read_bytes()).hexdigest(),
     }
     write_json(run_dir / "run_manifest.json", manifest)
     try:
-        code, failure = run_command(copilot_command(prompt, args.model, sandbox, args.cli, writable_outputs=bool(output_paths), output_paths=output_paths), sandbox, run_dir, args.timeout, env)
+        command = copilot_command(prompt, args.model, sandbox, args.cli, writable_outputs=bool(output_paths), output_paths=output_paths)
+        command.extend(["--usage-output-file", str(run_dir / "usage.json")])
+        code, failure = run_command(command, sandbox, run_dir, args.timeout, env)
         manifest["exit_code"] = code
         if failure:
             raise EvidenceError(failure)
@@ -129,6 +154,7 @@ def _run_one(item: dict, config: str, skill: Path, run_dir: Path, args: argparse
         evidence = parse_evidence(raw, candidate, args.model, sandbox, tools=tools, output_paths=output_paths)
         manifest["observed_models"] = evidence.models
         manifest["usage"] = evidence.usage
+        (run_dir / "response.md").write_text(evidence.final_text)
         after = file_inventory(sandbox)
         protected_before = {path: digest for path, digest in before.items() if not path.startswith("outputs/")}
         protected_after = {path: digest for path, digest in after.items() if not path.startswith("outputs/")}
@@ -143,14 +169,14 @@ def _run_one(item: dict, config: str, skill: Path, run_dir: Path, args: argparse
         }
         grading = {
             "status": "not_run" if all(checks.values()) else "failed",
-            "grader": "pixel-art-independent-review-pending",
-            "reason": "Independent output and gameplay review required; no lexical auto-pass.",
+            "grader": f"{skill_name}-independent-review-pending",
+            "reason": "Independent output and behavior review required; no lexical auto-pass.",
             "expectations": [
                 {"text": text, "passed": None, "evidence": "Awaiting independent review"}
                 for text in assertions
             ],
             "execution_checks": checks,
-            "limitations": "File-only candidate tools cannot establish executed gameplay or visual quality.",
+            "limitations": "File-only candidate tools cannot establish executed gameplay or visual quality." if skill_name == "pixel-art" else "File-only skill authoring and review; no nested inference, helper execution, discovery, or end-to-end hill-climb execution is established.",
         }
         write_json(run_dir / "grading.json", grading)
         # Read back the persisted grade, not an in-memory optimistic verdict.
