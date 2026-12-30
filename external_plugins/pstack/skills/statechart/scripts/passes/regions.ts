@@ -94,8 +94,8 @@ export function drawRegions(
     const key = keys[r];
     const kind = kinds[r];
     const states = new Map<string, ChartState>();
-    const objectOf = new Array<ChartState>(sizes[r]);
-    const keyOf = new Array<string>(sizes[r]);
+    const objectOf = Array.from<ChartState>({ length: sizes[r] });
+    const keyOf = Array.from<string>({ length: sizes[r] });
     const position = new Int32Array(sizes[r]);
 
     for (const i of order) {

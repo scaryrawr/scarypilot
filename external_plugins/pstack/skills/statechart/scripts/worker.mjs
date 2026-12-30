@@ -4074,7 +4074,7 @@ function ask(graph, { states: tla, nameOf, from, to }, view) {
   const n = nameOf.length;
   const m = from.length;
   const state = view.state;
-  const shapes = new Array(n);
+  const shapes = Array.from({ length: n });
   for (let i = 0; i < n; i++)
     shapes[i] = shapeOf(state ? state(tla[i].vars) : nameOf[i], tla[i].vars);
   const names2 = Object.keys(shapes[0] ?? { "": [] });
@@ -4085,10 +4085,10 @@ function ask(graph, { states: tla, nameOf, from, to }, view) {
         `The view's state() returned the regions ${names2.join(", ")} for one state and ${Object.keys(shapes[i]).join(", ")} for the state ${stateText(tla[i].vars)}. Return the same regions for every state.`
       );
   const step2 = stepOf(view);
-  const labels = new Array(m);
+  const labels = Array.from({ length: m });
   for (let j = 0; j < m; j++)
     labels[j] = step2(graph.steps[j].action, tla[from[j]].vars, tla[to[j]].vars);
-  const groups = new Array(n);
+  const groups = Array.from({ length: n });
   const asked = new Uint8Array(n);
   const group = (i) => {
     if (view.group && !asked[i]) {
@@ -4100,7 +4100,7 @@ function ask(graph, { states: tla, nameOf, from, to }, view) {
   return { names: names2, shapes, labels, group };
 }
 function asParents({ states: tla }, { names: names2, shapes, labels, group }) {
-  const parents = new Array(shapes.length);
+  const parents = Array.from({ length: shapes.length });
   for (let i = 0; i < shapes.length; i++) {
     const path4 = [];
     for (const n of names2) for (const p of shapes[i][n]) path4.push(`${n} ${p}`);
@@ -4124,7 +4124,7 @@ function labelGraph(graph, { index, from, to, action }, answers, rank, found) {
   const kinds = [];
   const sizes = [];
   for (const name of names2) {
-    const key2 = new Array(n);
+    const key2 = Array.from({ length: n });
     const kind = new Int32Array(n);
     const tops = /* @__PURE__ */ new Map();
     const nested = /* @__PURE__ */ new Map();
@@ -4166,7 +4166,7 @@ function labelGraph(graph, { index, from, to, action }, answers, rank, found) {
     if (t) unlabeled(t.action, must(graph.states, t.from).vars, must(graph.states, t.to).vars, b);
   }
   const drawn = [];
-  const drawnLabels = new Array(m);
+  const drawnLabels = Array.from({ length: m });
   for (let j = 0; j < m; j++) {
     const label = stepLabels[j];
     if (label === null) continue;
@@ -4609,8 +4609,8 @@ function drawRegions({ states: tla, index, from, to }, { names: names2, shapes, 
     const key2 = keys2[r];
     const kind = kinds[r];
     const states = /* @__PURE__ */ new Map();
-    const objectOf = new Array(sizes[r]);
-    const keyOf = new Array(sizes[r]);
+    const objectOf = Array.from({ length: sizes[r] });
+    const keyOf = Array.from({ length: sizes[r] });
     const position = new Int32Array(sizes[r]);
     for (const i of order) {
       const s = tla[i];

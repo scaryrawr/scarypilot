@@ -666,7 +666,7 @@ async function check(c: Case, labels: string[], tools: Tools): Promise<Checked> 
   } catch (e) {
     if (!(e instanceof Error)) throw e;
 
-    if (refuse && /^The view's colors give /.test(e.message))
+    if (refuse && e.message.startsWith('The view\'s colors give '))
       return { refused: true, problems: [] };
 
     return { problems: [`skill-throws: ${e.message}`] };
