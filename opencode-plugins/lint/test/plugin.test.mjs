@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import plugin from "../src/index.ts";
+
+async function waitForFile(file, timeoutMs = 2000) {
+  const started = Date.now();
+
+  while (Date.now() - started < timeoutMs) {
+    if (existsSync(file)) return true;
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+
+  return false;
+}
 
 function fixture(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), "opencode-lint-plugin-"));
@@ -50,6 +62,8 @@ function mockContext(t, root, overrides = {}) {
       },
       async synthetic(input) {
         synthetic.push(input);
+
+        if (overrides.synthetic) await overrides.synthetic(input);
       },
     },
     storage: {
@@ -64,6 +78,7 @@ function mockContext(t, root, overrides = {}) {
 
   function addSession(sessionID, session = {}) {
     const value = {
+      location: { directory: root },
       time: { busy: 1, idle: 1 },
       ...session,
     };
@@ -190,6 +205,100 @@ test("passing lint, subagents, background work and sandboxed locations do not in
 
   assert.equal(cleanup, undefined);
   assert.equal(sandboxed.hasHook(), false);
+});
+
+test("a failed synthetic delivery leaves the execution eligible for retry", async (t) => {
+  const root = fixture(t);
+  let attempts = 0;
+
+  lintScript(root, 'node -e "process.exit(1)"');
+
+  const mock = mockContext(t, root, {
+    synthetic: async () => {
+      attempts++;
+
+      if (attempts === 1) throw new Error("delivery unavailable");
+    },
+  });
+
+  const warn = t.mock.method(console, "warn", () => {});
+
+  mock.addSession("session");
+  await plugin.setup(mock.ctx);
+  await mock.fire({ sessionID: "session", background: [] });
+
+  assert.equal(attempts, 1);
+  assert.equal(mock.storage.size, 0);
+  assert.match(warn.mock.calls[0].arguments[0], /lint check failed: delivery unavailable/);
+
+  await mock.fire({ sessionID: "session", background: [] });
+
+  assert.equal(attempts, 2);
+  assert.equal(mock.storage.get("session"), JSON.stringify([1, 1]));
+});
+
+test("detection follows the session location and subpath", async (t) => {
+  const setupRoot = fixture(t);
+  const sessionRoot = fixture(t);
+
+  lintScript(sessionRoot, "node -e \"console.error('session location lint'); process.exit(1)\"");
+
+  const mock = mockContext(t, setupRoot);
+
+  mock.addSession("moved", { location: { directory: sessionRoot } });
+  await plugin.setup(mock.ctx);
+  await mock.fire({ sessionID: "moved", background: [] });
+
+  assert.equal(mock.synthetic.length, 1);
+  assert.match(mock.synthetic[0].text, /session location lint/);
+
+  const subpathParent = fixture(t);
+  const subpathRoot = path.join(subpathParent, "packages", "app");
+
+  mkdirSync(subpathRoot, { recursive: true });
+  lintScript(subpathRoot, "node -e \"console.error('subpath lint'); process.exit(1)\"");
+
+  const withSubpath = mockContext(t, setupRoot);
+
+  withSubpath.addSession("subpath", {
+    location: { directory: subpathParent },
+    subpath: "packages/app",
+  });
+  await plugin.setup(withSubpath.ctx);
+  await withSubpath.fire({ sessionID: "subpath", background: [] });
+
+  assert.equal(withSubpath.synthetic.length, 1);
+  assert.match(withSubpath.synthetic[0].text, /subpath lint/);
+});
+
+test("disposal cancels an in-flight lint without injecting a message", async (t) => {
+  const root = fixture(t);
+  const marker = path.join(root, "started");
+
+  write(
+    root,
+    "lint.cjs",
+    `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "started"); setTimeout(() => {}, 5000);`,
+  );
+  lintScript(root, "node lint.cjs");
+
+  const mock = mockContext(t, root);
+  const warn = t.mock.method(console, "warn", () => {});
+
+  mock.addSession("session");
+  const dispose = await plugin.setup(mock.ctx);
+  const pending = mock.fire({ sessionID: "session", background: [] });
+
+  assert.equal(await waitForFile(marker), true);
+  const started = Date.now();
+
+  await dispose();
+  await pending;
+
+  assert.ok(Date.now() - started < 2000);
+  assert.deepEqual(mock.synthetic, []);
+  assert.equal(mock.storage.size, 0);
+  assert.equal(warn.mock.callCount(), 0);
 });
 
 test("missing linter executables warn without injecting a repair message", async (t) => {

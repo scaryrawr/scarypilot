@@ -96,9 +96,21 @@ test("standalone oxlint is detected from config or dependency and prefers the lo
     [["oxlint", "oxlint", ["."]]],
   );
 
-  const local = write(configured, "node_modules/.bin/oxlint", "#!/bin/sh\n");
+  const local = executable(configured, "node_modules/.bin/oxlint");
 
   assert.equal(detectLinters(configured)[0].command, local);
+
+  const nonExecutable = fixture(t);
+
+  write(nonExecutable, ".oxlintrc.json", "{}");
+  write(nonExecutable, "node_modules/.bin/oxlint", "#!/bin/sh\n");
+
+  assert.equal(detectLinters(nonExecutable)[0].command, "oxlint");
+
+  const peerOnly = fixture(t);
+
+  write(peerOnly, "package.json", JSON.stringify({ peerDependencies: { oxlint: "1.99.0" } }));
+  assert.deepEqual(detectLinters(peerOnly, envWithPath(fixture(t))), []);
 
   const dependency = fixture(t);
 
@@ -123,6 +135,20 @@ test("rust and blood projects are detected from their root manifests", (t) => {
       args: ["clippy", "--all-targets", "--", "-D", "warnings"],
       cwd: rust,
     },
+  ]);
+
+  const locked = fixture(t);
+
+  write(locked, "Cargo.toml");
+  write(locked, "Cargo.lock");
+
+  assert.deepEqual(detectLinters(locked)[0].args, [
+    "clippy",
+    "--locked",
+    "--all-targets",
+    "--",
+    "-D",
+    "warnings",
   ]);
 
   const blood = fixture(t);
@@ -172,8 +198,25 @@ test("clang-tidy requires a root config or compile database and C/C++ files", (t
 
   write(sourcesOnly, "main.c");
   assert.deepEqual(detectLinters(sourcesOnly), []);
-  write(sourcesOnly, "compile_commands.json", "[]");
-  assert.deepEqual(detectLinters(sourcesOnly)[0].args, ["-p", sourcesOnly, "main.c"]);
+
+  const malformed = fixture(t);
+
+  write(malformed, "main.c");
+  write(malformed, "compile_commands.json", "{not json");
+  assert.deepEqual(detectLinters(malformed), []);
+
+  write(sourcesOnly, ".clang-tidy");
+  assert.deepEqual(detectLinters(sourcesOnly)[0].args, ["main.c"]);
+
+  for (const database of [
+    "[]",
+    "{not json",
+    JSON.stringify([{ directory: sourcesOnly, file: "missing.c" }]),
+    JSON.stringify([{ directory: sourcesOnly, file: "../outside.c" }]),
+  ]) {
+    write(sourcesOnly, "compile_commands.json", database);
+    assert.deepEqual(detectLinters(sourcesOnly)[0].args, ["main.c"]);
+  }
 });
 
 test("clang-tidy prefers compile database entries and resolves build directories", (t) => {
@@ -209,6 +252,17 @@ test("clang-tidy prefers compile database entries and resolves build directories
   );
 
   assert.deepEqual(detectLinters(build)[0].args, ["-p", path.join(build, "build"), "main.c"]);
+
+  const dotted = fixture(t);
+
+  write(dotted, "..generated.c");
+  write(
+    dotted,
+    "compile_commands.json",
+    JSON.stringify([{ directory: dotted, file: "..generated.c" }]),
+  );
+
+  assert.deepEqual(detectLinters(dotted)[0].args, ["-p", dotted, "..generated.c"]);
 });
 
 test("ruff prefers the project venv, PATH, uvx, then uv tool run", (t) => {
@@ -281,6 +335,18 @@ test("ruff detection accepts plain Python projects and explicit ruff.toml", (t) 
 
   assert.equal(declared.command, "ruff");
   assert.deepEqual(declared.args, ["check", "--no-fix", "."]);
+
+  const commented = fixture(t);
+
+  write(commented, "pyproject.toml", "# ruff is mentioned only in a comment\n");
+  write(commented, "main.py");
+  assert.deepEqual(detectLinters(commented, envWithPath(emptyBin)), []);
+
+  const dependency = fixture(t);
+
+  write(dependency, "pyproject.toml", '[dependency-groups]\ndev = ["ruff>=0.14.9"]\n');
+  write(dependency, "main.py");
+  assert.equal(detectLinters(dependency, envWithPath(emptyBin))[0].command, "ruff");
 });
 
 test("go modules use golangci-lint when configured and available, otherwise go vet", (t) => {
@@ -325,7 +391,7 @@ test("biome and shellcheck are detected from root configs without breaking scrip
   write(root, "package.json", JSON.stringify({ devDependencies: { "@biomejs/biome": "2.0.0" } }));
   write(root, "biome.json", "{}");
 
-  const local = write(root, "node_modules/.bin/biome", "#!/bin/sh\n");
+  const local = executable(root, "node_modules/.bin/biome");
 
   assert.deepEqual(
     detectLinters(root).map((linter) => linter.id),
@@ -338,6 +404,17 @@ test("biome and shellcheck are detected from root configs without breaking scrip
   assert.deepEqual(
     detectLinters(root).map((linter) => linter.id),
     ["bun-lint"],
+  );
+
+  const noBun = fixture(t);
+
+  write(noBun, "package.json", JSON.stringify({ scripts: { lint: "biome lint ." } }));
+  write(noBun, "biome.json", "{}");
+  executable(noBun, "node_modules/.bin/biome");
+
+  assert.deepEqual(
+    detectLinters(noBun, envWithPath(fixture(t))).map((linter) => linter.id),
+    ["biome"],
   );
 
   const shell = fixture(t);

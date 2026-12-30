@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { formatLintFailure, runLinters } from "../src/run.ts";
+
+async function waitFor(check, timeoutMs = 2000) {
+  const started = Date.now();
+
+  while (Date.now() - started < timeoutMs) {
+    if (await check()) return true;
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+
+  return false;
+}
 
 function linter(id, command, args = []) {
   return { id, label: id, command, args, cwd: process.cwd() };
@@ -142,3 +157,110 @@ test("default runner executes real commands and handles failures, missing tools 
   assert.deepEqual(timeout.failures, []);
   assert.match(timeout.warnings[0], /timed out after 0s.*skipped/);
 });
+
+test("missing commands inside wrappers and unavailable cargo clippy fail open", async () => {
+  const report = await runLinters(
+    [
+      {
+        id: "bun-lint",
+        label: "bun lint",
+        command: "bun",
+        args: ["run", "lint"],
+        cwd: process.cwd(),
+      },
+      {
+        id: "cargo-clippy",
+        label: "cargo clippy",
+        command: "cargo",
+        args: ["clippy"],
+        cwd: process.cwd(),
+      },
+    ],
+    1000,
+    (entry) =>
+      Promise.resolve(
+        entry.id === "bun-lint"
+          ? result({ code: 127, stderr: "command not found\n" })
+          : result({ code: 101, stderr: "error: no such command: `clippy`\n" }),
+      ),
+  );
+
+  assert.deepEqual(report.failures, []);
+  assert.equal(report.warnings.length, 2);
+  assert.match(report.warnings[0], /bun lint command not found.*skipped/);
+  assert.match(report.warnings[1], /cargo clippy unavailable.*not installed.*skipped/);
+});
+
+test(
+  "timeouts kill descendants and aborts cancel in-flight linters",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "opencode-lint-run-"));
+
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+
+    const pidFile = path.join(root, "child.pid");
+
+    const script = [
+      'const { spawn } = require("node:child_process");',
+      'const { writeFileSync } = require("node:fs");',
+      'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
+      `writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
+      "setInterval(() => {}, 1000);",
+    ].join("\n");
+
+    const started = Date.now();
+
+    const report = await runLinters(
+      [
+        {
+          id: "oxlint",
+          label: "slow",
+          command: process.execPath,
+          args: ["-e", script],
+          cwd: root,
+        },
+      ],
+      300,
+    );
+
+    assert.deepEqual(report.failures, []);
+    assert.match(report.warnings[0], /timed out/);
+    assert.ok(Date.now() - started < 2000);
+    const childPid = Number(readFileSync(pidFile, "utf8"));
+
+    assert.ok(childPid > 0);
+
+    const gone = await waitFor(() => {
+      try {
+        process.kill(childPid, 0);
+
+        return false;
+      } catch (error) {
+        return error.code === "ESRCH";
+      }
+    });
+
+    assert.ok(gone, `grandchild ${childPid} survived the timeout`);
+
+    const controller = new AbortController();
+
+    const pending = runLinters(
+      [
+        {
+          id: "oxlint",
+          label: "slow",
+          command: process.execPath,
+          args: ["-e", "setInterval(() => {}, 1000)"],
+          cwd: root,
+        },
+      ],
+      5000,
+      undefined,
+      controller.signal,
+    );
+
+    setTimeout(() => controller.abort(), 100);
+    assert.deepEqual(await pending, { failures: [], warnings: [] });
+  },
+);

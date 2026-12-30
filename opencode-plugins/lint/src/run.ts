@@ -1,4 +1,6 @@
-import { execFile } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import spawn from "cross-spawn";
 import type { LinterCommand } from "./detect.ts";
 
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
@@ -10,85 +12,223 @@ export interface ExecResult {
   readonly stderr: string;
   readonly timedOut: boolean;
   readonly unavailable: boolean;
+  readonly aborted?: boolean;
+  readonly detail?: string;
 }
 
-export type Exec = (linter: LinterCommand, timeoutMs: number) => Promise<ExecResult>;
+export type Exec = (
+  linter: LinterCommand,
+  timeoutMs: number,
+  signal?: AbortSignal,
+) => Promise<ExecResult>;
 
 export interface LintReport {
   readonly failures: readonly string[];
   readonly warnings: readonly string[];
 }
 
-function text(value: string | Buffer | null | undefined) {
-  if (value === null || value === undefined) return "";
+function killProcessTree(child: ChildProcess) {
+  const pid = child.pid;
 
-  if (typeof value === "string") return value;
+  if (pid === undefined) return;
 
-  return value.toString("utf8");
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], {
+      windowsHide: true,
+      stdio: "ignore",
+    });
+
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // The process already exited.
+    }
+
+    return;
+  }
+
+  try {
+    process.kill(-pid, "SIGKILL");
+
+    return;
+  } catch {
+    // Fall back to the direct child if the process group is already gone.
+  }
+
+  try {
+    child.kill("SIGKILL");
+  } catch {
+    // The process already exited.
+  }
 }
 
-export function execLinter(linter: LinterCommand, timeoutMs: number): Promise<ExecResult> {
+export function execLinter(
+  linter: LinterCommand,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<ExecResult> {
   return new Promise((resolve) => {
-    execFile(
-      linter.command,
-      [...linter.args],
-      {
+    if (signal?.aborted) {
+      resolve({
+        code: null,
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        unavailable: false,
+        aborted: true,
+      });
+
+      return;
+    }
+
+    let child: ChildProcess;
+
+    try {
+      child = spawn(linter.command, [...linter.args], {
         cwd: linter.cwd,
-        encoding: "utf8",
-        timeout: timeoutMs,
-        killSignal: "SIGKILL",
-        maxBuffer: MAX_OUTPUT_BYTES,
+        detached: process.platform !== "win32",
+        stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
-      },
-      (error, stdout, stderr) => {
-        const out = text(stdout);
-        const err = text(stderr);
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
 
-        if (!error) {
-          resolve({ code: 0, stdout: out, stderr: err, timedOut: false, unavailable: false });
+      resolve({
+        code: null,
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        unavailable: true,
+        detail,
+      });
 
-          return;
-        }
+      return;
+    }
 
-        const timedOut =
-          error.killed === true ||
-          error.code === "ETIMEDOUT" ||
-          error.signal === "SIGKILL" ||
-          error.signal === "SIGTERM";
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let outputBytes = 0;
+    let settled = false;
+    let timedOut = false;
+    let aborted = false;
+    let overflow = false;
+    let spawnError: null | { readonly code?: string; readonly message: string } = null;
+    let timer: NodeJS.Timeout | undefined;
 
-        if (timedOut) {
-          resolve({
-            code: null,
-            stdout: out,
-            stderr: err,
-            timedOut: true,
-            unavailable: false,
-          });
+    const stop = () => killProcessTree(child);
 
-          return;
-        }
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
 
-        if (error.code === "ENOENT" || error.code === "EACCES") {
-          resolve({
-            code: null,
-            stdout: out,
-            stderr: err,
-            timedOut: false,
-            unavailable: true,
-          });
+    const finish = (result: ExecResult) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(result);
+    };
 
-          return;
-        }
+    const onAbort = () => {
+      aborted = true;
+      stop();
+    };
 
-        resolve({
-          code: typeof error.code === "number" ? error.code : 1,
-          stdout: out,
-          stderr: err || error.message,
+    const collect = (chunks: Buffer[], chunk: Buffer) => {
+      outputBytes += chunk.length;
+
+      if (outputBytes > MAX_OUTPUT_BYTES) {
+        overflow = true;
+        stop();
+
+        return;
+      }
+
+      chunks.push(chunk);
+    };
+
+    child.stdout?.on("data", (chunk: Buffer) => collect(stdoutChunks, chunk));
+    child.stderr?.on("data", (chunk: Buffer) => collect(stderrChunks, chunk));
+
+    child.once("error", (error: NodeJS.ErrnoException) => {
+      spawnError = { code: error.code, message: error.message };
+      finish({
+        code: null,
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        unavailable: true,
+        detail: error.code ?? error.message,
+      });
+    });
+
+    child.once("close", (code, exitSignal) => {
+      if (spawnError) return;
+
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderr = Buffer.concat(stderrChunks).toString("utf8");
+
+      if (overflow) {
+        finish({
+          code: null,
+          stdout,
+          stderr,
+          timedOut: false,
+          unavailable: true,
+          detail: `output exceeded ${MAX_OUTPUT_BYTES} bytes`,
+        });
+
+        return;
+      }
+
+      if (aborted) {
+        finish({
+          code: null,
+          stdout,
+          stderr,
+          timedOut: false,
+          unavailable: false,
+          aborted: true,
+        });
+
+        return;
+      }
+
+      if (timedOut) {
+        finish({ code: null, stdout, stderr, timedOut: true, unavailable: false });
+
+        return;
+      }
+
+      if (code === null) {
+        finish({
+          code: 1,
+          stdout,
+          stderr: stderr || `Terminated by signal ${exitSignal ?? "unknown"}`,
           timedOut: false,
           unavailable: false,
         });
-      },
-    );
+
+        return;
+      }
+
+      finish({ code, stdout, stderr, timedOut: false, unavailable: false });
+    });
+
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        timedOut = true;
+        stop();
+      }, timeoutMs);
+    }
+
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+      } else {
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+    }
   });
 }
 
@@ -120,20 +260,47 @@ function failureOf(linter: LinterCommand, result: ExecResult) {
   return output ? `${header}\n${output}` : header;
 }
 
+function unavailableDetail(linter: LinterCommand, result: ExecResult) {
+  if (result.detail) return result.detail;
+
+  const output = combineOutput(result);
+
+  if (
+    linter.id === "cargo-clippy" &&
+    /no such command: [`'"]?clippy|component [`'"]?clippy[`'"]? is not available/iu.test(output)
+  ) {
+    return "cargo clippy is not installed";
+  }
+
+  return null;
+}
+
+function unavailableWarning(linter: LinterCommand, command: string, result: ExecResult) {
+  const detail = unavailableDetail(linter, result);
+
+  if (!detail || detail === "ENOENT") {
+    return `${linter.label} command not found (${command}); skipped`;
+  }
+
+  return `${linter.label} could not run (${command}): ${detail}; skipped`;
+}
+
 export async function runLinters(
   linters: readonly LinterCommand[],
   timeoutMs: number,
   exec: Exec = execLinter,
+  signal?: AbortSignal,
 ): Promise<LintReport> {
   const failures: string[] = [];
   const warnings: string[] = [];
 
   for (const linter of linters) {
+    if (signal?.aborted) break;
     const command = formatCommand(linter);
     let result: ExecResult;
 
     try {
-      result = await exec(linter, timeoutMs);
+      result = await exec(linter, timeoutMs, signal);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
 
@@ -141,8 +308,10 @@ export async function runLinters(
       continue;
     }
 
+    if (result.aborted) break;
+
     if (result.unavailable) {
-      warnings.push(`${linter.label} command not found (${command}); skipped`);
+      warnings.push(unavailableWarning(linter, command, result));
       continue;
     }
 
@@ -154,6 +323,19 @@ export async function runLinters(
     }
 
     if (result.code === 0) continue;
+
+    if (result.code === 126 || result.code === 127) {
+      warnings.push(`${linter.label} command not found (${command}); skipped`);
+      continue;
+    }
+
+    const detail = unavailableDetail(linter, result);
+
+    if (detail) {
+      warnings.push(`${linter.label} unavailable (${command}): ${detail}; skipped`);
+      continue;
+    }
+
     failures.push(failureOf(linter, result));
   }
 

@@ -32,8 +32,9 @@ enablement.
 
 Repository linters run from the looked-up project directory, so their binaries
 must be available on the OpenCode server's `PATH` (or in the project's
-`node_modules/.bin` for standalone Oxlint and Biome). The package's only runtime
-dependencies are `@opencode/plugin` and `@sinclair/typebox`.
+`node_modules/.bin` for standalone Oxlint and Biome). The package's runtime
+dependencies are `@opencode/plugin`, `@sinclair/typebox`, and `cross-spawn`
+(for Windows command shims).
 
 ## Detection
 
@@ -46,8 +47,8 @@ Parent directories are never searched.
 | Oxlint | No package lint script, and a root Oxlint config (`oxlint.config.*`, `.oxlintrc.json`, `.oxlintrc`, `oxlint.json`) or `oxlint` dependency | `oxlint .` (prefers `node_modules/.bin/oxlint`) |
 | Biome | No package lint script, and a root `biome.json`/`biome.jsonc` or `biome`/`@biomejs/biome` dependency | `biome lint .` (prefers `node_modules/.bin/biome`) |
 | Ruff | Python project (`pyproject.toml`, `uv.lock`, `requirements*.txt`, `setup.py`, `setup.cfg`, `Pipfile`, `poetry.lock`, `tox.ini`, or `.py`/`.pyi` files) with Ruff config or dependency, or a Python project where Ruff tooling is available | `ruff check --no-fix .` (via `.venv/bin/ruff`, `ruff`, `uvx ruff`, or `uv tool run ruff`) |
-| Go | Root `go.mod` | `golangci-lint run` with a `.golangci.*` config and binary on `PATH` or `bin/golangci-lint`; otherwise `go vet ./...` |
-| Rust Clippy | Root `Cargo.toml` | `cargo clippy --all-targets -- -D warnings` |
+| Go | Root `go.mod` | `golangci-lint run` with a `.golangci.*` or `golangci.*` config and binary on `PATH` or `bin/golangci-lint`; otherwise `go vet ./...` |
+| Rust Clippy | Root `Cargo.toml` | `cargo clippy [--locked] --all-targets -- -D warnings` (`--locked` when `Cargo.lock` exists) |
 | Blood lint | Root `package.blood` or `workspace.blood` | `blood lint` |
 | clang-tidy | Root `.clang-tidy` or `compile_commands.json` (root or `build/`), plus C/C++ files | `clang-tidy [-p <database-dir>] <files...>` |
 | ShellCheck | Root `.shellcheckrc` plus `.sh`/`.bash`/`.ksh`/`.dash` files | `shellcheck <files...>` |
@@ -68,15 +69,23 @@ and permission policy. Plain Python projects without Ruff declarations are only
 linted when one of the Ruff commands is available.
 
 For clang-tidy, files from a root or `build/compile_commands.json` are used when
-present, with the database directory passed to `-p`. Entries outside the session
-directory and paths that do not exist are ignored. Without a compile database,
-the plugin scans up to 200 C/C++ files (sources first, then headers) within
-eight directory levels, skipping common build, dependency, and cache
-directories. ShellCheck discovery scans shell files with the same 200-file limit
-and exclusions.
+present and valid, with the database directory passed to `-p` only in that
+case. Entries outside the session directory and paths that do not exist are
+ignored. Without a usable compile database, the plugin scans up to 200 C/C++
+files (sources; headers only when no sources exist) within eight directory
+levels, skipping common build, dependency, and cache directories. ShellCheck
+discovery scans shell files with the same 200-file limit and exclusions.
 
-Polyglot repositories run every matching linter. Malformed `package.json` or
-`compile_commands.json` files are ignored without disabling the other checks.
+Polyglot repositories run every matching linter. Malformed, empty, or
+all-invalid `package.json` or `compile_commands.json` files are ignored without
+disabling the other checks. Detection follows the session's location and
+subpath, not just the directory present when the plugin loaded.
+
+Script commands that exit with status 126/127 or report a missing tool (such as
+an uninstalled Cargo clippy subcommand) are treated as unavailable tooling and
+skipped with a warning instead of triggering a repair turn. Timeouts kill the
+linter's whole process tree on POSIX; disposing or reloading the plugin cancels
+in-flight lint runs.
 
 ## Behavior
 
@@ -105,7 +114,7 @@ OpenCode server process where noted.
 | Option | Environment | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | `SCARYPILOT_LINT_DISABLE=1` | `true` | Set `false` or the environment variable to disable detection and hooks |
-| `timeoutMs` | — | `120000` | Per-linter timeout in milliseconds, from 1,000 to 600,000 |
+| `timeoutMs` | — | `120000` | Per-linter timeout in milliseconds; valid values are 1,000–600,000, otherwise the default is used |
 
 ```jsonc
 {
@@ -127,19 +136,20 @@ OpenCode server process where noted.
   `.blood` scripts are not detected.
 - ShellCheck runs only when `.shellcheckrc` is present at the root; it is not
   enabled for every repository containing a shell script.
-- `golangci-lint` is used only when `.golangci.{yml,yaml,toml,json}` is present
-  and its binary is available; otherwise Go modules use `go vet ./...`.
+- `golangci-lint` is used only when a `.golangci.*` or `golangci.*` config is
+  present and its binary is available; otherwise Go modules use `go vet ./...`.
 - The plugin runs read-only lint commands with fixed arguments. It does not pass
   `--fix`, does not inspect a package's `lint` script body, and does not
-  auto-fix. If a project script rewrites files, that is the script's behavior.
-  Formatters, typecheckers, and test runners are outside this plugin's scope.
+  auto-fix. If a project script rewrites files, or Cargo updates build artifacts
+  under `target/` (and `Cargo.lock` when uncommitted), that is the tool's
+  behavior. Formatters, typecheckers, and test runners are outside this plugin's
+  scope.
 - A compile database with entries that are all missing or outside the root falls
   back to the bounded source scan.
 
 ## Verification
 
-Run the package tests offline with Node.js 20.19+ or 22.12+ (this checkout uses
-Node 26):
+Run the package tests offline with Node.js 22.18+ (this checkout uses Node 26):
 
 ```sh
 cd opencode-plugins/lint

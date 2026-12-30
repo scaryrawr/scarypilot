@@ -1,7 +1,8 @@
+import path from "node:path";
 import { Plugin } from "@opencode/plugin";
 import type { PluginOptions } from "@opencode/plugin";
 import { detectLinters } from "./detect.ts";
-import { formatLintFailure, runLinters } from "./run.ts";
+import { execLinter, formatLintFailure, runLinters } from "./run.ts";
 
 const id = "scarypilot-lint";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -30,6 +31,19 @@ function isDisabled(options: PluginOptions) {
   return flag === "1" || flag === "true";
 }
 
+function resolveSessionRoot(directory: string, subpath: string | undefined) {
+  if (!subpath || subpath === ".") return directory;
+
+  const resolved = path.resolve(directory, subpath);
+  const relative = path.relative(directory, resolved);
+
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    return directory;
+  }
+
+  return resolved;
+}
+
 export default Plugin.define({
   id,
   async setup(ctx) {
@@ -38,8 +52,8 @@ export default Plugin.define({
     // Tool hooks and host commands cannot inspect the active sandbox filesystem.
     if (ctx.location.workspaceID) return;
 
-    const cwd = ctx.location.directory;
     const timeoutMs = configuredTimeout(ctx.options);
+    const controller = new AbortController();
 
     const hook = await ctx.session.hook("experimental.idle", async (event) => {
       try {
@@ -49,12 +63,16 @@ export default Plugin.define({
         // Let the parent that owns the combined work run the repository checks.
         if (session.parentID) return;
 
-        const linters = detectLinters(cwd);
+        const directory = session.location?.directory ?? ctx.location.directory;
+        const root = resolveSessionRoot(directory, session.subpath);
+        const linters = detectLinters(root);
 
         // A globally enabled plugin must stay silent in projects with no linter.
         if (linters.length === 0) return;
 
-        const report = await runLinters(linters, timeoutMs);
+        const report = await runLinters(linters, timeoutMs, execLinter, controller.signal);
+
+        if (controller.signal.aborted) return;
 
         for (const warning of report.warnings) console.warn(`[${id}] ${warning}`);
 
@@ -74,12 +92,14 @@ export default Plugin.define({
           return;
         }
 
-        await ctx.storage.set(event.sessionID, execution);
         await ctx.session.synthetic({
           sessionID: event.sessionID,
           description: "Lint checks failed",
           text: reason,
         });
+
+        if (controller.signal.aborted) return;
+        await ctx.storage.set(event.sessionID, execution);
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
 
@@ -87,6 +107,9 @@ export default Plugin.define({
       }
     });
 
-    return () => hook.dispose();
+    return () => {
+      controller.abort();
+      hook.dispose();
+    };
   },
 });

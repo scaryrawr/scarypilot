@@ -157,7 +157,6 @@ function hasDependency(manifest: PackageManifest, name: string) {
     manifest.dependencies,
     manifest.devDependencies,
     manifest.optionalDependencies,
-    manifest.peerDependencies,
   ]) {
     if (group && Object.hasOwn(group, name)) return true;
   }
@@ -219,7 +218,7 @@ function resolveLocalBinary(root: string, name: string) {
   for (const binary of binaries) {
     const candidate = path.join(root, "node_modules", ".bin", binary);
 
-    if (existsSync(candidate)) return candidate;
+    if (isExecutableFile(candidate)) return candidate;
   }
 
   return name;
@@ -311,7 +310,13 @@ function hasGolangciConfig(root: string) {
   return GOLANGCI_CONFIG_FILES.some((file) => existsSync(path.join(root, file)));
 }
 
-function javascriptLinters(root: string, manifest: PackageManifest | null): LinterCommand[] {
+function javascriptLinters(
+  root: string,
+  manifest: PackageManifest | null,
+  context: DetectionContext,
+): LinterCommand[] {
+  let scriptPlan: LinterCommand | null = null;
+
   if (manifest) {
     const scripts = readScripts(manifest);
 
@@ -322,15 +327,15 @@ function javascriptLinters(root: string, manifest: PackageManifest | null): Lint
     });
 
     if (script) {
-      return [
-        {
-          id: "bun-lint",
-          label: `bun lint (${script})`,
-          command: "bun",
-          args: ["run", script],
-          cwd: root,
-        },
-      ];
+      scriptPlan = {
+        id: "bun-lint",
+        label: `bun lint (${script})`,
+        command: "bun",
+        args: ["run", script],
+        cwd: root,
+      };
+
+      if (findExecutable("bun", context.env ?? process.env)) return [scriptPlan];
     }
   }
 
@@ -359,7 +364,9 @@ function javascriptLinters(root: string, manifest: PackageManifest | null): Lint
     });
   }
 
-  return linters;
+  if (linters.length > 0) return linters;
+
+  return scriptPlan ? [scriptPlan] : [];
 }
 
 function hasPythonProject(root: string) {
@@ -383,7 +390,15 @@ function hasPythonProject(root: string) {
 function hasRuffDeclaration(root: string, pyproject: string | null) {
   if (RUFF_CONFIG_FILES.some((file) => existsSync(path.join(root, file)))) return true;
 
-  return pyproject !== null && /\bruff\b/u.test(pyproject);
+  if (pyproject === null) return false;
+  const stripped = pyproject.replace(/#.*$/gmu, "");
+
+  if (/^\s*\[tool\.ruff(?:\]|\.)/mu.test(stripped)) return true;
+
+  return (
+    /^\s*\[(?:project(?:\.optional-dependencies)?|dependency-groups|tool\.uv)\]/mu.test(stripped) &&
+    /(?:^|[\s[,])["']?ruff(?:["']|[<>=!~[\s,]|$)/mu.test(stripped)
+  );
 }
 
 function ruffLinter(root: string, context: DetectionContext): LinterCommand | null {
@@ -471,7 +486,12 @@ function goLinter(root: string, context: DetectionContext): LinterCommand | null
 function isInside(root: string, file: string) {
   const relative = path.relative(root, file);
 
-  return relative.length > 0 && !relative.startsWith("..") && !path.isAbsolute(relative);
+  return (
+    relative.length > 0 &&
+    relative !== ".." &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  );
 }
 
 interface CompileDatabase {
@@ -479,16 +499,20 @@ interface CompileDatabase {
   readonly files: readonly string[];
 }
 
-function parseCompileCommands(root: string, databaseDirectory: string, file: string): string[] {
+function parseCompileCommands(
+  root: string,
+  databaseDirectory: string,
+  file: string,
+): string[] | null {
   let parsed: unknown;
 
   try {
     parsed = JSON.parse(readFileSync(file, "utf8"));
   } catch {
-    return [];
+    return null;
   }
 
-  if (!Array.isArray(parsed)) return [];
+  if (!Array.isArray(parsed)) return null;
 
   const files = new Set<string>();
 
@@ -520,11 +544,9 @@ function findCompileDatabase(root: string): CompileDatabase | null {
 
   for (const candidate of candidates) {
     if (!existsSync(candidate.file)) continue;
+    const files = parseCompileCommands(root, candidate.directory, candidate.file);
 
-    return {
-      directory: candidate.directory,
-      files: parseCompileCommands(root, candidate.directory, candidate.file),
-    };
+    if (files && files.length > 0) return { directory: candidate.directory, files };
   }
 
   return null;
@@ -550,7 +572,7 @@ function clangTidyLinter(root: string): LinterCommand | null {
 
   if (!database && !hasConfig) return null;
 
-  const files = database && database.files.length > 0 ? database.files : scanCppFiles(root);
+  const files = database ? database.files : scanCppFiles(root);
 
   if (files.length === 0) return null;
 
@@ -570,11 +592,16 @@ function clangTidyLinter(root: string): LinterCommand | null {
 function cargoLinter(root: string): LinterCommand | null {
   if (!existsSync(path.join(root, "Cargo.toml"))) return null;
 
+  const args = ["clippy"];
+
+  if (existsSync(path.join(root, "Cargo.lock"))) args.push("--locked");
+  args.push("--all-targets", "--", "-D", "warnings");
+
   return {
     id: "cargo-clippy",
     label: "cargo clippy",
     command: "cargo",
-    args: ["clippy", "--all-targets", "--", "-D", "warnings"],
+    args,
     cwd: root,
   };
 }
@@ -619,7 +646,7 @@ export function detectLinters(root: string, context: DetectionContext = {}): Lin
   const manifest = readPackageManifest(project);
 
   const linters = [
-    ...javascriptLinters(project, manifest),
+    ...javascriptLinters(project, manifest, context),
     ruffLinter(project, context),
     goLinter(project, context),
     cargoLinter(project),
