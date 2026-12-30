@@ -50,7 +50,7 @@ Parent directories are never searched.
 | Go | Root `go.mod` | `golangci-lint run` with a `.golangci.*` or `golangci.*` config and binary on `PATH` or `bin/golangci-lint`; otherwise `go vet ./...` |
 | Rust Clippy | Root `Cargo.toml` | `cargo clippy [--locked] --all-targets -- -D warnings` (`--locked` when `Cargo.lock` exists) |
 | Blood lint | Root `package.blood` or `workspace.blood` | `blood lint` |
-| clang-tidy | Root `.clang-tidy` or `compile_commands.json` (root or `build/`), plus C/C++ files | `clang-tidy [-p <database-dir>] <files...>` |
+| clang-tidy | Root `.clang-tidy` or `compile_commands.json` (root or `build/`), plus C/C++ files | `clang-tidy --warnings-as-errors=* [-p <database-dir>] <files...>` |
 | ShellCheck | Root `.shellcheckrc` plus `.sh`/`.bash`/`.ksh`/`.dash` files | `shellcheck <files...>` |
 
 A package lint script takes precedence over standalone JavaScript linters so a
@@ -163,9 +163,9 @@ bun check
 The tests cover root-only detection, each linter mapping, package-script
 precedence, Ruff resolution order (`venv`, `ruff`, `uvx`, `uv`), Go fallback
 from `golangci-lint` to `go vet`, Biome and ShellCheck detection, compile
-database resolution, real subprocess exit codes, timeouts, missing executables,
-permission filtering, plugin hook behavior, repair deduplication, and
-disabling.
+database resolution, real subprocess exit codes, timeouts and pipe cleanup,
+missing executables and Clippy components, permission filtering, plugin hook
+behavior, repair deduplication, and disabling.
 
 The opt-in host smoke test uses the real `opencode` CLI with an isolated global
 config and temporary home:

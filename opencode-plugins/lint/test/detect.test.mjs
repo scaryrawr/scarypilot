@@ -182,7 +182,7 @@ test("clang-tidy requires a root config or compile database and C/C++ files", (t
       id: "clang-tidy",
       label: "clang-tidy",
       command: "clang-tidy",
-      args: ["include/only-header.hpp"],
+      args: ["--warnings-as-errors=*", "include/only-header.hpp"],
       cwd: root,
     },
   ]);
@@ -192,7 +192,7 @@ test("clang-tidy requires a root config or compile database and C/C++ files", (t
   write(root, "node_modules/skipped.cpp");
   write(root, "target/generated.cpp");
 
-  assert.deepEqual(detectLinters(root)[0].args, ["src/main.cpp"]);
+  assert.deepEqual(detectLinters(root)[0].args, ["--warnings-as-errors=*", "src/main.cpp"]);
 
   const sourcesOnly = fixture(t);
 
@@ -206,7 +206,7 @@ test("clang-tidy requires a root config or compile database and C/C++ files", (t
   assert.deepEqual(detectLinters(malformed), []);
 
   write(sourcesOnly, ".clang-tidy");
-  assert.deepEqual(detectLinters(sourcesOnly)[0].args, ["main.c"]);
+  assert.deepEqual(detectLinters(sourcesOnly)[0].args, ["--warnings-as-errors=*", "main.c"]);
 
   for (const database of [
     "[]",
@@ -215,7 +215,7 @@ test("clang-tidy requires a root config or compile database and C/C++ files", (t
     JSON.stringify([{ directory: sourcesOnly, file: "../outside.c" }]),
   ]) {
     write(sourcesOnly, "compile_commands.json", database);
-    assert.deepEqual(detectLinters(sourcesOnly)[0].args, ["main.c"]);
+    assert.deepEqual(detectLinters(sourcesOnly)[0].args, ["--warnings-as-errors=*", "main.c"]);
   }
 });
 
@@ -239,7 +239,13 @@ test("clang-tidy prefers compile database entries and resolves build directories
     ]),
   );
 
-  assert.deepEqual(detectLinters(root)[0].args, ["-p", root, "src/extra.cc", "src/main.c"]);
+  assert.deepEqual(detectLinters(root)[0].args, [
+    "--warnings-as-errors=*",
+    "-p",
+    root,
+    "src/extra.cc",
+    "src/main.c",
+  ]);
 
   const build = fixture(t);
 
@@ -251,7 +257,12 @@ test("clang-tidy prefers compile database entries and resolves build directories
     JSON.stringify([{ directory: build, file: "main.c" }]),
   );
 
-  assert.deepEqual(detectLinters(build)[0].args, ["-p", path.join(build, "build"), "main.c"]);
+  assert.deepEqual(detectLinters(build)[0].args, [
+    "--warnings-as-errors=*",
+    "-p",
+    path.join(build, "build"),
+    "main.c",
+  ]);
 
   const dotted = fixture(t);
 
@@ -262,7 +273,12 @@ test("clang-tidy prefers compile database entries and resolves build directories
     JSON.stringify([{ directory: dotted, file: "..generated.c" }]),
   );
 
-  assert.deepEqual(detectLinters(dotted)[0].args, ["-p", dotted, "..generated.c"]);
+  assert.deepEqual(detectLinters(dotted)[0].args, [
+    "--warnings-as-errors=*",
+    "-p",
+    dotted,
+    "..generated.c",
+  ]);
 });
 
 test("ruff prefers the project venv, PATH, uvx, then uv tool run", (t) => {

@@ -576,7 +576,9 @@ function clangTidyLinter(root: string): LinterCommand | null {
 
   if (files.length === 0) return null;
 
-  const args = database ? ["-p", database.directory] : [];
+  const args = ["--warnings-as-errors=*"];
+
+  if (database) args.push("-p", database.directory);
 
   for (const file of files) args.push(displayRelative(root, file));
 

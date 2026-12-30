@@ -129,9 +129,28 @@ export function execLinter(
       resolve(result);
     };
 
+    const collected = () => ({
+      stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+      stderr: Buffer.concat(stderrChunks).toString("utf8"),
+    });
+
+    const forceStop = () => {
+      stop();
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.unref();
+    };
+
     const onAbort = () => {
       aborted = true;
-      stop();
+      forceStop();
+      finish({
+        code: null,
+        ...collected(),
+        timedOut: false,
+        unavailable: false,
+        aborted: true,
+      });
     };
 
     const collect = (chunks: Buffer[], chunk: Buffer) => {
@@ -139,7 +158,14 @@ export function execLinter(
 
       if (outputBytes > MAX_OUTPUT_BYTES) {
         overflow = true;
-        stop();
+        forceStop();
+        finish({
+          code: null,
+          ...collected(),
+          timedOut: false,
+          unavailable: true,
+          detail: `output exceeded ${MAX_OUTPUT_BYTES} bytes`,
+        });
 
         return;
       }
@@ -163,42 +189,9 @@ export function execLinter(
     });
 
     child.once("close", (code, exitSignal) => {
-      if (spawnError) return;
+      if (settled || spawnError || overflow || aborted || timedOut) return;
 
-      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
-      const stderr = Buffer.concat(stderrChunks).toString("utf8");
-
-      if (overflow) {
-        finish({
-          code: null,
-          stdout,
-          stderr,
-          timedOut: false,
-          unavailable: true,
-          detail: `output exceeded ${MAX_OUTPUT_BYTES} bytes`,
-        });
-
-        return;
-      }
-
-      if (aborted) {
-        finish({
-          code: null,
-          stdout,
-          stderr,
-          timedOut: false,
-          unavailable: false,
-          aborted: true,
-        });
-
-        return;
-      }
-
-      if (timedOut) {
-        finish({ code: null, stdout, stderr, timedOut: true, unavailable: false });
-
-        return;
-      }
+      const { stdout, stderr } = collected();
 
       if (code === null) {
         finish({
@@ -218,7 +211,13 @@ export function execLinter(
     if (timeoutMs > 0) {
       timer = setTimeout(() => {
         timedOut = true;
-        stop();
+        forceStop();
+        finish({
+          code: null,
+          ...collected(),
+          timedOut: true,
+          unavailable: false,
+        });
       }, timeoutMs);
     }
 
@@ -267,7 +266,9 @@ function unavailableDetail(linter: LinterCommand, result: ExecResult) {
 
   if (
     linter.id === "cargo-clippy" &&
-    /no such command: [`'"]?clippy|component [`'"]?clippy[`'"]? is not available/iu.test(output)
+    /no such command: [`'"]?clippy|component [`'"]?clippy[`'"]? is not available|['"]?cargo-clippy['"]? is not installed/iu.test(
+      output,
+    )
   ) {
     return "cargo clippy is not installed";
   }

@@ -181,7 +181,10 @@ test("missing commands inside wrappers and unavailable cargo clippy fail open", 
       Promise.resolve(
         entry.id === "bun-lint"
           ? result({ code: 127, stderr: "command not found\n" })
-          : result({ code: 101, stderr: "error: no such command: `clippy`\n" }),
+          : result({
+              code: 1,
+              stderr: "error: 'cargo-clippy' is not installed for the toolchain 'stable-x86_64'\n",
+            }),
       ),
   );
 
@@ -190,6 +193,58 @@ test("missing commands inside wrappers and unavailable cargo clippy fail open", 
   assert.match(report.warnings[0], /bun lint command not found.*skipped/);
   assert.match(report.warnings[1], /cargo clippy unavailable.*not installed.*skipped/);
 });
+
+test(
+  "timeout settles even when a detached descendant keeps stdio pipes open",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "opencode-lint-detached-"));
+
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+
+    const pidFile = path.join(root, "detached.pid");
+
+    const script = [
+      'const { spawn } = require("node:child_process");',
+      'const { writeFileSync } = require("node:fs");',
+      'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {',
+      "  detached: true,",
+      '  stdio: "inherit",',
+      "});",
+      `writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
+      "setTimeout(() => {}, 5000);",
+    ].join("\n");
+
+    const started = Date.now();
+
+    const report = await runLinters(
+      [
+        {
+          id: "oxlint",
+          label: "slow",
+          command: process.execPath,
+          args: ["-e", script],
+          cwd: root,
+        },
+      ],
+      250,
+    );
+
+    assert.deepEqual(report.failures, []);
+    assert.match(report.warnings[0], /timed out/);
+    assert.ok(Date.now() - started < 2000);
+
+    const pid = Number(readFileSync(pidFile, "utf8"));
+
+    if (pid > 0) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // The descendant already exited.
+      }
+    }
+  },
+);
 
 test(
   "timeouts kill descendants and aborts cancel in-flight linters",
