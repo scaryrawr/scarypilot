@@ -70,6 +70,7 @@ async function workspace(t, { lintScript, pathPrefix } = {}) {
 
   const config = {
     plugins: [pluginPath],
+    permission: { shell: "allow" },
     provider: {
       fixture: {
         npm: "@ai-sdk/openai-compatible",

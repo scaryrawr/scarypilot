@@ -38,10 +38,18 @@ function mockContext(t, root, overrides = {}) {
   const synthetic = [];
   const storage = new Map();
   const sessions = new Map();
+  const permissions = [];
 
   const ctx = {
     location: { directory: root, ...overrides.location },
     options: overrides.options ?? {},
+    permission: {
+      async assert(input) {
+        permissions.push(input);
+
+        if (overrides.permission) await overrides.permission(input);
+      },
+    },
     session: {
       async hook(name, callback) {
         assert.equal(name, "experimental.idle");
@@ -92,6 +100,7 @@ function mockContext(t, root, overrides = {}) {
     ctx,
     addSession,
     synthetic,
+    permissions,
     storage,
     isDisposed: () => disposed,
     fire: (event) => onIdle(event),
@@ -147,6 +156,9 @@ test("failing lint asks the agent once per execution, then warns without looping
   assert.match(mock.synthetic[0].text, /Lint failed/);
   assert.match(mock.synthetic[0].text, /\$ bun run lint \(exit 2\)/);
   assert.match(mock.synthetic[0].text, /lint failure from fixture/);
+  assert.deepEqual(mock.permissions, [
+    { sessionID: "session", action: "shell", resources: ["bun run lint"] },
+  ]);
   assert.equal(mock.storage.get("session"), JSON.stringify([1, 1]));
 
   await mock.fire({ sessionID: "session", background: [] });
@@ -269,6 +281,59 @@ test("detection follows the session location and subpath", async (t) => {
 
   assert.equal(withSubpath.synthetic.length, 1);
   assert.match(withSubpath.synthetic[0].text, /subpath lint/);
+});
+
+test("denied shell permissions skip commands before running them", async (t) => {
+  const root = fixture(t);
+  const marker = path.join(root, "ran");
+
+  write(root, "lint.cjs", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");`);
+  lintScript(root, "node lint.cjs");
+  write(root, ".shellcheckrc", "disable=SC2034\n");
+  write(root, "check.sh", "#!/bin/sh\necho ok\n");
+
+  const mock = mockContext(t, root, {
+    permission: async (input) => {
+      if (input.resources[0] === "shellcheck check.sh") throw new Error("permission denied");
+    },
+  });
+
+  const warn = t.mock.method(console, "warn", () => {});
+
+  mock.addSession("session");
+  await plugin.setup(mock.ctx);
+  await mock.fire({ sessionID: "session", background: [] });
+
+  assert.equal(existsSync(marker), true);
+  assert.deepEqual(
+    mock.permissions.map((input) => input.resources[0]),
+    ["bun run lint", "shellcheck check.sh"],
+  );
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /shellcheck skipped: permission denied/);
+
+  const denied = fixture(t);
+  const deniedMarker = path.join(denied, "ran");
+
+  write(
+    denied,
+    "lint.cjs",
+    `require("node:fs").writeFileSync(${JSON.stringify(deniedMarker)}, "ran");`,
+  );
+  lintScript(denied, "node lint.cjs");
+
+  const blocked = mockContext(t, denied, {
+    permission: async () => {
+      throw new Error("blocked");
+    },
+  });
+
+  blocked.addSession("session");
+  await plugin.setup(blocked.ctx);
+  await blocked.fire({ sessionID: "session", background: [] });
+
+  assert.equal(existsSync(deniedMarker), false);
+  assert.deepEqual(blocked.synthetic, []);
 });
 
 test("disposal cancels an in-flight lint without injecting a message", async (t) => {

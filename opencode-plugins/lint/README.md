@@ -94,6 +94,9 @@ in-flight lint runs.
   still running are skipped so the parent turn owns the check.
 - **No linter:** detection returning nothing is silent and does not inject a
   message or otherwise interrupt the agent.
+- **Permissions:** each detected command is checked through the session's shell
+  permission with `permission.assert` before execution. Denied commands are
+  skipped with a warning and never run.
 - **Failing lint:** the plugin injects a synthetic message with each failing
   command, exit code, and an output tail (up to 4,000 characters) asking the agent
   to fix the issues without disabling rules. Repeating the same failure during
@@ -161,7 +164,8 @@ The tests cover root-only detection, each linter mapping, package-script
 precedence, Ruff resolution order (`venv`, `ruff`, `uvx`, `uv`), Go fallback
 from `golangci-lint` to `go vet`, Biome and ShellCheck detection, compile
 database resolution, real subprocess exit codes, timeouts, missing executables,
-plugin hook behavior, repair deduplication, and disabling.
+permission filtering, plugin hook behavior, repair deduplication, and
+disabling.
 
 The opt-in host smoke test uses the real `opencode` CLI with an isolated global
 config and temporary home:

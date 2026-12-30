@@ -1,8 +1,9 @@
 import path from "node:path";
 import { Plugin } from "@opencode/plugin";
 import type { PluginOptions } from "@opencode/plugin";
+import type { LinterCommand } from "./detect.ts";
 import { detectLinters } from "./detect.ts";
-import { execLinter, formatLintFailure, runLinters } from "./run.ts";
+import { execLinter, formatCommand, formatLintFailure, runLinters } from "./run.ts";
 
 const id = "scarypilot-lint";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -70,7 +71,28 @@ export default Plugin.define({
         // A globally enabled plugin must stay silent in projects with no linter.
         if (linters.length === 0) return;
 
-        const report = await runLinters(linters, timeoutMs, execLinter, controller.signal);
+        const allowed: LinterCommand[] = [];
+
+        for (const linter of linters) {
+          if (controller.signal.aborted) return;
+
+          try {
+            await ctx.permission.assert({
+              sessionID: event.sessionID,
+              action: "shell",
+              resources: [formatCommand(linter)],
+            });
+            allowed.push(linter);
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error);
+
+            console.warn(`[${id}] ${linter.label} skipped: ${detail}`);
+          }
+        }
+
+        if (allowed.length === 0) return;
+
+        const report = await runLinters(allowed, timeoutMs, execLinter, controller.signal);
 
         if (controller.signal.aborted) return;
 

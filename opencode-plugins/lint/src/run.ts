@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import spawn from "cross-spawn";
+import { spawn } from "cross-spawn";
 import type { LinterCommand } from "./detect.ts";
 
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
