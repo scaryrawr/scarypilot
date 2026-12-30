@@ -43,6 +43,7 @@ EVENT_TYPES = {
     "assistant.idle", "assistant.message_start", "assistant.tool_call_delta",
     "model.call_start", "model.call_finished", "model.call_final_result",
     "session.custom_agents_updated", "session.mcp_servers_loaded",
+    "session.mcp_server_status_changed",
     "session.skills_loaded", "session.tools_updated", "session.usage_checkpoint",
     "session.indexed_search",
     "model.call_failure", "assistant.turn_retry",
@@ -329,6 +330,11 @@ def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbo
             servers = data.get("servers")
             if not isinstance(servers, list) or any(not isinstance(server, dict) or server.get("status") != "disabled" for server in servers):
                 raise EvidenceError("unexpected_mcp_server")
+        if typ == "session.mcp_server_status_changed" and (
+            data.get("serverName") not in {"github-mcp-server", "githubiq"}
+            or data.get("status") != "disabled"
+        ):
+            raise EvidenceError("unexpected_mcp_server")
         if typ in {"assistant.message", "user.message", "tool.execution_start", "tool.execution_complete"}:
             terminal = False
         if typ in {"session.error", "error"} or (typ == "result" and (event.get("is_error") or data.get("is_error") or data.get("isError") or data.get("error") or event.get("subtype") not in {None, "success"})):

@@ -21,7 +21,7 @@ import zipfile
 SKILL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL))
 
-from scripts import aggregate_benchmark, generate_report, harnesses, package_skill, quick_validate, run_eval, run_harness_eval, run_loop
+from scripts import aggregate_benchmark, generate_report, harnesses, package_skill, quick_validate, run_eval, run_harness_eval, run_loop, utils
 
 spec = importlib.util.spec_from_file_location("review_viewer", SKILL / "eval-viewer/generate_review.py")
 viewer = importlib.util.module_from_spec(spec)
@@ -63,6 +63,64 @@ class HelperTests(unittest.TestCase):
             with self.subTest(description=description):
                 (self.skill / "SKILL.md").write_text(f"---\nname: sample\ndescription: {description}\n---\n")
                 self.assertTrue(quick_validate.validate_skill(self.skill)[0])
+
+    def test_gh_skill_install_metadata_survives_validation_staging_and_packaging(self):
+        for indentation in ("  ", "    "):
+            with self.subTest(indentation=indentation):
+                content = (
+                    "---\ndescription: A sample workflow.\nlicense: Apache-2.0\nmetadata:\n"
+                    f"{indentation}local-path: /a/source tree/skills/sample\n"
+                    f"{indentation}github-repo: scaryrawr/scarypilot\n"
+                    "name: sample\n---\n\n# Sample\n"
+                )
+                (self.skill / "SKILL.md").write_text(content)
+                self.assertTrue(quick_validate.validate_skill(self.skill)[0])
+                name, description, parsed = utils.parse_skill_md(self.skill)
+                self.assertEqual((name, description, parsed), ("sample", "A sample workflow.", content))
+                project = self.root / "project"
+                project.mkdir(exist_ok=True)
+                for harness in ("opencode", "pi", "codex"):
+                    with harnesses.staged_skill(harness, self.skill, project) as (_, staged):
+                        self.assertTrue(quick_validate.validate_skill(staged)[0])
+                with contextlib.redirect_stdout(io.StringIO()):
+                    archive = package_skill.package_skill(self.skill, self.root / "dist")
+                with zipfile.ZipFile(archive) as zipped:
+                    self.assertEqual(zipped.read("sample/SKILL.md").decode(), content)
+
+    def test_metadata_remains_a_string_map_not_arbitrary_nested_yaml(self):
+        for metadata in ("a scalar", "\n  source:\n    nested: value", "\n  metadata:\n    nested: value", "\n  duplicate: first\n  duplicate: second"):
+            with self.subTest(metadata=metadata):
+                (self.skill / "SKILL.md").write_text(
+                    f"---\nname: sample\ndescription: A workflow\nmetadata: {metadata}\n---\n"
+                )
+                self.assertFalse(quick_validate.validate_skill(self.skill)[0])
+
+    def test_metadata_rejects_non_string_plain_scalars_but_preserves_quoted_strings(self):
+        for value in ("", "null", "Null", "~", "true", "FALSE", "yes", "off", "123", "1.5", "1e3", "0x10", ".NaN", ".inf"):
+            with self.subTest(value=value):
+                header = "---\nname: sample\ndescription: A workflow\nmetadata:\n"
+                (self.skill / "SKILL.md").write_text(f"{header}  custom: {value}\n---\n")
+                self.assertFalse(quick_validate.validate_skill(self.skill)[0])
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertIsNone(package_skill.package_skill(self.skill, self.root / "dist"))
+                for quoted in (json.dumps(value), f"'{value}'"):
+                    content = f"{header}  custom: {quoted}\n---\n"
+                    (self.skill / "SKILL.md").write_text(content)
+                    self.assertTrue(quick_validate.validate_skill(self.skill)[0])
+                    parsed = utils.parse_frontmatter_text(f"metadata:\n  custom: {quoted}")
+                    self.assertEqual(parsed["metadata"], {"custom": value})
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        archive = package_skill.package_skill(self.skill, self.root / "dist")
+                    with zipfile.ZipFile(archive) as zipped:
+                        self.assertEqual(zipped.read("sample/SKILL.md").decode(), content)
+
+    def test_empty_metadata_uses_an_explicit_mapping_not_a_null_value(self):
+        for value, expected in (("", False), ("\n  # only a comment", False), ("{}", True)):
+            with self.subTest(value=value):
+                (self.skill / "SKILL.md").write_text(
+                    f"---\nname: sample\ndescription: A workflow\nmetadata: {value}\n---\n"
+                )
+                self.assertEqual(quick_validate.validate_skill(self.skill)[0], expected)
 
     def test_validation_requires_a_complete_closing_delimiter(self):
         for closing in ("---not-a-delimiter", "--- # not a delimiter"):

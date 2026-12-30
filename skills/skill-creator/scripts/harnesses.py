@@ -123,18 +123,15 @@ def available_harnesses(trigger_only: bool = False) -> list[str]:
 def detect_current_harness() -> str | None:
     """Best-effort detection of the agent harness running this script."""
     env = os.environ
-    # Session-specific OpenCode markers are more reliable than a globally
-    # exported CODEX_HOME or provider credential.
+    # Session markers identify hosts; credential/configuration variables do not.
     if env.get("OPENCODE") or env.get("OPENCODE_SESSION_ID") or env.get("OPENCODE_TERMINAL"):
         return "opencode"
     if env.get("PI_CODING_AGENT"):
         return "pi"
-    if env.get("CODEX_SANDBOX") or env.get("CODEX_HOME"):
+    if env.get("CODEX_SANDBOX"):
         return "codex"
-    # Copilot does not consistently set a public env marker in subprocesses.
-    for key in env:
-        if key.startswith("COPILOT_"):
-            return "copilot"
+    # Copilot has no consistent public session marker. Its provider credentials
+    # can also be used from Pi/OpenCode, so never infer the CLI from those.
     return None
 
 
@@ -146,19 +143,20 @@ def choose_harness(requested: str = DEFAULT_HARNESS, trigger_only: bool = False)
             raise RuntimeError("No supported harness CLIs are available on PATH")
         return selected
     if requested == "auto":
-        # Prefer the harness that launched this process. Only when that cannot
-        # be determined (or its CLI is unavailable) fall back to an installed
-        # supported harness; never silently force Copilot.
+        # A provider or installation target is not a request to switch hosts.
+        # Never silently replace the current host with another installed CLI.
         current = detect_current_harness()
-        if current in HARNESS_INFO and command_exists(HARNESS_INFO[current].executable):
-            if not trigger_only or HARNESS_INFO[current].supports_trigger_eval:
-                return [current]
-        # With no current-harness marker, use a neutral deterministic fallback
-        # rather than giving Copilot priority through registry order.
+        if current in HARNESS_INFO:
+            return choose_harness(current, trigger_only=trigger_only)
         selected = sorted(available_harnesses(trigger_only=trigger_only))
         if not selected:
             raise RuntimeError("No supported harness CLIs are available on PATH")
-        return [selected[0]]
+        if len(selected) != 1:
+            raise RuntimeError(
+                f"Current harness is unknown and multiple CLIs are available: {', '.join(selected)}. "
+                "Select one explicitly with --harness; no host was launched."
+            )
+        return selected
     info = HARNESS_INFO[requested]
     if trigger_only and not info.supports_trigger_eval:
         raise RuntimeError(f"Harness '{requested}' does not support native trigger evals")

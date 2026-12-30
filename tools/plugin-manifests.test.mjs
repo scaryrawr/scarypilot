@@ -139,6 +139,29 @@ test("standalone skills have root SKILL.md files and optional plugin compatibili
   }
 });
 
+test("skill-creator is published only as a standalone skill", () => {
+  const source = "./skills/skill-creator";
+  const directory = confinedPath(root, source);
+
+  const codex = JSON.parse(
+    readFileSync(path.join(root, ".agents/plugins/marketplace.json"), "utf8"),
+  );
+
+  assert.ok(existsSync(path.join(directory, "SKILL.md")));
+  assert.ok(!existsSync(path.join(directory, "plugin.json")));
+  assert.ok(!existsSync(path.join(directory, ".codex-plugin/plugin.json")));
+  assert.ok(
+    !marketplace.plugins.some(
+      (plugin) => plugin.name === "skill-creator" || plugin.source === source,
+    ),
+  );
+  assert.ok(
+    !codex.plugins.some(
+      (plugin) => plugin.name === "skill-creator" || plugin.source.path === source,
+    ),
+  );
+});
+
 test("Codex publications use native manifests and share overlapping plugin roots", () => {
   const codex = JSON.parse(
     readFileSync(path.join(root, ".agents/plugins/marketplace.json"), "utf8"),

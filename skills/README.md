@@ -2,8 +2,8 @@
 
 Each directory here is an individual skill with its own `SKILL.md` and bundled
 resources, not a plugin package containing another `skills/` tree.
-Existing plugin-compatible skills keep a small `plugin.json` registering `./`.
-New standalone skills can be installed directly without plugin manifests.
+Kokoro retains a small `plugin.json` registering `./` for existing plugin users.
+The other standalone skills, including Skill Creator, have no plugin manifests.
 The standalone directories are canonical sources, not generated copies or
 cross-package symlinks. Plugins may bundle checked copies of their shared
 resources, as Pstack does for `verification-skill`.
@@ -24,6 +24,7 @@ Install a selected skill by name:
 ```sh
 gh skill install scaryrawr/scarypilot kokoro
 gh skill install scaryrawr/scarypilot pixel-art
+gh skill install scaryrawr/scarypilot skill-creator --scope user --agent codex
 npx skills add scaryrawr/scarypilot --skill kokoro
 ```
 
@@ -39,12 +40,11 @@ bunx skills add ./skills --list
 The checkout uses Bun; outside this workspace, the equivalent Skills CLI
 command is `npx skills add /path/to/scarypilot/skills --list`.
 
-Plugin names and marketplace install commands are unchanged:
+Kokoro's compatibility plugin remains available:
 
 ```sh
 copilot plugin marketplace add scaryrawr/scarypilot
 copilot plugin install kokoro@scarypilot
-copilot plugin install skill-creator@scarypilot
 ```
 
 Direct skill installation does not add native tools, agents, hooks, or MCP

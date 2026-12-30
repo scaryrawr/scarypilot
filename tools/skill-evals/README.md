@@ -45,7 +45,7 @@ name collisions.
 
 ## Obtain model execution approval
 
-The Copilot policy admits only the pixel-art pilot described below. Other
+The Copilot policy admits the pixel-art and skill-creator pilots below. Other
 suites need a reviewed execution policy and, where necessary, an independent
 grader. This is a restricted pilot, not coverage
 for all skills. Anti-Slop's hook-feedback experiment remains its existing
@@ -131,10 +131,55 @@ not 13 provider requests. Approval must name the exact model, timeouts, spending
 allowance, and authentication source. A per-case subprocess limit does not
 replace a cumulative batch budget. Do not retry failed attempts until green.
 
-The task runner rejects every other task suite. `scripts/grading.py` only
+The task runner rejects task suites outside these two pinned pilots. `scripts/grading.py` only
 verifies persisted grades: a run passes only when every assertion and execution
 check is explicitly true, so pending pixel-art grades stay `not_run`. Review the
 `limitations` and `execution_checks` fields in every `grading.json`.
+
+## Copilot skill-creator task pilot
+
+The approved Luna experiment compares the pre-edit skill against the revised
+skill on task IDs 1, 4, and 5, with IDs 2 and 6 reserved for confirmation. Each
+arm uses the same pinned `skills/skill-creator/evals/evals.json` and fixtures,
+one repetition, `gpt-6-luna`, and a 180-second invocation deadline. Up to two
+candidate revisions yield at most 16 invocations across tuning and confirmation.
+The spending allowance is $5; invocation limits and timeouts are not a monetary
+hard cap. Record actual usage and stop for review if usage is missing or the
+remaining allowance cannot cover another run. Never silently substitute models.
+
+Build the disposable image with `tools/skill-evals/skill-creator.Dockerfile`.
+It pins the Node image and Copilot 1.0.130-9. Use no host home, checkout,
+credential-store or Docker-socket mounts; copy only reviewed runner, skill and
+fixture files into the container. Run as the unprivileged `node` user, with
+capabilities dropped, no privilege escalation, bounded CPU/memory/PIDs, and
+private writable temporary files. Retrieve the existing GitHub CLI OAuth token
+in the supervising process without displaying it, supply it as `GH_TOKEN` to
+the inference process only, and do not persist it in Docker configuration,
+artifacts, or the user's configuration. This is reuse of the existing login,
+not approval to create credentials. Delete the container after copying private
+artifacts out. Do not execute candidate-authored code.
+
+The runner admits only task IDs 1, 2, 4, 5, and 6. IDs 1 and 2 can write the
+eight exact paths under their respective `outputs/csv-normalizer/` and
+`outputs/redundant-skill/` trees enumerated in `creator_outputs`; all other
+cases are response-only. Candidate tools are skill loading, view, and those
+exact file writes. Built-in MCPs, custom instructions, memory, plugins, shell,
+network tools, and installations are not enabled. Traces must prove the exact
+candidate loaded and the requested model completed without retries. Retain all
+attempts. An execution/evidence error stops the batch for diagnosis.
+
+Use the existing task runner with explicit `--case-id`, `--model gpt-6-luna`,
+`--approved --max-calls 1 --timeout 180 --auth-env GH_TOKEN`, one invocation at
+a time. Compare separately copied baseline and candidate skill paths, not the
+runner's no-skill arm. New skill revisions need a new copy, source hashes and
+iteration; do not overwrite prior artifacts. Independent review must grade the
+exact assertions and execution checks; successful file creation is not a pass.
+
+This establishes file-only authoring and review behavior, **not** native trigger
+discovery, helper execution, or an end-to-end nested model-evaluation loop.
+Packaging task 3 requires command execution and remains excluded. Nested model
+runs remain prohibited even if the candidate skill requests them; prompts in
+this pilot explicitly withhold that approval. Keep those limitations in reports.
 
 ## Separate Pi skill-creator trigger pilot
 

@@ -8,8 +8,24 @@ license: Apache-2.0
 
 Use this file as the operating checklist after the skill has loaded. Attribution and modification notes are in `LICENSE.txt` and `NOTICE.md`.
 
-ScaryPilot adaptation: use uv, resolve installed helper paths, and require
-explicit approval and external isolation for model-backed evaluations.
+ScaryPilot adaptation: require evidence-driven evaluation and hill climbing,
+use uv and installed helper paths, and preserve explicit approval and external
+isolation for model-backed evaluations. Writing eval files is not running evals.
+
+## Standalone installation and host choice
+
+This entire skill folder is self-contained. Direct skill installation needs no
+Copilot plugin, marketplace registration, native extension, or ScaryPilot checkout.
+It is distributed only as a standalone skill, not as a marketplace plugin.
+
+Run evals in the harness you're currently using unless the user asks for another.
+Use your session identity/context to choose it and pass that choice to the helper;
+don't ask the user to identify a host you already know. Installation flags and
+model providers do not select the harness. If it cannot run the evals, report the
+blocker rather than silently switching hosts.
+
+Runtime helpers and references come from this installed folder, not the
+marketplace's development tooling. Follow the target project's execution policy.
 
 ## Running bundled helpers
 
@@ -21,6 +37,25 @@ third-party Python dependencies; invoke them with
 For target-project Python work, use its environment through `uv run python ...`
 or `uv run pytest`, preserving its dependency conventions. Ask before installing
 missing tools or downloading Python/dependencies when approval is required.
+
+## Keep evals simple
+
+Default to **run a small batch → grade outputs → fix failures → confirm**.
+Evaluation is part of creating a skill, not a separate infrastructure project.
+
+- Use the existing project eval command or bundled helper, the selected model,
+  and an already approved isolated environment. Reuse working setup; do not
+  rebuild it for each skill or iteration.
+- Start with a few relevant cases, one repetition, and one worker. Review the
+  outputs directly against their assertions; add grader agents, dashboards,
+  cross-harness comparisons, or larger benchmarks only when they are needed.
+- Reuse approvals that still cover the run. Ask one concise question for any
+  missing approval or prerequisite, not a new questionnaire at every step.
+- Do not create runners, supervisors, Docker images, credential plumbing, or
+  execution-policy changes just to start an eval. If the supported safe path is
+  blocked, state the specific blocker and ask before expanding into tooling work.
+- Keep required isolation, permissions, spending limits, and honest grading.
+  Simpler means fewer moving parts, not bypassing safety or skipping execution.
 
 ## First principles
 
@@ -57,31 +92,85 @@ or reference should be used.
 
 ## Workflow
 
-1. Capture intent from the conversation before asking questions: task, trigger
-   conditions, expected output, dependencies, near misses, target harnesses, and
-   whether objective evals are useful.
-2. Draft or revise `SKILL.md` with clear imperatives, concise workflow steps, and
-   only the context the agent needs after the skill has loaded.
-3. Add or maintain `evals/evals.json` for objective behaviors such as file
-   transforms, fixed workflows, code generation, benchmark comparisons, and
-   trigger-sensitive descriptions.
-4. Prefer bundled scripts when repeated deterministic work appears in eval
-   transcripts. Do not grant automatic tool approvals; use the host's normal
-   permission flow and discover available capabilities before invoking host tools.
-5. Validate, run the smallest useful eval set, review failures across cases, then
-   revise for general behavior rather than overfitting one prompt.
-6. Package only after validation and eval review are satisfactory.
+1. Capture intent from the conversation: task, trigger conditions, expected
+   output, dependencies, near misses, and target harnesses. Define observable
+   success before editing; for subjective outputs, agree on a review rubric
+   instead of skipping evaluation.
+2. Design runnable cases and assertions in `evals/evals.json` before tuning the
+   skill. Start with at least two representative task cases and an edge/failure
+   case. Reserve fresh confirmation cases outside the tuning set. Maintain
+   separate positive and near-miss trigger cases for new/changed discovery rules.
+   Check that expected outputs, counts, and assertions agree with their fixtures
+   and with each other before calling the cases runnable.
+3. Use the existing eval path and approved settings. Give a short bounded plan
+   covering baseline, candidate, revisions, grading, and confirmation; ask only
+   for missing approval. If execution is blocked, state why, continue model-free
+   preparation, and report behavioral validation as `not_run`.
+4. Run and grade the baseline, then draft or revise `SKILL.md` with concise
+   imperatives. For a new skill compare against no skill; for a revision compare
+   against the saved pre-edit skill. Keep model, harness, tools, fixtures,
+   assertions, and repetitions constant across compared arms.
+5. Execute and grade the candidate, inspect failures, revise the general rule or
+   helper responsible, and rerun. Follow the bounded hill-climbing protocol in
+   `references/workflows.md`; do not stop at an eval plan or generated cases.
+   Prefer bundled scripts when transcripts show repeated deterministic work.
+6. Confirm the selected version on fresh cases and the regression suite within
+   the approved budget. Report actual scores, failures, evidence paths, and
+   limits. Only call the skill validated when the completion gate below is met.
+
+End the current task with three short bullets in your reply, not just in the
+generated files:
+
+- **Status:** task and trigger verdicts; use `not_run` for missing runs or grades.
+  A blocked skill is an **unvalidated draft**.
+- **Results:** baseline → candidate scores with evidence paths, or `not_run`.
+- **Next:** execute the approved next step, or give a concrete bounded plan and
+  ask one question for missing approval. Name the cases/fixtures, comparison arms,
+  repetitions, revision limit, invocation cap, timeout, model/provider, spending,
+  and permitted tools/isolation. Include grading and a fresh confirmation case;
+  budget discovery checks separately when needed. Keep settled values settled.
+
+For example, a small proposed task plan is three cases, baseline versus candidate,
+one repetition, up to one revision, then one fresh confirmation case per arm:
+at most 11 agent invocations, with outputs graded after each batch. Use the actual
+available cases and state missing model, spending, or permissions as pending.
+“Approval would be required” or “files created, checks unverified” alone is not
+a next-run plan.
+
+## Completion gate
+
+- Task evals must actually execute in the target harness and receive
+  evidence-backed grades against the agreed assertions or rubric. Successful
+  process exit, structural validation, self-reported compliance, and mocked
+  helper tests do not establish skill behavior.
+- Required cases and safety assertions must pass, with no critical regression
+  against the baseline. Explain wins, ties, losses, and missing evidence; do not
+  claim improvement when the baseline ties or beats the candidate.
+- New/changed descriptions need separate native-discovery trigger evidence.
+  Explicit-load task runs cannot substitute for discovery tests, or vice versa.
+- Keep all attempts and use fresh iteration directories. Stop at the approved
+  call/spending/time/iteration limit, an execution error, or a plateau; do not
+  retry an unchanged candidate until it happens to pass. If the first candidate
+  meets every gate, no artificial rewrite is needed, but confirmation still is.
+- Missing execution or grades means `not_run`; contradicted assertions mean
+  `failed`; invalid execution/evidence means `error`. A blocked run is an
+  unvalidated draft, not a finished, proven skill. State the next action needed.
+- Package a validated skill after review. If the user explicitly requests
+  packaging only or an unvalidated draft, respect that scope, validate the
+  archive structurally, and label its behavior unvalidated; packaging never
+  supplies behavioral evidence.
 
 ## Evals and optimization
 
 - Use `scripts/run_harness_eval.py` for task-output evals with the selected
   harness. Task runs explicitly provide the skill; they do not prove discovery.
 - Use `scripts/run_eval.py` for trigger-description evals where the harness
-  supports native discovery. Select `--harness auto` (the default) to detect the
-  current harness, or name a harness explicitly for comparisons.
+  supports native discovery. Prefer the explicit current host; `--harness auto`
+  detects it or uses the only available CLI, and refuses an ambiguous choice.
 - Use `scripts/run_loop.py` only after the trigger eval set and optimization
   execution are approved; apply a proposed description only after checking that
-  it remains accurate.
+  it remains accurate. This optimizes discovery only, not task behavior, and its
+  repeatedly scored test split is not untouched confirmation evidence.
 - Grade task runs against `eval_metadata.json` assertions. Programmatic checks
   are best when practical; otherwise use `agents/grader.md`.
 - If an eval prompt says a file is provided, include that fixture in
@@ -102,7 +191,9 @@ aggregation, and review-page generation.
   not prove that every other skill was disabled.
 - Before any model-backed helper, obtain approval for prompts/fixtures,
   model/provider, maximum calls, repetitions, baseline arms, timeouts, spending,
-  and broad agent permissions. Approval of a trigger set is not execution approval.
+  and broad agent permissions. Reuse an existing approval within its scope;
+  ask again only when a required value is missing or the scope changes. Approval
+  of a trigger set is not execution approval.
 - Eval and optimization helpers launch real agents with broad permissions (the
   exact flags vary by harness, such as Copilot `--allow-all` and OpenCode
   `--auto`). A temporary Git working directory is not a security sandbox. Run

@@ -61,6 +61,10 @@ def validate_skill(skill_path):
             f"Allowed properties are: {', '.join(sorted(allowed_properties))}"
         )
 
+    metadata = frontmatter.get("metadata", {})
+    if not isinstance(metadata, dict) or any(not isinstance(value, str) for value in metadata.values()):
+        return False, "metadata must be a mapping of strings to strings"
+
     if "name" not in frontmatter:
         return False, "Missing 'name' in frontmatter"
     if "description" not in frontmatter:

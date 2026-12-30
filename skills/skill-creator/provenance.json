@@ -8,7 +8,6 @@
     "README.md",
     "SKILL.md",
     "NOTICE.md",
-    "plugin.json",
     "references/workflows.md",
     "evals/evals.json",
     "evals/trigger-evals.json",
@@ -45,6 +44,13 @@
     "Removed the legacy Claude Code eval and optimizer adapter while retaining cleanup of cross-host discovery directories.",
     "Confined owned staging and Codex artifact copying, rejected ancestor OpenCode discovery contamination, and hardened JSONL framing, Pi completion, OpenCode evidence, and generated skill names.",
     "Recognized Pi file-URL candidate reads and resolved Codex command evidence relative to the event working directory.",
-    "Normalized supported Pi file URLs and rejected ambiguous read evidence across Pi path-resolution versions."
+    "Normalized supported Pi file URLs and rejected ambiguous read evidence across Pi path-resolution versions.",
+    "Required graded baseline/candidate execution, bounded task-behavior hill climbing, fresh confirmation, and honest blocked-run reporting; expanded task evals for these gates.",
+    "Made small batches, existing runners and approved isolation the default eval path; require asking before infrastructure work and reuse approvals within scope.",
+    "Used Luna output failures to require concrete next-run plans, a three-bullet evidence summary, and internally consistent fixture assertions.",
+    "Fixed standalone gh skill installations by supporting source-tracking metadata maps, printing installed-path follow-up commands, rejecting silent host switches, and adding copied-install OpenCode/Pi/Codex tests without plugin registration.",
+    "Removed the Copilot plugin manifest and marketplace publication; Skill Creator is distributed only as a standalone skill.",
+    "Simplified eval host choice to use the agent's existing session identity/context and pass the known host to helpers without redundant confirmation.",
+    "Rejected non-string plain YAML metadata scalars and bare null metadata mappings while preserving quoted strings and explicit empty maps; added validation and packaging regressions."
   ]
 }

@@ -37,10 +37,30 @@ Files copied from the upstream project but not substantively modified remain und
 
 Imported from `scaryrawr/agentic`, revision
 `40bf12f0c206d31423733e3fcc54fd8220b69078`, path `skills/skill-creator`.
-ScaryPilot adds plugin packaging and provenance; modifies `SKILL.md` and
+ScaryPilot initially added plugin packaging and provenance; it now distributes
+Skill Creator only as a standalone skill, without a plugin manifest or marketplace
+registration. It modifies `SKILL.md` and
 `references/workflows.md` for uv, installed-path resolution, and explicit
 evaluation approval and external isolation; and updates `evals/evals.json`
 with runnable fixtures and adds trigger cases.
+
+The creation/revision workflow now requires graded baseline/candidate execution,
+bounded evidence-driven hill climbing, fresh confirmation, and an explicit
+completion gate. Blocked model execution remains unvalidated rather than silently
+passing. Task evals cover approval blocking, comparison discipline, and avoiding
+unsupported claims; the README and workflow reference document these requirements.
+The default eval path now explicitly reuses existing runners, selected models,
+approved isolation and scoped approvals rather than creating new infrastructure.
+Observed Luna eval failures also prompted an explicit three-bullet evidence
+summary, concrete next-run plans, and fixture/assertion consistency checks.
+Standalone-install fixes support the string-map source metadata injected by
+`gh skill install`, resolve printed follow-up commands inside the installed
+folder, and refuse silent host switching. Copied-install tests exercise the
+OpenCode, Pi and Codex adapters without Copilot plugin metadata or a checkout.
+Host-choice guidance uses the agent's existing session identity/context by
+default, without redundant user confirmation or additional detection machinery.
+Metadata parsing rejects unquoted non-string YAML scalars and null values while
+preserving their quoted string equivalents during validation and packaging.
 
 Local helper corrections:
 

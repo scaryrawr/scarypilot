@@ -40,6 +40,8 @@
     "Admitted the exact-hash-pinned pixel-art task suite with four explicit game outputs, response-only planning cases, and semantic grades pending independent review.",
     "Removed the retired fixture-backed guidance task suite and its lexical file-contract grader; the task runner now admits only the pinned pixel-art suite, and scripts/grading.py only verifies persisted grades.",
     "Accepted only disabled/skipped session.indexed_search metadata from Copilot 1.0.128; enabled or unreviewed states remain evidence errors.",
-    "Explicitly rejected model.call_failure and assistant.turn_retry evidence even when the CLI later completes successfully."
+    "Admitted the exact-hash-pinned skill-creator file-only task pilot with eight named paths per authoring case, response-only review cases, independently pending grades, and separate final-message artifacts.",
+    "Explicitly rejected model.call_failure and assistant.turn_retry evidence even when the CLI later completes successfully.",
+    "Accepted only disabled-status lifecycle updates for the two built-in MCP servers observed in Copilot 1.0.130-9; active states and unreviewed servers still fail closed."
   ]
 }

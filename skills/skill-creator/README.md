@@ -1,7 +1,7 @@
 # Skill Creator
 
 Create and revise reusable agent skills, validate and package `.skill` archives,
-and prepare task-output and trigger-description evaluations for coding harnesses.
+and run graded task-output and trigger-description evaluations for coding harnesses.
 The skill content is portable across hosts that support directory-based Agent
 Skills; host-specific discovery and eval behavior are documented separately.
 
@@ -11,7 +11,7 @@ Skills; host-specific discovery and eval behavior are documented separately.
   or GitHub Copilot.
 - [uv](https://docs.astral.sh/uv/) and Python 3.10 or later for bundled helpers.
   Check `uv --version` first; ask before installing missing prerequisites.
-- An authenticated CLI and Git for optional model-backed evaluations. Exact
+- An authenticated CLI and Git for model-backed behavioral validation. Exact
   authentication, permission, and output-format flags vary by harness.
 - Validation, packaging, aggregation, and static review generation use only the
   Python standard library and do not require model calls.
@@ -21,9 +21,16 @@ Skills; host-specific discovery and eval behavior are documented separately.
 Install the skill directly with GitHub CLI or the Skills CLI:
 
 ```sh
-gh skill install scaryrawr/scarypilot skill-creator
+gh skill install scaryrawr/scarypilot skill-creator --scope user --agent codex
 npx skills add scaryrawr/scarypilot --skill skill-creator
 ```
+
+That command installs the complete standalone skill folder, not a Copilot plugin.
+No ScaryPilot checkout, marketplace, extension, or Copilot CLI is required to use
+it in OpenCode, Pi, or Codex. `--agent codex` controls placement, not which harness
+runs evals. Use `--agent opencode` or `--agent pi` for those installers' native
+user locations when desired; avoid duplicate copies visible to the same host.
+GitHub CLI's injected source-tracking `metadata` map is supported by the helpers.
 
 For Codex, OpenCode, and Pi project installations, install the whole skill folder
 at `.agents/skills/skill-creator`, including `SKILL.md`, `scripts/`,
@@ -31,18 +38,11 @@ at `.agents/skills/skill-creator`, including `SKILL.md`, `scripts/`,
 supported by your Skills CLI version, such as `--agent codex`, `--agent opencode`,
 or `--agent pi`, when available. Do not install duplicate copies in the same host.
 
-For Copilot, the colocated `plugin.json` remains available as a compatibility
-manifest:
-
-```sh
-copilot plugin marketplace add scaryrawr/scarypilot
-copilot plugin install skill-creator@scarypilot
-```
-
-Direct skill installation does not add native tools, agents, hooks, or MCP
-servers. The Copilot compatibility manifest does not make this a Codex plugin
-publication; use direct installation for `.agents/skills` harnesses unless a
-separate Codex manifest is added.
+Skill Creator is skill-only; it is not published in the Copilot or Codex plugin
+marketplace. Direct installation does not add native tools, agents, hooks, or MCP
+servers. If you previously installed its Copilot plugin, migrate to the standalone
+skill and remove the old plugin through your host's plugin manager to avoid
+duplicate discovery.
 
 ## Usage
 
@@ -50,6 +50,26 @@ Ask any supported harness to create a skill, revise an existing `SKILL.md`,
 prepare evaluation cases, or validate and package a skill. The `skill-creator`
 skill supplies the workflow and resolves helpers relative to its installed
 directory, not the working repository.
+
+Creating or behaviorally revising a skill includes a bounded **baseline →
+candidate → grade → revise → confirm** loop, not just writing eval JSON. Define
+success up front, compare real harness outputs, retain losing attempts, and
+confirm the selected version on fresh cases. Stop at approved limits or a
+plateau; never retry unchanged candidates until green. The description optimizer
+only tunes discovery, not the skill's task behavior.
+
+Keep that loop lightweight: use the existing eval command or bundled helper,
+selected model, and approved isolated environment. Start with a few cases and
+direct grading. Reuse approvals within their scope. Do not build new runners,
+containers, supervisors, or dashboards as a prerequisite to ordinary skill
+evaluation; report a concrete blocker and ask before expanding into tooling work.
+
+Model execution still requires the approval and isolation below. If execution
+or grading is blocked, the result is an **unvalidated draft** with behavioral
+status `not_run`, not a proven skill. Eval-only and packaging-only requests do
+not authorize a larger workflow; a structurally valid archive can still be
+behaviorally unvalidated. Final reports separate task and trigger evidence,
+baseline/candidate scores, revisions, fresh confirmation, and remaining gaps.
 
 For manual, model-free use, replace `<skill-creator-dir>` with the installed
 `skills/skill-creator` directory:
@@ -62,16 +82,25 @@ uv run --no-project python "<skill-creator-dir>/scripts/package_skill.py" /path/
 Packaging excludes root `evals/`, `__pycache__`, `node_modules`, `.DS_Store`,
 and `*.pyc`, and never includes the archive currently being written.
 Validation supports top-level scalar frontmatter, including quoted strings and
-`|`/`>` blocks; unsupported YAML structures are rejected rather than silently
+`|`/`>` blocks, plus a `metadata` string map used by `gh skill install`;
+unsupported nested YAML structures are rejected rather than silently
 accepted. Required `name` and `description` values must be strings; quote scalar
 values that would otherwise be YAML nulls, booleans, or numbers.
 
 ## Harness selection and evaluations
 
-Eval helpers default to `--harness auto`: they prefer the current harness when
-its CLI is available, then use an available supported harness. For reproducible
-comparisons, pass `--harness <name>` explicitly. Task evals explicitly provide
-the skill and test compliance after loading; trigger evals test native
+Evals should use the same harness as the current agent unless you request
+another. The agent can use its session identity/context and pass that host to
+the helper, without asking you to identify it again. Installation targets and
+model providers do not select the harness; model references must match the
+chosen host's advertised IDs.
+
+Eval helpers default to `--harness auto`: they use the detected current harness
+and fail if its CLI is missing, rather than switching hosts. If the current host
+is unknown, a single installed CLI can be selected; multiple CLIs require an
+explicit choice. This fallback is for helpers that lack the agent's context,
+not a reason for the agent to disregard its known host. Task evals explicitly
+provide the skill and test compliance after loading; trigger evals test native
 discovery where the adapter supports it. Inspect transcripts and discovery
 evidence before treating a result as a behavioral pass.
 
@@ -119,10 +148,10 @@ Run one worker at a time. Optimization helpers also launch agents; approval of
 an eval set alone does not approve their execution. See
 [the workflow reference](references/workflows.md).
 
-Repository contributors must continue using the separately hardened runner in
-[`tools/skill-evals`](../../tools/skill-evals/README.md) for this marketplace's
-approved pilot. The bundled upstream helpers do not replace that policy or
-grant execution approval.
+ScaryPilot's contributor-only runners and approval policies are separate from
+this standalone skill. When working in any checkout, follow that project's own
+agent instructions and execution policy. They do not become runtime dependencies
+of a user-installed skill, and the bundled helpers do not grant execution approval.
 
 ## Attribution and resources
 
@@ -137,7 +166,7 @@ The complete [license](LICENSE.txt) and
 - [Data schemas](references/schemas.md)
 - [Import provenance](provenance.json)
 
-ScaryPilot adds plugin registration, uv invocation guidance, explicit evaluation
+ScaryPilot adds uv invocation guidance, explicit evaluation
 approval and isolation requirements, and runnable evaluation fixtures. The
 skill has since been generalized for portable Agent Skills and `.agents/skills`
 harnesses. Local helper fixes cover invocation isolation, trigger scoring,
@@ -145,11 +174,13 @@ validation, packaging, benchmark accounting, optimizer inputs and budgets, and
 viewer data safety and feedback preservation; see the notice and provenance
 manifest for modified files.
 
-Model-free regression checks use the repository's unittest flow:
+Model-free regression checks can run from a standalone folder:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 uv run --no-project python -m unittest discover -s skills/skill-creator/tests -v
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project python -m unittest discover -s "<skill-creator-dir>/tests" -v
 ```
 
-Run this command from the marketplace root with Node.js available for the
-viewer feedback lifecycle check. It uses a fake agent CLI, not inference.
+Node.js is needed for the viewer feedback lifecycle check. Adapter tests use
+fake CLIs, including a copied skill-only install without `plugin.json`, from an
+unrelated working directory. They make no inference calls and do not establish
+live model compliance on those hosts.

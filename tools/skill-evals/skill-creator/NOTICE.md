@@ -42,15 +42,24 @@ lineage. `scripts/grading.py` and the contract tests are repository additions.
 
 This directory is development tooling, not a published skill or plugin.
 
-The repository-only task runner admits only an exact-hash-pinned pixel-art
+The repository-only task runner admits an exact-hash-pinned pixel-art
 suite: one self-contained game with four named output paths and three
 response-only planning cases. These cases keep semantic grades pending
 independent review; `scripts/grading.py` only verifies persisted grades and
 never auto-passes. Write permissions and trace checks use the suite's explicit
 paths.
 
+It also admits the exact-hash-pinned skill-creator task suite for file-only
+authoring (IDs 1 and 2) and response review (IDs 4, 5 and 6). Each authoring
+case has eight named output paths. Packaging and nested inference are excluded.
+Semantic grades remain pending independent review; final assistant messages
+are retained separately from private raw traces for grading.
+
 Copilot 1.0.128 emits `session.indexed_search` lifecycle metadata. This subset
 admits only its disabled status and `skipped_no_gitroot` startup records;
 enabled or unreviewed indexed-search states still invalidate the evidence.
 Model-call failures and assistant retries explicitly invalidate the run, even
 when the CLI subsequently recovers and exits successfully.
+Copilot 1.0.130-9 may also emit a separate disabled-status update for a built-in
+MCP server. Only `disabled` updates for `github-mcp-server` and `githubiq` are
+admitted as metadata; other states or server names remain evidence errors.

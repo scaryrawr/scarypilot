@@ -77,14 +77,6 @@
       "source": "./external_plugins/pstack"
     },
     {
-      "name": "skill-creator",
-      "description": "Create, revise, validate, package, and evaluate reusable agent skills.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./skills/skill-creator"
-    },
-    {
       "name": "safari-mcp",
       "description": "Inspect and debug web pages in Safari using Apple's local MCP server.",
       "author": {

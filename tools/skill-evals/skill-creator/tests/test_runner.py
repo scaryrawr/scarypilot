@@ -134,6 +134,42 @@ for e in events: print(json.dumps(e))
     def task_case(self, case_id=1):
         return run_harness_eval.load_evals(self.skill / "evals/evals.json", [case_id], self.skill)[0]
 
+    def test_creator_suite_is_pinned_and_packaging_stays_excluded(self):
+        creator = self.work / "skill-creator"
+        shutil.copytree(REPO / "skills/skill-creator", creator)
+        suite = creator / "evals/evals.json"
+        cases = run_harness_eval.load_evals(suite, [1, 2, 4, 5, 6], creator)
+        self.assertEqual([item["id"] for item in cases], [1, 2, 4, 5, 6])
+        with self.assertRaisesRegex(ValueError, "packaging"):
+            run_harness_eval.load_evals(suite, [3], creator)
+        suite.write_text(suite.read_text() + "\n")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            run_harness_eval.load_evals(suite, [4], creator)
+
+    def test_creator_outputs_do_not_broaden_pixel_or_guidance_paths(self):
+        outputs = run_harness_eval.creator_outputs(1)
+        self.assertEqual(len(outputs), 8)
+        self.assertEqual(run_harness_eval.creator_outputs(4), ())
+        self.assertTrue(all(path.startswith("csv-normalizer/") for path in outputs))
+        prompt = run_harness_eval.build_task_prompt("Create a skill", "candidate", outputs, "skill-creator")
+        self.assertNotIn("game self-contained", prompt)
+        for path in ("outputs/AGENTS.md", "outputs/index.html", "outputs/csv-normalizer/.env"):
+            with self.subTest(path=path), self.assertRaises(harnesses.EvidenceError):
+                harnesses.patch_paths(f"*** Begin Patch\n*** Add File: {path}\n+x\n*** End Patch", self.work, outputs)
+        allowed = "outputs/csv-normalizer/SKILL.md"
+        self.assertEqual(harnesses.patch_paths(f"*** Begin Patch\n*** Add File: {allowed}\n+x\n*** End Patch", self.work, outputs), [allowed])
+
+    def test_creator_response_only_run_stays_ungraded_and_retains_response(self):
+        creator = self.work / "skill-creator"
+        shutil.copytree(REPO / "skills/skill-creator", creator)
+        item = run_harness_eval.load_evals(creator / "evals/evals.json", [4], creator)[0]
+        self.fake_cli()
+        result = run_harness_eval.run_one(item, "with_skill", creator, self.work / "creator-run", self.args)
+        self.assertEqual(result["status"], "not_run")
+        self.assertEqual(result["output_paths"], [])
+        self.assertTrue((self.work / "creator-run/response.md").is_file())
+        self.assertIn("end-to-end", json.loads((self.work / "creator-run/grading.json").read_text())["limitations"])
+
     def test_provenance_unchanged_copies(self):
         provenance = json.loads((HELPERS / "provenance.json").read_text())
         for relative in provenance["unchanged_copies"]:
@@ -160,6 +196,24 @@ for e in events: print(json.dumps(e))
         self.args.num_workers = 2
         with self.assertRaises(ValueError):
             harnesses.preflight(self.args, 1)
+
+    def test_only_disabled_builtin_mcp_status_updates_are_metadata(self):
+        for server, status, accepted in (
+            ("github-mcp-server", "disabled", True),
+            ("githubiq", "disabled", True),
+            ("github-mcp-server", "ready", False),
+            ("github-mcp-server", "starting", False),
+            ("unreviewed-server", "disabled", False),
+        ):
+            events = trace("candidate")
+            events.insert(2, event("session.mcp_server_status_changed", serverName=server, status=status))
+            with self.subTest(server=server, status=status):
+                if accepted:
+                    result = harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
+                    self.assertTrue(result.candidate_loaded)
+                else:
+                    with self.assertRaisesRegex(harnesses.EvidenceError, "unexpected_mcp_server"):
+                        harnesses.parse_evidence(jsonl(events), "candidate", "test-model", self.work)
 
     def test_successful_trigger_and_minimal_staging(self):
         result = self.run_trigger()
