@@ -98,8 +98,10 @@ the standalone `skills/verification-skill/` source. Installed Pstack users need
 neither a separate skill installation nor a repository checkout. The standalone
 interface is `/verification-skill create` or `/verification-skill maintain`.
 
-Copilot publishes `4.0.0-copilot.3`; Codex publishes `0.15.51-codex.3` for this
-extraction. The upstream provenance boundary remains pstack `0.15.51`.
+Copilot publishes `4.0.0-copilot.4`; Codex publishes `0.15.51-codex.4` after the
+repository lint cleanup. The verification extraction published
+`4.0.0-copilot.3` and `0.15.51-codex.3`. The upstream provenance boundary remains
+pstack `0.15.51`.
 
 Developers edit the standalone canonical references, not the bundled copies.
 `node build.mjs` synchronizes them before building; `node build.mjs --check`

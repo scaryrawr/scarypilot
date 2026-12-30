@@ -21,6 +21,8 @@ import {
   copyFolderExclusive,
   compareCharts,
   findTlc,
+  groupClassDef,
+  groupColorProblem,
   parseDot,
   parseMermaid,
   parseTraces,
@@ -57,6 +59,15 @@ after(() => {
 });
 
 const fixture = (name) => readFileSync(join(here, name), "utf8");
+
+test("shorthand #rgb group colors expand to six hex digits", () => {
+  assert.equal(groupColorProblem("#fff"), null);
+  assert.equal(groupColorProblem("#123"), "is too dark for the status borders to show on it");
+  assert.equal(
+    groupClassDef("plain", "#abc", "Wrong"),
+    "classDef plainWrong fill:#abc,stroke:#c0392b,stroke-width:4px,color:#7b241c",
+  );
+});
 
 test("fallback copy claims its destination exclusively and never deletes competing files", () => {
   const dir = mkdtempSync(join(tmpdir(), "statechart-"));

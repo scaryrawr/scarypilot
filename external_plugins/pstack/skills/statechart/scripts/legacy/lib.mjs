@@ -1242,7 +1242,7 @@ export const GROUP_PALETTE = [
 export const PLAIN_FILL = "#f4f6f7";
 
 const rgb = (hex) => {
-  const h = hex.length === 4 ? hex.slice(1).map((c) => c + c).join("") : hex.slice(1);
+  const h = hex.length === 4 ? Array.from(hex.slice(1), (c) => c + c).join("") : hex.slice(1);
 
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
 };
