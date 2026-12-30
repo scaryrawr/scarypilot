@@ -42,6 +42,7 @@ OpenCode plugins ship as npm packages from the workspace at
 | Plugin | Category | Purpose | Docs |
 | --- | --- | --- | --- |
 | **opencode-anti-slop** | Code Quality | JavaScript and TypeScript edit checks and the shared Anti-Slop skill. | [📖 Docs](./opencode-plugins/anti-slop/README.md) |
+| **opencode-lint** | Code Quality | Detects a project's linters (Bun, Oxlint, Biome, Ruff, Go, Cargo Clippy, Blood, clang-tidy, ShellCheck) and runs them at the end of an agent turn. | [📖 Docs](./opencode-plugins/lint/README.md) |
 | **opencode-permissions** | Permissions | Reviews allowed operations with an optional decision model and prompts for common package additions. | [📖 Docs](./opencode-plugins/permissions/README.md) |
 | **opencode-safari** | Browser Automation | Registers Apple's local Safari MCP server (`safaridriver --mcp`) for Safari page inspection and browser automation. | [📖 Docs](./opencode-plugins/safari/README.md) |
 | **opencode-cua-driver** | Computer Use | Registers the `cua-driver mcp` MCP server for native macOS/Windows/Linux desktop control. | [📖 Docs](./opencode-plugins/cua-driver/README.md) |
