@@ -26,6 +26,11 @@ The original and adapted files are distributed under the MIT License in
 
 ScaryPilot changed the integration layer for Copilot and Codex:
 
+- In `4.0.0-copilot.4` and `0.15.51-codex.4`, cleared the remaining repository
+  lint warnings in the statechart helpers and tests, restored shorthand `#rgb`
+  group-color parsing in legacy chart generation, and rebuilt the bundled
+  statechart worker.
+
 - In `4.0.0-copilot.3` and `0.15.51-codex.3`, extracted the runtime verification
   generator and maintenance workflow into the canonical standalone
   `skills/verification-skill/`. Preserved both legacy Pstack entry points as thin

@@ -21,6 +21,8 @@ import {
   copyFolderExclusive,
   compareCharts,
   findTlc,
+  groupClassDef,
+  groupColorProblem,
   parseDot,
   parseMermaid,
   parseTraces,
@@ -57,6 +59,15 @@ after(() => {
 });
 
 const fixture = (name) => readFileSync(join(here, name), "utf8");
+
+test("shorthand #rgb group colors expand to six hex digits", () => {
+  assert.equal(groupColorProblem("#fff"), null);
+  assert.equal(groupColorProblem("#123"), "is too dark for the status borders to show on it");
+  assert.equal(
+    groupClassDef("plain", "#abc", "Wrong"),
+    "classDef plainWrong fill:#abc,stroke:#c0392b,stroke-width:4px,color:#7b241c",
+  );
+});
 
 test("fallback copy claims its destination exclusively and never deletes competing files", () => {
   const dir = mkdtempSync(join(tmpdir(), "statechart-"));
@@ -2176,10 +2187,7 @@ test(
     const story = (...extra) => {
       const r = node(
         "tlc-to-chart.mjs",
-        [
-          ...["--dot", "Pay.dot", "--map", "pay.map.mjs", "--traces", "Pay.out"],
-          ...["--against-dot", "Pay.dot", ...extra, "--story", "story.md", "--out", "chart.mmd"],
-        ],
+        ['--dot', 'Pay.dot', '--map', 'pay.map.mjs', '--traces', 'Pay.out', '--against-dot', 'Pay.dot', ...extra, '--story', 'story.md', '--out', 'chart.mmd'],
         dir,
       );
 
@@ -3055,7 +3063,7 @@ test(
     const lines = proved.chart.split("\n");
     assert.ok(lines.includes('    state "Where you are" as region0 {'));
     assert.ok(lines.includes("    --"));
-    const guarded = lines.findIndex((l) => /: the reply arrives \[when Window open\]$/.test(l));
+    const guarded = lines.findIndex((l) => l.endsWith(': the reply arrives [when Window open]'));
     assert.match(lines[guarded + 1], /^ {6}%% when r0s\d$/);
     assert.doesNotMatch(proved.chart, /^ {6}r1s\d --> r1s\d : you open the window/m);
     assert.equal(
@@ -3285,7 +3293,7 @@ test(
       "  class legendWrong plainWrong",
     ]);
     assert.ok(lines.includes("  class r1s1 group0Wrong"));
-    assert.equal(lines.filter((l) => / group0Wrong$/.test(l)).length, 1);
+    assert.equal(lines.filter((l) => l.endsWith(' group0Wrong')).length, 1);
 
     const coarse = chart(
       `const W = { Open: "Window open", Closed: "Window closed" };

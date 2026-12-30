@@ -79,7 +79,7 @@ export function ask(graph: Graph, { states: tla, nameOf, from, to }: Walk, view:
   const n = nameOf.length;
   const m = from.length;
   const state = view.state;
-  const shapes = new Array<Shape>(n);
+  const shapes = Array.from<Shape>({ length: n });
 
   for (let i = 0; i < n; i++)
     shapes[i] = shapeOf(state ? state(tla[i].vars) : nameOf[i], tla[i].vars);
@@ -92,11 +92,11 @@ export function ask(graph: Graph, { states: tla, nameOf, from, to }: Walk, view:
         `The view's state() returned the regions ${names.join(", ")} for one state and ${Object.keys(shapes[i]).join(", ")} for the state ${stateText(tla[i].vars)}. Return the same regions for every state.`,
       );
   const step = stepOf(view);
-  const labels = new Array<string | Hidden>(m);
+  const labels = Array.from<string | Hidden>({ length: m });
 
   for (let j = 0; j < m; j++)
     labels[j] = step(graph.steps[j].action, tla[from[j]].vars, tla[to[j]].vars);
-  const groups = new Array<unknown>(n);
+  const groups = Array.from<unknown>({ length: n });
   const asked = new Uint8Array(n);
 
   const group = (i: number) => {
@@ -115,7 +115,7 @@ export function asParents(
   { states: tla }: Walk,
   { names, shapes, labels, group }: Answers,
 ): Answers {
-  const parents = new Array<Shape>(shapes.length);
+  const parents = Array.from<Shape>({ length: shapes.length });
 
   for (let i = 0; i < shapes.length; i++) {
     const path: string[] = [];
@@ -151,7 +151,7 @@ export function labelGraph(
   const sizes: number[] = [];
 
   for (const name of names) {
-    const key = new Array<string>(n);
+    const key = Array.from<string>({ length: n });
     const kind = new Int32Array(n);
     const tops = new Map<string, number>();
     const nested = new Map<string, number>();
@@ -202,7 +202,7 @@ export function labelGraph(
   }
 
   const drawn: number[] = [];
-  const drawnLabels = new Array<string>(m);
+  const drawnLabels = Array.from<string>({ length: m });
 
   for (let j = 0; j < m; j++) {
     const label = stepLabels[j];
