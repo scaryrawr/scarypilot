@@ -95,6 +95,33 @@ class HelperTests(unittest.TestCase):
                 )
                 self.assertFalse(quick_validate.validate_skill(self.skill)[0])
 
+    def test_metadata_rejects_non_string_plain_scalars_but_preserves_quoted_strings(self):
+        for value in ("", "null", "Null", "~", "true", "FALSE", "yes", "off", "123", "1.5", "1e3", "0x10", ".NaN", ".inf"):
+            with self.subTest(value=value):
+                header = "---\nname: sample\ndescription: A workflow\nmetadata:\n"
+                (self.skill / "SKILL.md").write_text(f"{header}  custom: {value}\n---\n")
+                self.assertFalse(quick_validate.validate_skill(self.skill)[0])
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertIsNone(package_skill.package_skill(self.skill, self.root / "dist"))
+                for quoted in (json.dumps(value), f"'{value}'"):
+                    content = f"{header}  custom: {quoted}\n---\n"
+                    (self.skill / "SKILL.md").write_text(content)
+                    self.assertTrue(quick_validate.validate_skill(self.skill)[0])
+                    parsed = utils.parse_frontmatter_text(f"metadata:\n  custom: {quoted}")
+                    self.assertEqual(parsed["metadata"], {"custom": value})
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        archive = package_skill.package_skill(self.skill, self.root / "dist")
+                    with zipfile.ZipFile(archive) as zipped:
+                        self.assertEqual(zipped.read("sample/SKILL.md").decode(), content)
+
+    def test_empty_metadata_uses_an_explicit_mapping_not_a_null_value(self):
+        for value, expected in (("", False), ("\n  # only a comment", False), ("{}", True)):
+            with self.subTest(value=value):
+                (self.skill / "SKILL.md").write_text(
+                    f"---\nname: sample\ndescription: A workflow\nmetadata: {value}\n---\n"
+                )
+                self.assertEqual(quick_validate.validate_skill(self.skill)[0], expected)
+
     def test_validation_requires_a_complete_closing_delimiter(self):
         for closing in ("---not-a-delimiter", "--- # not a delimiter"):
             with self.subTest(closing=closing):

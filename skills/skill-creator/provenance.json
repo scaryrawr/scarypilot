@@ -50,6 +50,7 @@
     "Used Luna output failures to require concrete next-run plans, a three-bullet evidence summary, and internally consistent fixture assertions.",
     "Fixed standalone gh skill installations by supporting source-tracking metadata maps, printing installed-path follow-up commands, rejecting silent host switches, and adding copied-install OpenCode/Pi/Codex tests without plugin registration.",
     "Removed the Copilot plugin manifest and marketplace publication; Skill Creator is distributed only as a standalone skill.",
-    "Simplified eval host choice to use the agent's existing session identity/context and pass the known host to helpers without redundant confirmation."
+    "Simplified eval host choice to use the agent's existing session identity/context and pass the known host to helpers without redundant confirmation.",
+    "Rejected non-string plain YAML metadata scalars and bare null metadata mappings while preserving quoted strings and explicit empty maps; added validation and packaging regressions."
   ]
 }

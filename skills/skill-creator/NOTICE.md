@@ -59,6 +59,8 @@ folder, and refuse silent host switching. Copied-install tests exercise the
 OpenCode, Pi and Codex adapters without Copilot plugin metadata or a checkout.
 Host-choice guidance uses the agent's existing session identity/context by
 default, without redundant user confirmation or additional detection machinery.
+Metadata parsing rejects unquoted non-string YAML scalars and null values while
+preserving their quoted string equivalents during validation and packaging.
 
 Local helper corrections:
 
