@@ -1,7 +1,9 @@
 import type { PluginOptions } from "@opencode/plugin";
-import { Type } from "@sinclair/typebox";
-import type { Static } from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
+import { Type } from "typebox";
+import type { Static } from "typebox";
+import { Value } from "typebox/value";
+
+const ProviderEntrySchema = Type.Record(Type.String(), Type.Unknown());
 
 const ProviderOptionsSchema = Type.Object({
   /** Whether this provider's models should be registered; defaults to enabled. */
@@ -21,14 +23,15 @@ const OptionsSchema = Type.Object({
 /**
  * Read one provider's settings from OpenCode plugin options.
  *
- * Invalid or missing values fall back to the provider defaults. Unknown fields
- * are ignored so adding a provider never requires rewriting the whole config.
+ * Invalid fields are dropped individually so a bad sibling does not discard
+ * valid settings or an explicit opt-out. Unknown fields are ignored so adding
+ * a provider never requires rewriting the whole config.
  */
 export function parseProviderOptions(options: PluginOptions, name: string): ProviderOptions {
   const parsed = Value.Check(OptionsSchema, options) ? options : {};
   const entry: unknown = parsed.providers?.[name];
 
-  if (!Value.Check(ProviderOptionsSchema, entry)) return {};
+  if (!Value.Check(ProviderEntrySchema, entry)) return {};
 
   const result: ProviderOptions = {};
   const fields = Type.Required(ProviderOptionsSchema).properties;

@@ -23,6 +23,14 @@
     "@scarypilot/opencode-anti-slop#check": {
       "dependsOn": ["build"]
     },
+    "@scarypilot/opencode-local-llm#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/shared/local-llm/**"],
+      "outputs": ["src/shared/**"]
+    },
+    "@scaryrawr/pi-local-llm#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/shared/local-llm/**"],
+      "outputs": ["extensions/shared/**"]
+    },
     "@scaryrawr/pi-anti-slop#build": {
       "dependsOn": ["@scarypilot/anti-slop#build"],
       "inputs": [

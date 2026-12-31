@@ -44,6 +44,17 @@ test("provider options are validated independently and default to enabled", () =
     parseProviderOptions({ providers: { omlx: { baseUrl: "", apiKey: "" } } }, "omlx"),
     {},
   );
+  assert.deepEqual(
+    parseProviderOptions({ providers: { omlx: { enabled: false, apiKey: "" } } }, "omlx"),
+    { enabled: false },
+  );
+  assert.deepEqual(
+    parseProviderOptions(
+      { providers: { omlx: { baseUrl: "https://models.example", apiKey: "" } } },
+      "omlx",
+    ),
+    { baseUrl: "https://models.example" },
+  );
 });
 
 test("discovers OMLX chat and vision models with their server limits", async () => {
@@ -68,10 +79,12 @@ test("discovers OMLX chat and vision models with their server limits", async () 
       id: model.id,
       context: model.limit.context,
       output: model.limit.output,
+      input: model.capabilities.input,
+      tools: model.capabilities.tools,
     })),
     [
-      { id: "chat", context: 8192, output: 2048 },
-      { id: "vision", context: 16384, output: 4096 },
+      { id: "chat", context: 8192, output: 2048, input: ["text"], tools: true },
+      { id: "vision", context: 16384, output: 4096, input: ["text", "image"], tools: true },
     ],
   );
 });
@@ -107,7 +120,7 @@ test("disabled or unavailable OMLX does not register a provider", async () => {
   };
 
   const ctx = {
-    options: { providers: { omlx: { enabled: false } } },
+    options: { providers: { omlx: { enabled: false, apiKey: "" } } },
     provider: {
       transform: async () => {
         transformed = true;

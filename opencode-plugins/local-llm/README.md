@@ -2,7 +2,7 @@
 
 Discover local models in [OpenCode V2](https://opencode.ai/docs/) and use them through OpenCode's normal model picker. The initial provider adapter supports OMLX through its OpenAI-compatible API.
 
-The plugin reads OMLX's `/v1/models/status` catalog when it loads, registers an `omlx` provider, and exposes its `llm` and `vlm` models as `omlx/<model-id>`. It uses OpenCode's `@opencode/ai/providers/openai-compatible` runtime, so chat requests use the same provider integration as other OpenAI-compatible servers.
+The plugin reads OMLX's `/v1/models/status` catalog when it loads, registers an `omlx` provider, and exposes its `llm` and `vlm` models as `omlx/<model-id>`. Text-only `llm` models advertise text input; `vlm` models also advertise image input. It uses OpenCode's `@opencode/ai/providers/openai-compatible` runtime, so chat requests use the same provider integration as other OpenAI-compatible servers. Discovery shares its timeout, authentication, and OMLX catalog handling with the Pi package through modules bundled into each package.
 
 ## Install from a checkout
 

@@ -12,6 +12,7 @@ on:
       - "package.json"
       - "turbo.json"
       - "plugins/anti-slop/**"
+      - "shared/local-llm/**"
       - "tools/oxlint/anti-slop/**"
   push:
     branches:
@@ -26,6 +27,7 @@ on:
       - "package.json"
       - "turbo.json"
       - "plugins/anti-slop/**"
+      - "shared/local-llm/**"
       - "tools/oxlint/anti-slop/**"
   workflow_dispatch:
 

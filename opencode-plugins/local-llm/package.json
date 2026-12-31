@@ -12,12 +12,14 @@
     "src"
   ],
   "scripts": {
-    "check": "bun check",
-    "test": "node --test test/*.test.mjs"
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check && bun check",
+    "test": "node scripts/build.mjs --check && node --test test/*.test.mjs",
+    "prepack": "node scripts/build.mjs"
   },
   "dependencies": {
     "@opencode/plugin": "2.4.3",
-    "@sinclair/typebox": "^0.34.41"
+    "typebox": "^1.3.34"
   },
   "devDependencies": {
     "@types/node": "^24.0.0"
