@@ -48,6 +48,17 @@
         "@types/node": "^24.0.0",
       },
     },
+    "opencode-plugins/local-llm": {
+      "name": "@scarypilot/opencode-local-llm",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode/plugin": "2.4.3",
+        "typebox": "^1.3.34",
+      },
+      "devDependencies": {
+        "@types/node": "^24.0.0",
+      },
+    },
     "opencode-plugins/permissions": {
       "name": "@scarypilot/opencode-permissions",
       "version": "0.3.0",
@@ -104,7 +115,7 @@
     },
     "pi-plugins/local-llm": {
       "name": "@scaryrawr/pi-local-llm",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.6.1",
         "@earendil-works/pi-tui": "1.6.1",
@@ -558,6 +569,8 @@
     "@scarypilot/opencode-cua-driver": ["@scarypilot/opencode-cua-driver@workspace:opencode-plugins/cua-driver"],
 
     "@scarypilot/opencode-lint": ["@scarypilot/opencode-lint@workspace:opencode-plugins/lint"],
+
+    "@scarypilot/opencode-local-llm": ["@scarypilot/opencode-local-llm@workspace:opencode-plugins/local-llm"],
 
     "@scarypilot/opencode-permissions": ["@scarypilot/opencode-permissions@workspace:opencode-plugins/permissions"],
 

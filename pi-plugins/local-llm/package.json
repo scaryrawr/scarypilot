@@ -1,6 +1,6 @@
 {
   "name": "@scaryrawr/pi-local-llm",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "",
   "license": "MIT",
   "author": "",
@@ -15,8 +15,10 @@
     "./extensions/osaurus": "./extensions/osaurus.ts"
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "test:run": "vitest run",
-    "check": "tsrs -p tsconfig.json"
+    "check": "node scripts/build.mjs --check && tsrs -p tsconfig.json",
+    "prepack": "node scripts/build.mjs"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.6.1",
@@ -44,6 +46,7 @@
   "files": [
     "extensions/*.ts",
     "!extensions/*.test.ts",
+    "extensions/shared/*.ts",
     "pi-local-llm.example.json"
   ]
 }
