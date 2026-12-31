@@ -241,7 +241,7 @@ export function configureReview(
 
       const risks = classify(scores, config.threshold);
 
-      if (config.mode === "assisted" && risks.length && event.effect === "allow") {
+      if (config.mode === "assisted" && risks.length) {
         event.effect = "ask";
         event.message = `Decision model flagged: ${risks.join(", ")}. Review this operation.`;
       }
