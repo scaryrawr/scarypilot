@@ -46,6 +46,7 @@ OpenCode plugins ship as npm packages from the workspace at
 | **opencode-permissions** | Permissions | Reviews allowed operations with an optional decision model and prompts for common package additions. | [📖 Docs](./opencode-plugins/permissions/README.md) |
 | **opencode-safari** | Browser Automation | Registers Apple's local Safari MCP server (`safaridriver --mcp`) for Safari page inspection and browser automation. | [📖 Docs](./opencode-plugins/safari/README.md) |
 | **opencode-cua-driver** | Computer Use | Registers the `cua-driver mcp` MCP server for native macOS/Windows/Linux desktop control. | [📖 Docs](./opencode-plugins/cua-driver/README.md) |
+| **opencode-local-llm** | Local Models | Discovers local models for OpenCode, with OMLX support. | [📖 Docs](./opencode-plugins/local-llm/README.md) |
 
 Each package links to its installation guide for loading it from this checkout.
 

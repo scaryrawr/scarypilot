@@ -48,6 +48,17 @@
         "@types/node": "^24.0.0",
       },
     },
+    "opencode-plugins/local-llm": {
+      "name": "@scarypilot/opencode-local-llm",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode/plugin": "2.4.3",
+        "@sinclair/typebox": "^0.34.41",
+      },
+      "devDependencies": {
+        "@types/node": "^24.0.0",
+      },
+    },
     "opencode-plugins/permissions": {
       "name": "@scarypilot/opencode-permissions",
       "version": "0.3.0",
@@ -558,6 +569,8 @@
     "@scarypilot/opencode-cua-driver": ["@scarypilot/opencode-cua-driver@workspace:opencode-plugins/cua-driver"],
 
     "@scarypilot/opencode-lint": ["@scarypilot/opencode-lint@workspace:opencode-plugins/lint"],
+
+    "@scarypilot/opencode-local-llm": ["@scarypilot/opencode-local-llm@workspace:opencode-plugins/local-llm"],
 
     "@scarypilot/opencode-permissions": ["@scarypilot/opencode-permissions@workspace:opencode-plugins/permissions"],
 
