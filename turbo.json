@@ -27,9 +27,15 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/shared/local-llm/**"],
       "outputs": ["src/shared/**"]
     },
+    "@scarypilot/opencode-local-llm#check": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/shared/local-llm/**"]
+    },
     "@scaryrawr/pi-local-llm#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/shared/local-llm/**"],
       "outputs": ["extensions/shared/**"]
+    },
+    "@scaryrawr/pi-local-llm#check": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/shared/local-llm/**"]
     },
     "@scaryrawr/pi-anti-slop#build": {
       "dependsOn": ["@scarypilot/anti-slop#build"],
