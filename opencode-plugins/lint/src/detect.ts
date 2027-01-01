@@ -1,4 +1,5 @@
 import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
@@ -26,6 +27,7 @@ export interface LinterCommand {
 
 export interface DetectionContext {
   readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly home?: string;
 }
 
 const PackageManifestSchema = Type.Object(
@@ -123,6 +125,40 @@ const IGNORED_DIRECTORIES = new Set([
 const MAX_PROJECT_FILES = 200;
 const MAX_SCAN_DEPTH = 8;
 const MAX_SCAN_DIRECTORIES = 2000;
+
+const SKIPPED_DIRECTORIES = new Set(
+  [
+    "/Applications",
+    "/Library",
+    "/System",
+    "/bin",
+    "/boot",
+    "/dev",
+    "/etc",
+    "/home",
+    "/lib",
+    "/lib64",
+    "/media",
+    "/mnt",
+    "/opt",
+    "/private",
+    "/private/etc",
+    "/private/tmp",
+    "/private/var",
+    "/proc",
+    "/root",
+    "/run",
+    "/sbin",
+    "/srv",
+    "/sys",
+    "/tmp",
+    "/usr",
+    "/var",
+    "/Volumes",
+    "/Users",
+    path.resolve(tmpdir()),
+  ].map((directory) => path.resolve(directory)),
+);
 
 function readPackageManifest(root: string): PackageManifest | null {
   const file = path.join(root, "package.json");
@@ -369,26 +405,46 @@ function javascriptLinters(
   return scriptPlan ? [scriptPlan] : [];
 }
 
+function pythonRequirementFiles(root: string) {
+  try {
+    return readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /^requirements.*\.txt$/iu.test(entry.name))
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    // The directory may have disappeared or be unreadable.
+    return [];
+  }
+}
+
 function hasPythonProject(root: string) {
   if (PYTHON_PROJECT_FILES.some((file) => existsSync(path.join(root, file)))) return true;
 
-  try {
-    if (
-      readdirSync(root, { withFileTypes: true }).some(
-        (entry) => entry.isFile() && /^requirements.*\.txt$/iu.test(entry.name),
-      )
-    ) {
-      return true;
-    }
-  } catch {
-    // The directory may have disappeared or be unreadable; source scanning still applies.
-  }
+  if (pythonRequirementFiles(root).length > 0) return true;
 
   return hasProjectFile(root, PYTHON_EXTENSIONS);
 }
 
+function requirementsDeclareRuff(root: string) {
+  for (const file of pythonRequirementFiles(root)) {
+    const contents = readOptionalText(path.join(root, file));
+
+    if (contents === null) continue;
+
+    for (const line of contents.split(/\r?\n/u)) {
+      const requirement = line.replace(/#.*$/u, "").trim();
+
+      if (/^ruff(?:\s*\[[^\]]*\])?\s*(?:$|[<>=!~;@])/iu.test(requirement)) return true;
+    }
+  }
+
+  return false;
+}
+
 function hasRuffDeclaration(root: string, pyproject: string | null) {
   if (RUFF_CONFIG_FILES.some((file) => existsSync(path.join(root, file)))) return true;
+
+  if (requirementsDeclareRuff(root)) return true;
 
   if (pyproject === null) return false;
   const stripped = pyproject.replace(/#.*$/gmu, "");
@@ -641,10 +697,37 @@ function shellcheckLinter(root: string): LinterCommand | null {
   };
 }
 
+function isBroadDirectory(directory: string, home: string) {
+  if (path.dirname(directory) === directory) return true;
+
+  const normalizedHome = path.resolve(home);
+
+  const relativeToHome = path.relative(directory, normalizedHome);
+
+  const containsHome =
+    relativeToHome === "" ||
+    (relativeToHome !== ".." &&
+      !relativeToHome.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relativeToHome));
+
+  if (containsHome) return true;
+
+  const homeParent = path.dirname(normalizedHome);
+
+  if (path.dirname(homeParent) !== homeParent && path.dirname(directory) === homeParent) {
+    return true;
+  }
+
+  return SKIPPED_DIRECTORIES.has(directory);
+}
+
 // Detection is intentionally rooted at the session directory. Walking into parent
 // repositories makes a globally enabled plugin run the wrong project's linters.
 export function detectLinters(root: string, context: DetectionContext = {}): LinterCommand[] {
   const project = path.resolve(root);
+
+  if (isBroadDirectory(project, context.home ?? homedir())) return [];
+
   const manifest = readPackageManifest(project);
 
   const linters = [
