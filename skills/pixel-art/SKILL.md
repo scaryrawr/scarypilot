@@ -113,7 +113,7 @@ Do not implement an expensive lighting engine merely to decorate a small game.
 
 Resolve `<skill-dir>` from this loaded skill; keep the target project as cwd.
 Read [helper commands](references/helper.md) for flags, prerequisites, and limits.
-Check `uv --version` first. The standalone helper requires Python 3.10+ and
+Check `uv --version` first. The standalone helper requires Python 3.11+ and
 Pillow 12.3+; use a temporary dependency rather than modifying project dependencies:
 
 ```sh

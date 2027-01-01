@@ -23,8 +23,12 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.generate_report import generate_html
+from scripts.harnesses import (
+    choose_harness,
+    create_sandbox_project_root,
+    normalize_harness,
+)
 from scripts.improve_description import improve_description
-from scripts.harnesses import choose_harness, create_sandbox_project_root, normalize_harness
 from scripts.run_eval import run_eval
 from scripts.utils import parse_skill_md
 
@@ -212,7 +216,7 @@ def run_loop(
 
         # Improve the description based on train results
         if verbose:
-            print(f"\nImproving description...", file=sys.stderr)
+            print("\nImproving description...", file=sys.stderr)
 
         t0 = time.time()
         # Strip test scores from history so improvement model can't see them

@@ -40,7 +40,7 @@ def validate_skill(skill_path):
 
     try:
         frontmatter = parse_frontmatter_text(match.group(1))
-    except Exception as e:
+    except (TypeError, ValueError) as e:
         return False, f"Invalid frontmatter: {e}"
     if not isinstance(frontmatter, dict):
         return False, "Frontmatter must be a dictionary"

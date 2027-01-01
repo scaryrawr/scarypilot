@@ -18,9 +18,21 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.harnesses import (
-    EvidenceError, cli_fingerprint, common_arguments, copilot_command, create_sandbox, file_inventory,
-    fixture_sources, isolated_environment, parse_evidence, preflight, run_command,
-    retain_sandbox, stage_skill, validate_workspace, write_json,
+    EvidenceError,
+    cli_fingerprint,
+    common_arguments,
+    copilot_command,
+    create_sandbox,
+    file_inventory,
+    fixture_sources,
+    isolated_environment,
+    parse_evidence,
+    preflight,
+    retain_sandbox,
+    run_command,
+    stage_skill,
+    validate_workspace,
+    write_json,
 )
 from scripts.utils import parse_skill_md
 
@@ -28,7 +40,7 @@ from scripts.utils import parse_skill_md
 def load_queries(path: Path, indexes: list[int] | None) -> list[tuple[int, dict]]:
     data = json.loads(path.read_text())
     if not isinstance(data, list):
-        raise ValueError("Trigger evals must be an array")
+        raise ValueError("Trigger evals must be an array")  # noqa: TRY004 -- CLI reports ValueError as not_run
     for item in data:
         if not isinstance(item, dict) or not isinstance(item.get("query"), str) or not item["query"].strip() or type(item.get("should_trigger")) is not bool:
             raise ValueError("Each query needs text and a boolean should_trigger")

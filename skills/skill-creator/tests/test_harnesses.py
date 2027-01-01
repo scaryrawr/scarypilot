@@ -1,22 +1,29 @@
 """Model-free regression tests for portable harness adapters."""
 
-import json
 import itertools
+import json
 import os
 import shlex
-from contextlib import nullcontext
-from pathlib import Path
-import sys
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import nullcontext
+from pathlib import Path
 from unittest.mock import patch
 
 SKILL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL))
 
-from scripts import harnesses, improve_description, quick_validate, run_eval, run_harness_eval, run_loop
+from scripts import (
+    harnesses,
+    improve_description,
+    quick_validate,
+    run_eval,
+    run_harness_eval,
+    run_loop,
+)
 
 
 class HarnessAdapterTests(unittest.TestCase):
@@ -137,10 +144,12 @@ else:
                     patch.object(harnesses, "detect_current_harness", return_value=current), \
                     patch.object(harnesses, "command_exists", return_value=True):
                 self.assertEqual(harnesses.choose_harness("auto"), [current])
-        with patch.object(harnesses, "detect_current_harness", return_value=None), \
-                patch.object(harnesses, "available_harnesses", return_value=["copilot", "codex"]):
-            with self.assertRaisesRegex(RuntimeError, "Select one explicitly"):
-                harnesses.choose_harness("auto")
+        with (
+            patch.object(harnesses, "detect_current_harness", return_value=None),
+            patch.object(harnesses, "available_harnesses", return_value=["copilot", "codex"]),
+            self.assertRaisesRegex(RuntimeError, "Select one explicitly"),
+        ):
+            harnesses.choose_harness("auto")
         nested = self.project / "nested"
         nested.mkdir()
         (self.project / ".agents").mkdir()
@@ -160,9 +169,11 @@ else:
         provider_env = {"COPILOT_GITHUB_TOKEN": "test-token", "COPILOT_HOME": "/config/copilot", "CODEX_HOME": "/config/codex"}
         with patch.dict(os.environ, provider_env, clear=True):
             self.assertIsNone(harnesses.detect_current_harness())
-            with patch.object(harnesses, "available_harnesses", return_value=["opencode", "pi", "copilot"]):
-                with self.assertRaisesRegex(RuntimeError, "Select one explicitly"):
-                    harnesses.choose_harness("auto")
+            with (
+                patch.object(harnesses, "available_harnesses", return_value=["opencode", "pi", "copilot"]),
+                self.assertRaisesRegex(RuntimeError, "Select one explicitly"),
+            ):
+                harnesses.choose_harness("auto")
         for marker, host in (("OPENCODE_SESSION_ID", "opencode"), ("PI_CODING_AGENT", "pi"), ("CODEX_SANDBOX", "codex")):
             with self.subTest(host=host), patch.dict(os.environ, {**provider_env, marker: "test-session"}, clear=True):
                 self.assertEqual(harnesses.detect_current_harness(), host)
@@ -189,7 +200,7 @@ else:
                     "--skill-path", str(self.skill), "--evals", str(suite),
                     "--workspace", str(workspace), "--harness", harness,
                     "--no-baseline", "--num-workers", "1", "--timeout", "5",
-                ], cwd=self.project, env=env, capture_output=True, text=True, timeout=15)
+                ], cwd=self.project, env=env, capture_output=True, text=True, timeout=15, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.calls()[-1]["harness"], harness)
                 self.assertTrue(list(workspace.rglob("eval_metadata.json")))
@@ -197,7 +208,9 @@ else:
                     line = next(line for line in result.stdout.splitlines() if label in line)
                     command = shlex.split(line.split(label, 1)[1])
                     self.assertTrue(Path(command[1]).is_relative_to(installed))
-                    followup = subprocess.run(command, cwd=self.project, env=env, capture_output=True, text=True, timeout=10)
+                    followup = subprocess.run(
+                        command, cwd=self.project, env=env, capture_output=True, text=True, timeout=10, check=False,
+                    )
                     self.assertEqual(followup.returncode, 0, followup.stderr)
                 self.assertTrue(list(workspace.rglob("review.html")))
         self.assertTrue(all(call["harness"] != "copilot" for call in self.calls()))
@@ -301,23 +314,29 @@ else:
         for name in ("../../../victim", str(victim), "invalid/name", r"..\victim"):
             with self.subTest(name=name):
                 (self.skill / "SKILL.md").write_text(f"---\nname: {name}\ndescription: test\n---\n")
-                with self.assertRaisesRegex(ValueError, "Invalid skill name"):
-                    with harnesses.staged_skill("codex", self.skill, self.project):
-                        pass
+                with (
+                    self.assertRaisesRegex(ValueError, "Invalid skill name"),
+                    harnesses.staged_skill("codex", self.skill, self.project),
+                ):
+                    pass
                 self.assertEqual(sentinel.read_text(), "keep")
         (self.skill / "SKILL.md").write_text("---\nname: sample\ndescription: test\n---\n")
-        with self.assertRaisesRegex(ValueError, "Invalid skill name"):
-            with harnesses.staged_skill("codex", self.skill, self.project, unique_name="../../victim"):
-                pass
+        with (
+            self.assertRaisesRegex(ValueError, "Invalid skill name"),
+            harnesses.staged_skill("codex", self.skill, self.project, unique_name="../../victim"),
+        ):
+            pass
         self.assertEqual(sentinel.read_text(), "keep")
 
     def test_staging_does_not_follow_an_external_skill_root(self):
         outside = self.root / "outside"
         outside.mkdir()
         (self.project / ".agents").symlink_to(outside, target_is_directory=True)
-        with self.assertRaisesRegex(ValueError, "escapes"):
-            with harnesses.staged_skill("codex", self.skill, self.project):
-                pass
+        with (
+            self.assertRaisesRegex(ValueError, "escapes"),
+            harnesses.staged_skill("codex", self.skill, self.project),
+        ):
+            pass
         self.assertFalse((outside / "skills").exists())
 
     def test_staging_collision_and_replaced_directory_preserve_existing_files(self):
@@ -490,10 +509,12 @@ else:
                 candidate.symlink_to(secret)
             return original_open(path, flags, *args, **kwargs)
 
-        with patch.object(run_harness_eval.os, "open", side_effect=swap_before_open) as mocked_open:
-            with patch.object(run_harness_eval.os, "supports_dir_fd", {mocked_open}):
-                with self.assertRaises(OSError):
-                    run_harness_eval.copy_workspace_outputs(self.project, agent_run, destination)
+        with (
+            patch.object(run_harness_eval.os, "open", side_effect=swap_before_open) as mocked_open,
+            patch.object(run_harness_eval.os, "supports_dir_fd", {mocked_open}),
+            self.assertRaises(OSError),
+        ):
+            run_harness_eval.copy_workspace_outputs(self.project, agent_run, destination)
         self.assertEqual(list(destination.iterdir()), [])
         self.assertEqual(secret.read_text(), "private")
 
@@ -515,9 +536,11 @@ else:
     def test_codex_output_copy_fails_closed_without_descriptor_support(self):
         destination = self.root / "copied"
         destination.mkdir()
-        with patch.object(run_harness_eval.os, "supports_fd", set()):
-            with self.assertRaisesRegex(RuntimeError, "no-follow directory descriptor support"):
-                run_harness_eval.copy_workspace_outputs(self.project, self.project / "agent", destination)
+        with (
+            patch.object(run_harness_eval.os, "supports_fd", set()),
+            self.assertRaisesRegex(RuntimeError, "no-follow directory descriptor support"),
+        ):
+            run_harness_eval.copy_workspace_outputs(self.project, self.project / "agent", destination)
         self.assertEqual(list(destination.iterdir()), [])
         run_dir = self.root / "unsupported-codex-run"
         with patch.object(run_harness_eval.os, "supports_fd", set()), \
@@ -628,11 +651,13 @@ else:
         self.assertFalse(harnesses.triggered_from_output(
             "opencode", missing_status, "candidate", candidate.parent,
         ))
-        with patch.object(run_eval, "resolve_eval_root", return_value=nullcontext(self.project)), \
-                patch.object(run_eval, "staged_skill", return_value=nullcontext(("candidate", candidate.parent))), \
-                patch.object(run_eval, "run_command", return_value=(0, missing_status, "", 0.1)):
-            with self.assertRaisesRegex(RuntimeError, "incomplete or failed"):
-                run_eval.run_single_query("negative", self.skill, "sample", "test", 5, self.project, "opencode")
+        with (
+            patch.object(run_eval, "resolve_eval_root", return_value=nullcontext(self.project)),
+            patch.object(run_eval, "staged_skill", return_value=nullcontext(("candidate", candidate.parent))),
+            patch.object(run_eval, "run_command", return_value=(0, missing_status, "", 0.1)),
+            self.assertRaisesRegex(RuntimeError, "incomplete or failed"),
+        ):
+            run_eval.run_single_query("negative", self.skill, "sample", "test", 5, self.project, "opencode")
         for state in ({"status": "running"}, {"status": "error"}, {"status": "completed", "metadata": {"exit": 1}}):
             with self.subTest(state=state), self.assertRaises(RuntimeError):
                 harnesses.validate_opencode_trace(json.dumps({"type": "tool_use", "part": {"tool": "read", "state": state}}))
@@ -875,12 +900,14 @@ console.log(JSON.stringify(results));
         ]
         for event in traces:
             stdout = json.dumps(event) + "\n" + json.dumps({"type": "agent_settled", "aborted": False})
-            with self.subTest(event=event), \
-                    patch.object(run_eval, "resolve_eval_root", return_value=nullcontext(self.project)), \
-                    patch.object(run_eval, "staged_skill", return_value=nullcontext(("candidate", candidate))), \
-                    patch.object(run_eval, "run_command", return_value=(0, stdout, "", 0.1)):
-                with self.assertRaises(RuntimeError):
-                    run_eval.run_single_query("negative", self.skill, "sample", "test", 5, self.project, "pi")
+            with (
+                self.subTest(event=event),
+                patch.object(run_eval, "resolve_eval_root", return_value=nullcontext(self.project)),
+                patch.object(run_eval, "staged_skill", return_value=nullcontext(("candidate", candidate))),
+                patch.object(run_eval, "run_command", return_value=(0, stdout, "", 0.1)),
+                self.assertRaises(RuntimeError),
+            ):
+                run_eval.run_single_query("negative", self.skill, "sample", "test", 5, self.project, "pi")
         with self.assertRaises(RuntimeError):
             harnesses.validate_pi_trace('{"type":"agent_settled","aborted":false}\n')
         with self.assertRaises(RuntimeError):
@@ -893,13 +920,15 @@ console.log(JSON.stringify(results));
             {"type": "agent_settled", "aborted": False},
         ]
         stdout = "\n".join(json.dumps(item) for item in successful_read)
-        with patch.object(run_eval, "choose_harness", return_value=["pi"]), \
-                patch.object(run_eval, "resolve_eval_root", return_value=nullcontext(self.project)), \
-                patch.object(run_eval, "staged_skill", return_value=nullcontext(("candidate", candidate))), \
-                patch.object(run_eval, "run_command", return_value=(0, stdout, "", 0.1)):
-            with self.assertRaisesRegex(RuntimeError, "truncated"):
-                run_eval.run_eval([{"query": "negative", "should_trigger": False}],
-                                  "sample", self.skill, "test", 1, 5, self.project, harness="pi")
+        with (
+            patch.object(run_eval, "choose_harness", return_value=["pi"]),
+            patch.object(run_eval, "resolve_eval_root", return_value=nullcontext(self.project)),
+            patch.object(run_eval, "staged_skill", return_value=nullcontext(("candidate", candidate))),
+            patch.object(run_eval, "run_command", return_value=(0, stdout, "", 0.1)),
+            self.assertRaisesRegex(RuntimeError, "truncated"),
+        ):
+            run_eval.run_eval([{"query": "negative", "should_trigger": False}],
+                              "sample", self.skill, "test", 1, 5, self.project, harness="pi")
 
     def test_pi_zero_exit_error_is_recorded_as_a_failed_task(self):
         stdout = json.dumps({"type": "message_end", "message": {"role": "assistant", "stopReason": "error"}})
@@ -909,10 +938,12 @@ console.log(JSON.stringify(results));
                                               self.project, self.root / "pi-error", None, 5)
         self.assertEqual(result["exit_code"], 1)
         self.assertIn("Pi reported", (self.root / "pi-error/transcript.md").read_text())
-        with patch.object(improve_description, "choose_harness", return_value=["pi"]), \
-                patch.object(improve_description, "run_command", return_value=(0, stdout, "", 0.1)):
-            with self.assertRaisesRegex(RuntimeError, "Pi reported"):
-                improve_description._call_agent("improve", None, harness="pi")
+        with (
+            patch.object(improve_description, "choose_harness", return_value=["pi"]),
+            patch.object(improve_description, "run_command", return_value=(0, stdout, "", 0.1)),
+            self.assertRaisesRegex(RuntimeError, "Pi reported"),
+        ):
+            improve_description._call_agent("improve", None, harness="pi")
 
     def test_optimizer_rejects_mixed_or_mismatched_reports_before_agent_call(self):
         result = {
@@ -974,11 +1005,13 @@ console.log(JSON.stringify(results));
 
     def test_optimizer_rejects_multi_harness_improvement_before_execution(self):
         eval_set = [{"query": "yes", "should_trigger": True}]
-        with patch.object(run_loop, "choose_harness", return_value=["codex", "opencode"]):
-            with self.assertRaisesRegex(ValueError, "one harness"):
-                run_loop.run_loop(
-                    eval_set, self.skill, None, 1, 5, 1, 1, 0.5, 0, None, "all", False,
-                )
+        with (
+            patch.object(run_loop, "choose_harness", return_value=["codex", "opencode"]),
+            self.assertRaisesRegex(ValueError, "one harness"),
+        ):
+            run_loop.run_loop(
+                eval_set, self.skill, None, 1, 5, 1, 1, 0.5, 0, None, "all", False,
+            )
         self.assertFalse(self.log.exists())
 
 

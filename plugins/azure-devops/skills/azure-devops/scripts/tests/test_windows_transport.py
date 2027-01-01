@@ -1,20 +1,20 @@
-from contextlib import redirect_stdout
 import importlib.util
 import io
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-import sys
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from shared import ado
 from shared.transport import AdoError, authorization, azure_cli_invocation
+
+from shared import ado
 
 
 class WindowsInvocationTests(unittest.TestCase):

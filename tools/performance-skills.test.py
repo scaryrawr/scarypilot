@@ -4,20 +4,18 @@ import contextlib
 import hashlib
 import io
 import json
-from pathlib import Path
 import re
 import sys
 import tempfile
 import unittest
 import zipfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "skill-creator"))
 
 from scripts.package_skill import package_skill
 from scripts.quick_validate import validate_skill
-
 
 NAMES = ("ci-performance", "agent-workflow-performance", "performance-audit")
 

@@ -1,16 +1,15 @@
 import argparse
-from array import array
 import importlib.util
 import io
 import json
-from pathlib import Path
 import struct
 import tempfile
 import types
 import unittest
-from unittest.mock import Mock, patch
 import wave
-
+from array import array
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "kokoro.py"
 SPEC = importlib.util.spec_from_file_location("kokoro_helper", SCRIPT)
@@ -43,7 +42,7 @@ class KokoroTests(unittest.TestCase):
         original_import = __import__
 
         for failure in (ImportError("DLL load failed"), OSError("native library missing")):
-            def runtime_import(name, *args, **kwargs):
+            def runtime_import(name, *args, failure=failure, **kwargs):
                 if name == "onnxruntime":
                     raise failure
                 return original_import(name, *args, **kwargs)
@@ -111,9 +110,8 @@ class KokoroTests(unittest.TestCase):
 
     def test_speed_bounds(self):
         for value in ("0", "-1", "nan", "inf", "0.49", "2.01"):
-            with self.subTest(value=value):
-                with self.assertRaises(argparse.ArgumentTypeError):
-                    helper.speech_speed(value)
+            with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
+                helper.speech_speed(value)
         for value in ("0.5", "1.03", "2"):
             self.assertEqual(helper.speech_speed(value), float(value))
 

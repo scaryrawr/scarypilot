@@ -11,7 +11,7 @@ import tempfile
 import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import format_datetime
 from io import StringIO
 from pathlib import Path
@@ -21,9 +21,21 @@ from urllib.parse import parse_qs, urlsplit
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from shared import ado
 from shared.pr import PrClient, Publisher, Scope
-from shared.transport import AdoError, Deferred, FileLock, NoRedirect, Response, State, Transport, WriteRejected, authorization, resolve_organization
+from shared.transport import (
+    AdoError,
+    Deferred,
+    FileLock,
+    NoRedirect,
+    Response,
+    State,
+    Transport,
+    WriteRejected,
+    authorization,
+    resolve_organization,
+)
+
+from shared import ado
 
 
 def load(name):
@@ -199,13 +211,16 @@ class BackendTests(unittest.TestCase):
 
     def test_lock_initialization_never_writes_a_shared_lock_byte(self):
         path = Path(self.directory.name) / "empty.lock"
-        with path.open("a+b") as handle:
-            with patch.object(Path, "open", return_value=handle), patch.object(
+        with (
+            path.open("a+b") as handle,
+            patch.object(Path, "open", return_value=handle),
+            patch.object(
                 handle, "write", side_effect=PermissionError("another owner locked this byte")
-            ) as write:
-                lock = FileLock(path)
-                lock.close()
-                write.assert_not_called()
+            ) as write,
+        ):
+            lock = FileLock(path)
+            lock.close()
+            write.assert_not_called()
         self.assertEqual(path.stat().st_size, 0)
 
     def test_empty_lock_file_excludes_contenders_and_can_be_reacquired(self):
@@ -230,11 +245,12 @@ class BackendTests(unittest.TestCase):
     def test_lock_initialization_failure_closes_its_handle(self):
         path = Path(self.directory.name) / "failed.lock"
         with path.open("a+b") as handle:
-            with patch.object(Path, "open", return_value=handle), patch(
-                "shared.transport.os.chmod", side_effect=PermissionError("permissions unavailable")
+            with (
+                patch.object(Path, "open", return_value=handle),
+                patch("shared.transport.os.chmod", side_effect=PermissionError("permissions unavailable")),
+                self.assertRaises(PermissionError),
             ):
-                with self.assertRaises(PermissionError):
-                    FileLock(path)
+                FileLock(path)
             self.assertTrue(handle.closed)
 
     def test_malformed_credentials_fail_at_caller_boundary_without_dispatch_or_leak(self):
@@ -250,7 +266,7 @@ class BackendTests(unittest.TestCase):
                 self.assertEqual(http.calls, [])
                 journal = []
                 with self.assertRaises(AdoError):
-                    client.transport.request(ORG + "/_apis/example", "POST", before_send=lambda: journal.append("unknown"))
+                    client.transport.request(ORG + "/_apis/example", "POST", before_send=lambda journal=journal: journal.append("unknown"))
                 self.assertEqual(journal, [])
 
     def test_retry_after_on_success_is_shared_across_aliases_and_principals(self):
@@ -392,7 +408,7 @@ class BackendTests(unittest.TestCase):
         for retry_after, expected in (("3", 7), ("9", 9), (None, 7)):
             with self.subTest(retry_after=retry_after):
                 headers = {"x-ratelimit-remaining": "0",
-                           "x-ratelimit-reset": format_datetime(datetime.fromtimestamp(self.clock.now + 7, timezone.utc), usegmt=True)}
+                           "x-ratelimit-reset": format_datetime(datetime.fromtimestamp(self.clock.now + 7, UTC), usegmt=True)}
                 if retry_after is not None:
                     headers["retry-after"] = retry_after
                 http = Http(response({"value": []}, headers=headers), response({"value": []}))
@@ -491,7 +507,7 @@ class BackendTests(unittest.TestCase):
                     http = Http(response({"value": [{"id": index, "status": "approved"} for index in range(100)]}),
                                 response({"value": []}))
 
-                def send(*args):
+                def send(*args, http=http):
                     self.clock.now += 2
                     return http(*args)
 
@@ -578,7 +594,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(len(http.calls), 2)
 
     def test_get_429_date_retry_and_bounded_retry_budget(self):
-        date = format_datetime(datetime.fromtimestamp(1007, timezone.utc), usegmt=True)
+        date = format_datetime(datetime.fromtimestamp(1007, UTC), usegmt=True)
         http = Http(response({}, 429, {"retry-after": date}), response({"value": [{"id": 7}]}))
         self.assertEqual(self.read_threads(self.client(http))["value"], [{"id": 7}])
         self.assertEqual(len(http.calls), 2)
@@ -598,7 +614,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(self.clock.sleeps, [])
 
     def test_cross_process_success_cooldown_and_date_are_observed(self):
-        date = format_datetime(datetime.fromtimestamp(1009, timezone.utc), usegmt=True)
+        date = format_datetime(datetime.fromtimestamp(1009, UTC), usegmt=True)
         self.read_threads(self.client(Http(response({"value": []}, headers={"retry-after": date}))))
         context = multiprocessing.get_context("spawn")
         result = context.Queue()
@@ -1272,9 +1288,8 @@ class BackendTests(unittest.TestCase):
 
         def send(url, method, body, headers):
             if "/iterations?" in url:
-                with self.assertRaisesRegex(AdoError, "still owns"):
-                    with self.state.lock(SCOPE.lock_key, wait=0):
-                        self.fail("iteration fence ran without the PR writer lock")
+                with self.assertRaisesRegex(AdoError, "still owns"), self.state.lock(SCOPE.lock_key, wait=0):
+                    self.fail("iteration fence ran without the PR writer lock")
             return http(url, method, body, headers)
 
         self.assertEqual(self.publish(self.client(send))["results"][0]["kind"], "published")
@@ -1765,14 +1780,15 @@ class MultiprocessTests(unittest.TestCase):
             self.launch(hold_gate, (self.directory.name, ready, release))
         for _ in range(4):
             ready.get(timeout=15)
-        with self.assertRaisesRegex(AdoError, "admission wait"):
-            with self.state.admit("example", time.time() + 0.15):
-                self.fail("live permit was reclaimed")
+        with (
+            self.assertRaisesRegex(AdoError, "admission wait"),
+            self.state.admit("example", time.time() + 0.15),
+        ):
+            self.fail("live permit was reclaimed")
         self.children[0].terminate()
         self.children[0].join(5)
-        with self.state.admit("example", time.time() + 1):
-            with self.state.connect() as db:
-                self.assertEqual(db.execute("SELECT count(*) FROM admission").fetchone()[0], 4)
+        with self.state.admit("example", time.time() + 1), self.state.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM admission").fetchone()[0], 4)
         (Path(self.directory.name) / "release").touch()
         for process in self.children[1:]:
             process.join(10)
@@ -1784,9 +1800,8 @@ class MultiprocessTests(unittest.TestCase):
         ready.get(timeout=10)
         clock = Clock()
         state = State(Path(self.directory.name), clock=clock, sleep=clock.sleep)
-        with self.assertRaisesRegex(AdoError, "still owns"):
-            with state.lock(SCOPE.lock_key, wait=100):
-                self.fail("live writer was reclaimed")
+        with self.assertRaisesRegex(AdoError, "still owns"), state.lock(SCOPE.lock_key, wait=100):
+            self.fail("live writer was reclaimed")
         process.terminate()
         process.join(5)
         with state.lock(SCOPE.lock_key, wait=0):

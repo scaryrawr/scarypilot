@@ -2,7 +2,7 @@
 
 `scripts/pixel_art.py` processes single-frame PNGs locally. It makes no network
 requests and never modifies a source or overwrites an existing output. Python
-3.10+ and Pillow >=12.3,<13 are required. uv may download its temporary environment;
+3.11+ and Pillow >=12.3,<13 are required. uv may download its temporary environment;
 follow the host's network approval requirements. Check `uv --version` first.
 
 Resolve the script from the installed skill directory and keep the target project

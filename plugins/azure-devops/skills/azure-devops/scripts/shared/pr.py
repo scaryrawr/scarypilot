@@ -6,13 +6,20 @@ import math
 import re
 import unicodedata
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import wraps
-from typing import Any, Callable, Concatenate, ParamSpec, TypeVar
+from typing import Any, Concatenate, ParamSpec, TypeVar
 
 from .ado import AI_ATTRIBUTION, attribute_ai_text
-from .transport import AdoError, Transport, WriteRejected, organization, resolve_organization
+from .transport import (
+    AdoError,
+    Transport,
+    WriteRejected,
+    organization,
+    resolve_organization,
+)
 
 
 def object_response(value: Any) -> dict[str, Any]:
@@ -76,7 +83,7 @@ P = ParamSpec("P")
 R = TypeVar("R")
 
 
-def bounded_read(method: Callable[Concatenate["PrClient", P], R]) -> Callable[Concatenate["PrClient", P], R]:
+def bounded_read(method: Callable[Concatenate[PrClient, P], R]) -> Callable[Concatenate[PrClient, P], R]:
     @wraps(method)
     def bounded(client: PrClient, *args: P.args, **kwargs: P.kwargs) -> R:
         with client.transport.budget(client.read_timeout):
@@ -302,7 +309,7 @@ class PrClient:
                 raise AdoError("PR revision changed during snapshot")
             payload["details"] = fence
             payload["reviewers"] = fence["reviewers"]
-        payload["observedAt"] = datetime.fromtimestamp(self.transport.state.clock(), timezone.utc).isoformat()
+        payload["observedAt"] = datetime.fromtimestamp(self.transport.state.clock(), UTC).isoformat()
         return payload
 
     def read(self, request: dict[str, Any]) -> Any:
@@ -551,7 +558,7 @@ class Publisher:
                     if expected_iteration != latest_iteration:
                         raise AdoError("finding iteration is not current; reload the PR before publication")
                     created = self.write("/threads", "POST", payload,
-                                         before_send=lambda: self.save(key, "unknown", payload))
+                                         before_send=lambda key=key, payload=payload: self.save(key, "unknown", payload))
                     if not isinstance(created.get("id"), int) or isinstance(created["id"], bool) or created["id"] < 1:
                         raise AdoError("thread response did not include an ID; outcome unknown")
                 except WriteRejected as exc:

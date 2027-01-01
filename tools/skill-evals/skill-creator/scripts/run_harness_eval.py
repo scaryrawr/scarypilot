@@ -19,12 +19,24 @@ if __package__ in {None, ""}:
 
 from scripts.grading import verify_grading
 from scripts.harnesses import (
-    EvidenceError, TOOLS, cli_fingerprint, common_arguments, copilot_command, create_sandbox, file_inventory,
-    fixture_sources, isolated_environment, parse_evidence, preflight,
-    retain_sandbox, run_command, stage_skill, validate_workspace, write_json,
+    TOOLS,
+    EvidenceError,
+    cli_fingerprint,
+    common_arguments,
+    copilot_command,
+    create_sandbox,
+    file_inventory,
+    fixture_sources,
+    isolated_environment,
+    parse_evidence,
+    preflight,
+    retain_sandbox,
+    run_command,
+    stage_skill,
+    validate_workspace,
+    write_json,
 )
 from scripts.utils import parse_skill_md, safe_slug
-
 
 PIXEL_SUITE_SHA256 = "29ae78fd7c63fa0e9d901a791fd963f1bc0b36d734ea6514d48ee0bf3df79a28"
 PIXEL_OUTPUTS = ("index.html", "palette.json", "art-brief.md", "README.md")
@@ -46,7 +58,7 @@ def creator_outputs(case_id: int) -> tuple[str, ...]:
 def load_evals(path: Path, case_ids: list[int] | None, skill: Path) -> list[dict]:
     data = json.loads(path.read_text())
     if not isinstance(data, dict) or not isinstance(data.get("evals"), list):
-        raise ValueError("Expected an evals object")
+        raise ValueError("Expected an evals object")  # noqa: TRY004 -- CLI reports ValueError as not_run
     name = parse_skill_md(skill)[0]
     pins = {"pixel-art": PIXEL_SUITE_SHA256, "skill-creator": CREATOR_SUITE_SHA256}
     if name not in pins or data.get("skill_name") != name:

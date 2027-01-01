@@ -37,7 +37,9 @@ import re
 import sys
 from typing import Any
 
-from shared.boards import BoardsClient, OPERATIONS as BOARDS_OPERATIONS, validate_request as validate_boards_request
+from shared.boards import OPERATIONS as BOARDS_OPERATIONS
+from shared.boards import BoardsClient
+from shared.boards import validate_request as validate_boards_request
 from shared.pr import PrClient, Publisher, Scope, positive_id
 from shared.transport import AdoError, Deferred, Transport, organization
 

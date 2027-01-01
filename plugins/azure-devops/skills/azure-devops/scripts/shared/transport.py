@@ -19,14 +19,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import timezone
+from datetime import UTC
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any, Callable, Iterator
-
+from typing import Any
 
 IMMUTABLE_CACHE_LOCK_STRIPES = 64
 
@@ -446,7 +446,7 @@ def retry_delay(value: str | None, now: float) -> float | None:
         try:
             date = parsedate_to_datetime(value)
             if date.tzinfo is None:
-                date = date.replace(tzinfo=timezone.utc)
+                date = date.replace(tzinfo=UTC)
             return max(0, date.timestamp() - now)
         except (ValueError, TypeError, OverflowError):
             return None
@@ -471,7 +471,7 @@ def quota_reset(value: str | None, now: float) -> float | None:
     try:
         date = parsedate_to_datetime(value)
         if date.tzinfo is None:
-            date = date.replace(tzinfo=timezone.utc)
+            date = date.replace(tzinfo=UTC)
         timestamp = date.timestamp()
         return timestamp if math.isfinite(timestamp) and timestamp > now else None
     except (ValueError, TypeError, OverflowError):

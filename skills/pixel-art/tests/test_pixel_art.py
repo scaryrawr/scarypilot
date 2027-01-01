@@ -1,13 +1,12 @@
-from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
 from PIL import Image
-
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "pixel_art.py"
 SPEC = importlib.util.spec_from_file_location("pixel_art", SCRIPT)
@@ -52,9 +51,11 @@ class PixelArtTests(unittest.TestCase):
             (2, 0, 0, 128), (2, 5, 0, 128), (2, -1, 0, 128),
             (0, 0, 0, 128), (1, 0, 0, 0), (1, 0, 0, 256),
         ]:
-            with self.subTest(cell=cell, x=x, y=y, threshold=threshold):
-                with self.assertRaises(ValueError):
-                    helper.snap(image, cell, x, y, [(0, 0, 0)], threshold)
+            with (
+                self.subTest(cell=cell, x=x, y=y, threshold=threshold),
+                self.assertRaises(ValueError),
+            ):
+                helper.snap(image, cell, x, y, [(0, 0, 0)], threshold)
 
     def test_palette_rejects_malformed_and_duplicate_colors(self):
         with tempfile.TemporaryDirectory() as directory:

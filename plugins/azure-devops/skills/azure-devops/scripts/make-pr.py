@@ -26,7 +26,6 @@ from shared.ado import (
 )
 from shared.transport import AdoError, Deferred
 
-
 PR_DESCRIPTION_MAX = 4000
 
 

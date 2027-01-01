@@ -22,9 +22,9 @@ from scripts.harnesses import (
     codex_command,
     copilot_command,
     extract_final_text,
+    normalize_harness,
     opencode_command,
     pi_command,
-    normalize_harness,
     run_command,
     validate_pi_trace,
 )
@@ -34,7 +34,7 @@ from scripts.utils import parse_skill_md
 def _report_harness(report: dict, label: str) -> str | None:
     """Return the single concrete harness in a report, or reject mixed input."""
     if not isinstance(report, dict):
-        raise ValueError(f"{label} results must be a JSON object")
+        raise ValueError(f"{label} results must be a JSON object")  # noqa: TRY004 -- report validation
     names: set[str] = set()
 
     def add_name(value: object) -> None:
@@ -51,17 +51,17 @@ def _report_harness(report: dict, label: str) -> str | None:
             raise ValueError(f"{label} harness_results must be a list")
         for group in groups:
             if not isinstance(group, dict):
-                raise ValueError(f"{label} harness groups must be objects")
+                raise ValueError(f"{label} harness groups must be objects")  # noqa: TRY004 -- report validation
             group_name = _report_harness(group, f"{label} harness group")
             add_name(group.get("harness"))
             if group_name is not None:
                 names.add(group_name)
     results = report.get("results", [])
     if not isinstance(results, list):
-        raise ValueError(f"{label} results must contain a results list")
+        raise ValueError(f"{label} results must contain a results list")  # noqa: TRY004 -- report validation
     for result in results:
         if not isinstance(result, dict):
-            raise ValueError(f"{label} result entries must be objects")
+            raise ValueError(f"{label} result entries must be objects")  # noqa: TRY004 -- report validation
         add_name(result.get("harness"))
     if len(names) > 1:
         raise ValueError(f"{label} results contain mixed harnesses: {', '.join(sorted(names))}")
@@ -79,7 +79,7 @@ def _optimizer_input_harness(
     history_names: set[str] = set()
     for index, item in enumerate(history or []):
         if not isinstance(item, dict):
-            raise ValueError(f"history entry {index} must be an object")
+            raise ValueError(f"history entry {index} must be an object")  # noqa: TRY004 -- report validation
         item_harness = item.get("harness")
         if item_harness is not None:
             if not isinstance(item_harness, str) or not item_harness or item_harness in {"all", "auto"}:
@@ -90,10 +90,10 @@ def _optimizer_input_harness(
             if results is None:
                 continue
             if not isinstance(results, list):
-                raise ValueError(f"history entry {index} {key} must be a list")
+                raise ValueError(f"history entry {index} {key} must be a list")  # noqa: TRY004 -- report validation
             for result in results:
                 if not isinstance(result, dict):
-                    raise ValueError(f"history entry {index} results must be objects")
+                    raise ValueError(f"history entry {index} results must be objects")  # noqa: TRY004 -- report validation
                 name = result.get("harness")
                 if name is not None:
                     if not isinstance(name, str) or not name or name in {"all", "auto"}:

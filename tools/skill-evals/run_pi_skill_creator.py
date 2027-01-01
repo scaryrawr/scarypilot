@@ -11,18 +11,17 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import selectors
 import signal
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.request
 import uuid
-from typing import Callable
+from collections.abc import Callable
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILL = ROOT / "skills/skill-creator"
@@ -163,7 +162,7 @@ def load_policy() -> tuple[dict, list[dict], str]:
     for case in policy["cases"]:
         item = cases[case["index"]]
         if not isinstance(item.get("query"), str) or not isinstance(item.get("should_trigger"), bool):
-            raise ValueError("Invalid trigger case")
+            raise ValueError("Invalid trigger case")  # noqa: TRY004 -- policy validation uses ValueError
         names = set()
         for fixture in case["files"]:
             relative = Path(fixture["source"])
@@ -256,7 +255,7 @@ def controls(profile: Path, project: Path, candidate: Path, fixtures: list[Path]
     try:
         for name, command, expected in checks:
             process = subprocess.run(["/usr/bin/sandbox-exec", "-f", str(profile), *command],
-                                     cwd=project, env=env, capture_output=True, timeout=10)
+                                     cwd=project, env=env, capture_output=True, timeout=10, check=False)
             passed = process.returncode == 0 if expected else process.returncode > 0
             if name == "candidate_read":
                 passed = passed and process.stdout == candidate.read_bytes()
@@ -381,7 +380,7 @@ def execute_case(case: dict, item: dict, description: str, bundle: Path, key: st
                         line, buffer = buffer.split(b"\n", 1)
                         event = json.loads(line)
                         if not isinstance(event, dict):
-                            raise ValueError("Malformed Pi event")
+                            raise ValueError("Malformed Pi event")  # noqa: TRY004 -- trace validation uses ValueError
                         events.append(event)
                         reject_unsafe_event(event, project)
                         if event.get("type") == "response":

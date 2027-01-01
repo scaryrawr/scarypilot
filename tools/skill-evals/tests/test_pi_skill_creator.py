@@ -4,10 +4,10 @@ import importlib.util
 import io
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 MODULE = Path(__file__).resolve().parents[1] / "run_pi_skill_creator.py"
@@ -147,12 +147,16 @@ class PiSkillCreatorPilotTests(unittest.TestCase):
             raise KeyboardInterrupt()
 
         argv = ["pilot", "--workspace", str(output), "--work-root", str(work), "--approved", "--max-calls", "4"]
-        with patch.object(sys, "argv", argv), patch.object(Path, "home", return_value=home), \
-                patch.object(pilot, "load_policy", return_value=(policy, [{}] * 6, "description")), \
-                patch.object(pilot, "pi_bundle", return_value=Path("/unused")), \
-                patch.object(pilot, "require_idle_server"), patch.object(pilot, "execute_case", side_effect=interrupted):
-            with self.assertRaises(KeyboardInterrupt):
-                pilot.main()
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(Path, "home", return_value=home),
+            patch.object(pilot, "load_policy", return_value=(policy, [{}] * 6, "description")),
+            patch.object(pilot, "pi_bundle", return_value=Path("/unused")),
+            patch.object(pilot, "require_idle_server"),
+            patch.object(pilot, "execute_case", side_effect=interrupted),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            pilot.main()
         summary = json.loads((output / "summary.json").read_text())
         self.assertEqual(summary["invocations_started"], 1)
         self.assertEqual(summary["unstarted"], [1, 4, 5])
