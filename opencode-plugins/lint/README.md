@@ -25,7 +25,7 @@ Add the package directory to `plugins` in your global
 }
 ```
 
-For an npm release, use `@scaryrawr/opencode-lint@0.2.0` in the same list once
+For an npm release, use `@scaryrawr/opencode-lint@0.2.1` in the same list once
 that version is published. Removing the entry disables the plugin everywhere.
 A project-local `opencode.json(c)` can also list it if you prefer per-project
 enablement.
@@ -39,14 +39,17 @@ dependencies are `@opencode/plugin`, `@sinclair/typebox`, and `cross-spawn`
 ## Detection
 
 Only root files and directories under the session directory are considered.
-Parent directories are never searched.
+Parent directories are never searched. Broad locations are skipped entirely: the
+filesystem root, the user's home directory and its ancestors, sibling home
+directories, and common system or temp roots such as `/etc`, `/usr`, `/var`,
+and `/tmp`.
 
 | Linter | Detection | Command |
 | --- | --- | --- |
 | Bun lint script | Root `package.json` with a non-empty `lint`, `lint:check`, `lint:ci`, or `check:lint` script | `bun run <script>` |
 | Oxlint | No package lint script, and a root Oxlint config (`oxlint.config.*`, `.oxlintrc.json`, `.oxlintrc`, `oxlint.json`) or `oxlint` dependency | `oxlint .` (prefers `node_modules/.bin/oxlint`) |
 | Biome | No package lint script, and a root `biome.json`/`biome.jsonc` or `biome`/`@biomejs/biome` dependency | `biome lint .` (prefers `node_modules/.bin/biome`) |
-| Ruff | Python project (`pyproject.toml`, `uv.lock`, `requirements*.txt`, `setup.py`, `setup.cfg`, `Pipfile`, `poetry.lock`, `tox.ini`, or `.py`/`.pyi` files) with Ruff config or dependency, or a Python project where Ruff tooling is available | `ruff check --no-fix .` (via `.venv/bin/ruff`, `ruff`, `uvx ruff`, or `uv tool run ruff`) |
+| Ruff | Python project (`pyproject.toml`, `uv.lock`, `requirements*.txt`, `setup.py`, `setup.cfg`, `Pipfile`, `Pipfile.lock`, `poetry.lock`, `tox.ini`, or `.py`/`.pyi` files) with Ruff config or dependency, or a Python project where Ruff tooling is available | `ruff check --no-fix .` (via `.venv/bin/ruff`, `ruff`, `uvx ruff`, or `uv tool run ruff`) |
 | Go | Root `go.mod` | `golangci-lint run` with a `.golangci.*` or `golangci.*` config and binary on `PATH` or `bin/golangci-lint`; otherwise `go vet ./...` |
 | Rust Clippy | Root `Cargo.toml` | `cargo clippy [--locked] --all-targets -- -D warnings` (`--locked` when `Cargo.lock` exists) |
 | Blood lint | Root `package.blood` or `workspace.blood` | `blood lint` |
@@ -66,7 +69,8 @@ tooling is available the runner logs a warning and skips it. Every Ruff command
 passes `--no-fix` so `fix = true` configuration cannot rewrite files. `uvx` may
 download and cache Ruff on first use, subject to the OpenCode server's network
 and permission policy. Plain Python projects without Ruff declarations are only
-linted when one of the Ruff commands is available.
+linted when one of the Ruff commands is available. Ruff dependencies are
+recognized in `pyproject.toml` and root `requirements*.txt` files.
 
 For clang-tidy, files from a root or `build/compile_commands.json` are used when
 present and valid, with the database directory passed to `-p` only in that
@@ -160,8 +164,9 @@ node --test test/*.test.mjs
 bun check
 ```
 
-The tests cover root-only detection, each linter mapping, package-script
-precedence, Ruff resolution order (`venv`, `ruff`, `uvx`, `uv`), Go fallback
+The tests cover root-only detection, broad-location skipping, each linter
+mapping, package-script precedence, Ruff resolution order (`venv`, `ruff`,
+`uvx`, `uv`), Go fallback
 from `golangci-lint` to `go vet`, Biome and ShellCheck detection, compile
 database resolution, real subprocess exit codes, timeouts and pipe cleanup,
 missing executables and Clippy components, permission filtering, plugin hook

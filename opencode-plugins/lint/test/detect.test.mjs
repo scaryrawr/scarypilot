@@ -326,31 +326,65 @@ test("ruff prefers the project venv, PATH, uvx, then uv tool run", (t) => {
   assert.deepEqual(venv.args, ["check", "--no-fix", "."]);
 });
 
-test("ruff detection accepts plain Python projects and explicit ruff.toml", (t) => {
+test("ruff detection accepts plain Python projects and explicit ruff configuration", (t) => {
   const emptyBin = fixture(t);
+  const uvxBin = fixture(t);
+
+  executable(uvxBin, "uvx");
+
   const pythonOnly = fixture(t);
 
   write(pythonOnly, "script.py", "print('hello')\n");
   assert.deepEqual(detectLinters(pythonOnly, envWithPath(emptyBin)), []);
-
-  const uvxBin = fixture(t);
-
-  executable(uvxBin, "uvx");
 
   const detected = detectLinters(pythonOnly, envWithPath(uvxBin))[0];
 
   assert.equal(detected.command, "uvx");
   assert.deepEqual(detected.args, ["ruff", "check", "--no-fix", "."]);
 
-  const configured = fixture(t);
+  const manifestOnly = fixture(t);
 
-  write(configured, "ruff.toml", "line-length = 100\n");
-  write(configured, "main.py");
+  write(manifestOnly, "pyproject.toml", '[project]\nname = "demo"\n');
 
-  const declared = detectLinters(configured, envWithPath(emptyBin))[0];
+  const manifestDetected = detectLinters(manifestOnly, envWithPath(uvxBin))[0];
 
-  assert.equal(declared.command, "ruff");
-  assert.deepEqual(declared.args, ["check", "--no-fix", "."]);
+  assert.equal(manifestDetected.command, "uvx");
+  assert.deepEqual(manifestDetected.args, ["ruff", "check", "--no-fix", "."]);
+
+  const requirementsProject = fixture(t);
+
+  write(requirementsProject, "requirements-dev.txt", "pytest>=8\n");
+
+  const requirementsDetected = detectLinters(requirementsProject, envWithPath(uvxBin))[0];
+
+  assert.equal(requirementsDetected.command, "uvx");
+  assert.deepEqual(requirementsDetected.args, ["ruff", "check", "--no-fix", "."]);
+
+  for (const file of ["ruff.toml", ".ruff.toml"]) {
+    const configured = fixture(t);
+
+    write(configured, file, "line-length = 100\n");
+    write(configured, "main.py");
+
+    const declared = detectLinters(configured, envWithPath(emptyBin))[0];
+
+    assert.equal(declared.command, "ruff");
+    assert.deepEqual(declared.args, ["check", "--no-fix", "."]);
+  }
+
+  const requirementsDeclaration = fixture(t);
+
+  write(requirementsDeclaration, "requirements-dev.txt", "# lint tools\nruff>=0.14.9\n");
+
+  const requirementsDeclared = detectLinters(requirementsDeclaration, envWithPath(emptyBin))[0];
+
+  assert.equal(requirementsDeclared.command, "ruff");
+  assert.deepEqual(requirementsDeclared.args, ["check", "--no-fix", "."]);
+
+  const commentedRequirements = fixture(t);
+
+  write(commentedRequirements, "requirements.txt", "# ruff\n");
+  assert.deepEqual(detectLinters(commentedRequirements, envWithPath(emptyBin)), []);
 
   const commented = fixture(t);
 
@@ -363,6 +397,34 @@ test("ruff detection accepts plain Python projects and explicit ruff.toml", (t) 
   write(dependency, "pyproject.toml", '[dependency-groups]\ndev = ["ruff>=0.14.9"]\n');
   write(dependency, "main.py");
   assert.equal(detectLinters(dependency, envWithPath(emptyBin))[0].command, "ruff");
+});
+
+test("broad filesystem locations are skipped before lint detection", (t) => {
+  const parent = fixture(t);
+  const home = path.join(parent, "Users", "mike");
+  const siblingHome = path.join(parent, "Users", "other");
+  const project = path.join(home, "projects", "app");
+
+  write(home, "package.json", JSON.stringify({ scripts: { lint: "oxlint ." } }));
+  write(home, "pyproject.toml", "[tool.ruff]\n");
+  write(home, "script.py", "print('hello')\n");
+  write(home, ".clang-tidy");
+  write(home, "main.c");
+  write(siblingHome, ".oxlintrc.json", "{}");
+  write(project, ".oxlintrc.json", "{}");
+
+  assert.deepEqual(detectLinters(home, { home }), []);
+  assert.deepEqual(detectLinters(path.dirname(home), { home }), []);
+  assert.deepEqual(detectLinters(path.parse(home).root, { home }), []);
+  assert.deepEqual(detectLinters(siblingHome, { home }), []);
+  assert.deepEqual(
+    detectLinters(project, { home }).map((linter) => linter.id),
+    ["oxlint"],
+  );
+
+  if (process.platform !== "win32") {
+    assert.deepEqual(detectLinters("/etc", { home }), []);
+  }
 });
 
 test("go modules use golangci-lint when configured and available, otherwise go vet", (t) => {
