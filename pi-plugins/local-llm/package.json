@@ -3,6 +3,10 @@
   "version": "1.0.2",
   "description": "",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scaryrawr/scarypilot.git"
+  },
   "author": "",
   "type": "module",
   "exports": {

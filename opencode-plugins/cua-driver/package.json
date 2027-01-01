@@ -1,9 +1,12 @@
 {
-  "name": "@scarypilot/opencode-cua-driver",
+  "name": "@scaryrawr/opencode-cua-driver",
   "version": "0.1.0",
   "description": "Registers the cua-driver MCP server for OpenCode (native macOS/Windows/Linux desktop control)",
   "license": "MIT",
-  "repository": "https://github.com/scaryrawr/scarypilot",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scaryrawr/scarypilot.git"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

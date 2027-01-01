@@ -22,7 +22,7 @@ for (const file of files) {
 
     if (current !== (await readFile(from, "utf8"))) {
       throw new Error(
-        `Shared local-llm source is stale: ${file}; run bun run build -- --filter=@scarypilot/opencode-local-llm`,
+        `Shared local-llm source is stale: ${file}; run bun run build -- --filter=@scaryrawr/opencode-local-llm`,
       );
     }
   } else {

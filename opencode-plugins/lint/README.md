@@ -1,4 +1,4 @@
-# @scarypilot/opencode-lint
+# @scaryrawr/opencode-lint
 
 Runs a repository's linters at the end of an OpenCode agent turn. The plugin is
 designed to be enabled once in your global OpenCode config: it inspects only the
@@ -25,7 +25,7 @@ Add the package directory to `plugins` in your global
 }
 ```
 
-For an npm release, use `@scarypilot/opencode-lint@0.2.0` in the same list once
+For an npm release, use `@scaryrawr/opencode-lint@0.2.0` in the same list once
 that version is published. Removing the entry disables the plugin everywhere.
 A project-local `opencode.json(c)` can also list it if you prefer per-project
 enablement.

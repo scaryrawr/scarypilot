@@ -5,7 +5,6 @@ ScaryPilot's [Pi](https://pi.dev/) extensions are npm-compatible packages in the
 | Package | What it does |
 | --- | --- |
 | [`@scaryrawr/pi-anti-slop`](anti-slop/README.md) | Blocks two high-confidence TypeScript patterns and reports lint findings after edits. |
-| [`@scaryrawr/pi-copilot`](copilot/README.md) | Adds account-specific models to Pi's GitHub Copilot provider. |
 | [`@scaryrawr/pi-local-llm`](local-llm/README.md) | Discovers models from Ollama, LM Studio, LocalAI, OMLX, Osaurus, and GenieX. |
 | [`@scaryrawr/pi-mxc`](sandbox/README.md) | Runs built-in tools through Microsoft MXC; it does not isolate the whole Pi process. |
 | [`@scaryrawr/pi-webfetch`](webfetch/README.md) | Adds a tool that converts web pages to Markdown and returns images as image content. |
@@ -39,4 +38,9 @@ Tests use Node via Vitest. The MXC native integration and CLI RPC suites require
 
 ## Migration source
 
-These six packages were imported as a source snapshot from [`scaryrawr/pi-mono@0318d98`](https://github.com/scaryrawr/pi-mono/tree/0318d9821cb3e7e8ee602f29395693d05029face/packages). That repository retains the earlier package history. The packages retain their upstream MIT license declarations. Package names, versions, and native entry points are unchanged by this move; the standalone checkout's workspace tooling and user settings are not part of this workspace.
+The Pi packages in this workspace were imported as a source snapshot from [`scaryrawr/pi-mono@0318d98`](https://github.com/scaryrawr/pi-mono/tree/0318d9821cb3e7e8ee602f29395693d05029face/packages). That repository retains the earlier package history. The packages retain their upstream MIT license declarations. Package names, versions, and native entry points are unchanged by this move; the standalone checkout's workspace tooling and user settings are not part of this workspace.
+
+## npm releases
+
+See [npm staged publishing](../docs/npm-publishing.md) for the OIDC trusted
+publisher setup, protected release environment, and maintainer approval flow.

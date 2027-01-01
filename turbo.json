@@ -10,7 +10,7 @@
       "inputs": ["$TURBO_DEFAULT$", "!dist/**", "$TURBO_ROOT$/tools/oxlint/anti-slop/**"],
       "outputs": ["dist/**"]
     },
-    "@scarypilot/opencode-anti-slop#build": {
+    "@scaryrawr/opencode-anti-slop#build": {
       "dependsOn": ["@scarypilot/anti-slop#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -20,14 +20,14 @@
       ],
       "outputs": ["dist/**"]
     },
-    "@scarypilot/opencode-anti-slop#check": {
+    "@scaryrawr/opencode-anti-slop#check": {
       "dependsOn": ["build"]
     },
-    "@scarypilot/opencode-local-llm#build": {
+    "@scaryrawr/opencode-local-llm#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/shared/local-llm/**"],
       "outputs": ["src/shared/**"]
     },
-    "@scarypilot/opencode-local-llm#check": {
+    "@scaryrawr/opencode-local-llm#check": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/shared/local-llm/**"]
     },
     "@scaryrawr/pi-local-llm#build": {

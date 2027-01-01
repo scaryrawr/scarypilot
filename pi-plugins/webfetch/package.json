@@ -3,6 +3,10 @@
   "version": "1.0.1",
   "description": "webfetch for pi",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scaryrawr/scarypilot.git"
+  },
   "author": "Mike Wallio",
   "type": "module",
   "scripts": {
