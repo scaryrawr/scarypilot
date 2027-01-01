@@ -8,6 +8,10 @@
     "sandbox"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scaryrawr/scarypilot.git"
+  },
   "author": "Mike Wallio",
   "files": [
     "extensions",

@@ -29,7 +29,7 @@ The plugin reads OMLX's `/v1/models/status` catalog when it loads, registers an 
    }
    ```
 
-   For a published package, use `"package": "@scarypilot/opencode-local-llm"` instead of the local path.
+   For a published package, use `"package": "@scaryrawr/opencode-local-llm"` instead of the local path.
 
 3. Run `/reload`, then open `/models` and select an `omlx/<model-id>` entry.
 
@@ -43,7 +43,7 @@ Plugin options use the same provider-shaped settings as the Pi local-LLM plugin,
 {
   "plugins": [
     {
-      "package": "@scarypilot/opencode-local-llm",
+      "package": "@scaryrawr/opencode-local-llm",
       "options": {
         "providers": {
           "omlx": {
