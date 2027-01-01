@@ -16,7 +16,7 @@ and interaction need an image viewer and suitable game/browser/editor tools.
 Image generation is optional and uses whichever approved capabilities the host
 advertises. Without those capabilities the agent can draw programmatically.
 
-The optional PNG helper needs uv, Python 3.10+, and Pillow >=12.3,<13 in a temporary
+The optional PNG helper needs uv, Python 3.11+, and Pillow >=12.3,<13 in a temporary
 environment. It runs locally on Windows, macOS, and Linux; it does not require
 OMLX or transmit images. uv may need network access for Python/dependencies.
 
