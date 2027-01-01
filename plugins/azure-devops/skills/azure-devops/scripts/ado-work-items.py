@@ -13,10 +13,20 @@ import sys
 import urllib.parse
 from typing import Any
 
-from shared import ado
 from shared.ado import normalize_organization, request_json
-from shared.boards import BoardsClient, integer, organization_name, project_name, search_response, string, string_list, validate_request
+from shared.boards import (
+    BoardsClient,
+    integer,
+    organization_name,
+    project_name,
+    search_response,
+    string,
+    string_list,
+    validate_request,
+)
 from shared.transport import AdoError, Deferred, Transport
+
+from shared import ado
 
 
 def parse_work_item_url(raw_url: str) -> dict[str, Any]:

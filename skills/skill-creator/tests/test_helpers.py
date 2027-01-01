@@ -1,13 +1,10 @@
 """Model-free regression tests for the shipped skill-creator helpers."""
 
 import contextlib
-from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import io
-from html.parser import HTMLParser
 import json
 import os
-from pathlib import Path
 import re
 import signal
 import subprocess
@@ -15,13 +12,26 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock, patch
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 SKILL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL))
 
-from scripts import aggregate_benchmark, generate_report, harnesses, package_skill, quick_validate, run_eval, run_harness_eval, run_loop, utils
+from scripts import (
+    aggregate_benchmark,
+    generate_report,
+    harnesses,
+    package_skill,
+    quick_validate,
+    run_eval,
+    run_harness_eval,
+    run_loop,
+    utils,
+)
 
 spec = importlib.util.spec_from_file_location("review_viewer", SKILL / "eval-viewer/generate_review.py")
 viewer = importlib.util.module_from_spec(spec)
@@ -245,8 +255,10 @@ class HelperTests(unittest.TestCase):
     def test_command_capture_preserves_stdin_environment_and_failure_details(self):
         code, stdout, stderr, _ = harnesses.run_command(
             [sys.executable, "-c",
-             "import os,sys; print(sys.stdin.read() + os.environ['HELPER_CASE']); "
-             "print('Failure detail', file=sys.stderr); sys.exit(3)"],
+             (
+                 "import os,sys; print(sys.stdin.read() + os.environ['HELPER_CASE']); "
+                 "print('Failure detail', file=sys.stderr); sys.exit(3)"
+             )],
             self.root, timeout=5, stdin="Input: ", env={**os.environ, "HELPER_CASE": "value"},
         )
         self.assertEqual((code, stdout, stderr), (3, "Input: value\n", "Failure detail\n"))
@@ -376,7 +388,7 @@ vm.runInContext(source, context);
 """ + assertions
         result = subprocess.run(
             ["node", "-e", script, str(SKILL / "eval-viewer/viewer.html")],
-            capture_output=True, text=True, timeout=15,
+            capture_output=True, text=True, timeout=15, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
@@ -665,7 +677,7 @@ print(json.dumps({{'usage': {{os.environ.get('SKILL_CREATOR_TOKEN_KEY', 'totalTo
             [sys.executable, str(SKILL / "scripts/run_harness_eval.py"),
              "--evals", str(evals), "--skill-path", str(self.skill), "--workspace", str(workspace),
              "--harness", "copilot"],
-            capture_output=True, text=True, timeout=15,
+            capture_output=True, text=True, timeout=15, check=False,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("FileExistsError", result.stderr)

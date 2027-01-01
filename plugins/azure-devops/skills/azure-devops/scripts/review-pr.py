@@ -16,9 +16,9 @@ from shared.ado import (
     build_thread_payload,
     normalize_ado_file_path,
     normalize_organization,
+    parse_line_number,
     resolve_out_file,
     strip_refs_heads,
-    parse_line_number,
     upload_pr_attachment,
 )
 from shared.pr import Scope, cli_client

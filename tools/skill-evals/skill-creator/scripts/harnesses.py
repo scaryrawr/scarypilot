@@ -21,7 +21,6 @@ from pathlib import Path
 
 from scripts.utils import parse_skill_md
 
-
 TOOLS = ("skill", "view", "create", "edit", "apply_patch")
 GUIDANCE_OUTPUTS = ("AGENTS.md", ".github/skills/code-review/SKILL.md")
 AUTH_ENV = ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
@@ -276,9 +275,7 @@ def _not_found_result(data: dict) -> bool:
     if isinstance(error, dict) and "does not exist" in str(error.get("message", "")):
         return True
     result = data.get("result")
-    if isinstance(result, dict) and "does not exist" in str(result.get("content", "")):
-        return True
-    return False
+    return isinstance(result, dict) and "does not exist" in str(result.get("content", ""))
 
 
 def parse_evidence(raw: str, candidate: str | None, requested_model: str, sandbox: Path, tools: tuple[str, ...] = TOOLS, output_paths: tuple[str, ...] = GUIDANCE_OUTPUTS) -> Evidence:

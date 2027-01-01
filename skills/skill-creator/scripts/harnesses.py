@@ -23,15 +23,14 @@ import subprocess
 import tempfile
 import time
 import unicodedata
-from urllib.parse import unquote_to_bytes, urlsplit
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
-from typing import Iterator
+from urllib.parse import unquote_to_bytes, urlsplit
 
 from scripts.utils import parse_skill_md
-
 
 SUPPORTED_HARNESSES = ("copilot", "pi", "codex", "opencode")
 DEFAULT_HARNESS = "auto"
@@ -499,7 +498,7 @@ def validate_pi_trace(stdout: str) -> None:
         except json.JSONDecodeError as error:
             raise RuntimeError("Pi emitted malformed JSONL") from error
         if not isinstance(event, dict):
-            raise RuntimeError("Pi emitted a malformed event")
+            raise RuntimeError("Pi emitted a malformed event")  # noqa: TRY004 -- trace validation uses RuntimeError
         if event.get("type") == "message_end":
             message = event.get("message")
             if isinstance(message, dict) and message.get("role") == "assistant":
@@ -621,8 +620,7 @@ def _pi_read_path(value: str, project_root: Path, *, legacy: bool) -> Path:
     """Model the ordered read lookups in Pi 1.10 and its newer literal-first resolver."""
     if legacy:
         value = _PI_UNICODE_SPACES.sub(" ", value)
-        if value.startswith("@"):
-            value = value[1:]
+        value = value.removeprefix("@")
     is_url = value.startswith("file://")
     if is_url:
         value = _pi_file_url(value, windows=os.name == "nt")
@@ -815,9 +813,10 @@ def triggered_from_output(harness: str, stdout: str, skill_name: str, skill_path
                 arguments = data.get("arguments", {})
                 if not isinstance(arguments, dict):
                     continue
-                if tool_name == "skill" and typ == "tool.execution_complete" and data.get("success") is True:
-                    if arguments.get("skill") == skill_name or arguments.get("name") == skill_name:
-                        return True
+                if (tool_name == "skill" and typ == "tool.execution_complete"
+                        and data.get("success") is True
+                        and (arguments.get("skill") == skill_name or arguments.get("name") == skill_name)):
+                    return True
                 if tool_name in {"read", "view"} and typ == "tool.execution_complete" and data.get("success") is True:
                     path = arguments.get("file_path", arguments.get("path"))
                     if _path_matches(path, candidate, project_root):
@@ -840,13 +839,13 @@ def triggered_from_output(harness: str, stdout: str, skill_name: str, skill_path
                 if (exit_code == 0 and status in {None, "completed"}
                         and _command_reads_candidate(item.get("command"), candidate, command_root)):
                     return True
-            elif item_type in {"tool_call", "toolCall"} and item.get("status") == "completed":
-                if item.get("name") == "skill":
-                    arguments = item.get("input", item.get("arguments", {}))
-                    if isinstance(arguments, dict) and (
-                        arguments.get("skill") == skill_name or arguments.get("name") == skill_name
-                    ):
-                        return True
+            elif (item_type in {"tool_call", "toolCall"} and item.get("status") == "completed"
+                    and item.get("name") == "skill"):
+                arguments = item.get("input", item.get("arguments", {}))
+                if isinstance(arguments, dict) and (
+                    arguments.get("skill") == skill_name or arguments.get("name") == skill_name
+                ):
+                    return True
         return False
 
     if harness == "opencode":

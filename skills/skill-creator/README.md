@@ -9,7 +9,7 @@ Skills; host-specific discovery and eval behavior are documented separately.
 
 - A harness supporting directory-based Agent Skills, such as Codex, OpenCode, Pi,
   or GitHub Copilot.
-- [uv](https://docs.astral.sh/uv/) and Python 3.10 or later for bundled helpers.
+- [uv](https://docs.astral.sh/uv/) and Python 3.11 or later for bundled helpers.
   Check `uv --version` first; ask before installing missing prerequisites.
 - An authenticated CLI and Git for model-backed behavioral validation. Exact
   authentication, permission, and output-format flags vary by harness.

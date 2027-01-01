@@ -11,7 +11,12 @@ import json
 import sys
 from typing import Any
 
-from shared.ado import PR_PAGE_URL_CONTRACT, parse_azure_devops_https_url, upload_pr_attachment, video_markdown
+from shared.ado import (
+    PR_PAGE_URL_CONTRACT,
+    parse_azure_devops_https_url,
+    upload_pr_attachment,
+    video_markdown,
+)
 from shared.transport import AdoError, Deferred
 
 
