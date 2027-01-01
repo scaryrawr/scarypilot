@@ -32,7 +32,7 @@ From the ScaryPilot repository root:
 
 ```sh
 bun install --frozen-lockfile
-bun run build -- --filter=@scarypilot/opencode-cua-driver
+bun run build -- --filter=@scaryrawr/opencode-cua-driver
 ```
 
 Add the package directory to `plugins` in the target project's

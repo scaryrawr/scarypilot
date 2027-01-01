@@ -52,7 +52,7 @@ Each package links to its installation guide for loading it from this checkout.
 
 ### Pi
 
-The [Pi workspace](./pi-plugins/README.md) contains [Anti-Slop](./pi-plugins/anti-slop/README.md), Copilot model discovery, Local LLM, MXC sandbox, and Webfetch. Try a package from an installed checkout without changing Pi settings:
+The [Pi workspace](./pi-plugins/README.md) contains [Anti-Slop](./pi-plugins/anti-slop/README.md), Local LLM, MXC sandbox, and Webfetch. Try a package from an installed checkout without changing Pi settings:
 
 ```sh
 bun install --frozen-lockfile
@@ -65,6 +65,7 @@ Use the repo-local [`create-plugin` skill](./.agents/skills/create-plugin/SKILL.
 to scaffold or sync publications for Pi, OpenCode, Codex, and Copilot. Describe the
 feature and any host or version requirements. See the
 [OpenCode](./opencode-plugins/README.md) and [Pi](./pi-plugins/README.md) workspace guides for npm packages.
+For token-free, approved npm releases, see [npm staged publishing](./docs/npm-publishing.md).
 
 ### Standalone skills
 

@@ -1,9 +1,12 @@
 {
-  "name": "@scarypilot/opencode-lint",
+  "name": "@scaryrawr/opencode-lint",
   "version": "0.2.0",
   "description": "Detects a project's linters and runs them at the end of an OpenCode agent turn",
   "license": "MIT",
-  "repository": "https://github.com/scaryrawr/scarypilot",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scaryrawr/scarypilot.git"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

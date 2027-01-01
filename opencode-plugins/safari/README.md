@@ -19,7 +19,7 @@ From the ScaryPilot repository root:
 
 ```sh
 bun install --frozen-lockfile
-bun run build -- --filter=@scarypilot/opencode-safari
+bun run build -- --filter=@scaryrawr/opencode-safari
 ```
 
 Add the package directory to `plugins` in the target project's

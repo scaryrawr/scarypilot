@@ -1,9 +1,12 @@
 {
-  "name": "@scarypilot/opencode-permissions",
+  "name": "@scaryrawr/opencode-permissions",
   "version": "0.3.1",
   "description": "Decision model review of allowed OpenCode operations with optional package prompts",
   "license": "MIT",
-  "repository": "https://github.com/scaryrawr/scarypilot",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scaryrawr/scarypilot.git"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

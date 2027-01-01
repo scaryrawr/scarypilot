@@ -2,7 +2,7 @@
 
 Read the [OpenCode V2 plugin guide](https://opencode.ai/docs/build/plugins) and the documentation for the required parts. Check the target SDK exports and host version before implementing. If supporting an existing V1 release, use the [migration guide](https://opencode.ai/docs/build/plugins/migrate-v1) to identify incompatible API boundaries.
 
-Create an ESM package under `opencode-plugins/<name>/` named `@scarypilot/opencode-<name>`. Use one compatible `@opencode/plugin` dependency across its parts, and choose a stable namespaced server ID such as `scarypilot-<name>`. Keep the same package name and ID for an existing publication.
+Create an ESM package under `opencode-plugins/<name>/` named `@scaryrawr/opencode-<name>`. Use one compatible `@opencode/plugin` dependency across its parts, and choose a stable namespaced server ID such as `scarypilot-<name>`. Keep the same package name and ID for an existing publication.
 
 | Export | Typical entry | When to use |
 | --- | --- | --- |

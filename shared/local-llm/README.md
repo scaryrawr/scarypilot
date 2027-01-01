@@ -6,5 +6,5 @@ each package so installed packages never import outside their own root.
 
 Do not edit the generated copies under `pi-plugins/local-llm/extensions/shared/`
 or `opencode-plugins/local-llm/src/shared/`; update this directory and run
-`bun run build -- --filter=@scaryrawr/pi-local-llm --filter=@scarypilot/opencode-local-llm`.
+`bun run build -- --filter=@scaryrawr/pi-local-llm --filter=@scaryrawr/opencode-local-llm`.
 Each package's `check` script verifies its copy is current.

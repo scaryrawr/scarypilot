@@ -1,9 +1,12 @@
 {
-  "name": "@scarypilot/opencode-local-llm",
+  "name": "@scaryrawr/opencode-local-llm",
   "version": "0.1.0",
   "description": "Discovers local models for OpenCode, with OMLX support",
   "license": "MIT",
-  "repository": "https://github.com/scaryrawr/scarypilot",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scaryrawr/scarypilot.git"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

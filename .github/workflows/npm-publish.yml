@@ -1,0 +1,157 @@
+name: npm staged publishing
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/npm-publish.yml"
+      - "tools/npm-publish.mjs"
+      - "tools/npm-publish.test.mjs"
+      - "docs/npm-publishing.md"
+      - "package.json"
+      - "bun.lock"
+      - "opencode-plugins/**/package.json"
+      - "pi-plugins/**/package.json"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/npm-publish.yml"
+      - "tools/npm-publish.mjs"
+      - "tools/npm-publish.test.mjs"
+      - "docs/npm-publishing.md"
+      - "package.json"
+      - "bun.lock"
+      - "opencode-plugins/**/package.json"
+      - "pi-plugins/**/package.json"
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Package to stage; version comes from package.json"
+        required: true
+        type: choice
+        options:
+          - "@scaryrawr/opencode-anti-slop"
+          - "@scaryrawr/opencode-cua-driver"
+          - "@scaryrawr/opencode-lint"
+          - "@scaryrawr/opencode-local-llm"
+          - "@scaryrawr/opencode-permissions"
+          - "@scaryrawr/opencode-safari"
+          - "@scaryrawr/pi-anti-slop"
+          - "@scaryrawr/pi-local-llm"
+          - "@scaryrawr/pi-mxc"
+          - "@scaryrawr/pi-webfetch"
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.5.0"
+
+      - name: Install locked workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Validate npm package metadata and workflow choices
+        run: node --test tools/npm-publish.test.mjs
+
+      - name: Validate the selected release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SELECTED_PACKAGE: ${{ inputs.package }}
+        run: node tools/npm-publish.mjs validate "$SELECTED_PACKAGE"
+
+      - name: Check workspace types
+        if: github.event_name == 'workflow_dispatch'
+        run: bun run check
+
+      - name: Build workspace bundles
+        if: github.event_name == 'workflow_dispatch'
+        run: bun run build
+
+      - name: Test workspace
+        if: github.event_name == 'workflow_dispatch'
+        run: bun run test
+
+      - name: Lint workspace
+        if: github.event_name == 'workflow_dispatch'
+        run: bun run lint
+
+      - name: Verify generated files are current
+        if: github.event_name == 'workflow_dispatch'
+        run: git diff --exit-code -- opencode-plugins pi-plugins plugins/anti-slop/dist
+
+      - name: Inspect the selected npm tarball without publishing
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SELECTED_PACKAGE: ${{ inputs.package }}
+        run: |
+          PACKAGE_DIR="$(node tools/npm-publish.mjs directory "$SELECTED_PACKAGE")"
+          EMPTY_DIR="$RUNNER_TEMP/npm-publish-empty"
+          mkdir -p "$EMPTY_DIR"
+          cd "$EMPTY_DIR"
+          npm stage publish --dry-run --access public --registry=https://registry.npmjs.org/ "$GITHUB_WORKSPACE/$PACKAGE_DIR"
+
+  stage:
+    if: github.event_name == 'workflow_dispatch'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: npm-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.5.0"
+
+      - name: Install locked workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Validate the selected release again
+        env:
+          SELECTED_PACKAGE: ${{ inputs.package }}
+        run: node tools/npm-publish.mjs validate "$SELECTED_PACKAGE"
+
+      - name: Require the main branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "npm staging is restricted to main; selected ref: $GITHUB_REF"
+          exit 1
+
+      - name: Stage the selected package for maintainer approval
+        env:
+          SELECTED_PACKAGE: ${{ inputs.package }}
+        run: |
+          PACKAGE_DIR="$(node tools/npm-publish.mjs directory "$SELECTED_PACKAGE")"
+          EMPTY_DIR="$RUNNER_TEMP/npm-publish-empty"
+          mkdir -p "$EMPTY_DIR"
+          cd "$EMPTY_DIR"
+          npm stage publish --access public --registry=https://registry.npmjs.org/ "$GITHUB_WORKSPACE/$PACKAGE_DIR"

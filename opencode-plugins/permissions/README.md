@@ -1,4 +1,4 @@
-# @scarypilot/opencode-permissions
+# @scaryrawr/opencode-permissions
 
 Use a decision model to flag risky operations that OpenCode would otherwise allow. The plugin can change `allow` to `ask`. Native denials and approval requests always stand and skip inference. OpenCode handles file reads, including `.env`, and edits in the project, working directory, temp directories and elsewhere.
 
