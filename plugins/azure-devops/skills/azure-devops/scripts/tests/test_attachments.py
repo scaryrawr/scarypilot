@@ -6,8 +6,8 @@ import json
 import sys
 import tempfile
 import unittest
-from copy import deepcopy
 from contextlib import redirect_stdout
+from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -16,14 +16,14 @@ from urllib.parse import quote, urljoin
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from shared.ado import (  # noqa: E402
+from shared.ado import (
     AI_ATTRIBUTION,
     attachment_markdown,
     build_thread_payload,
     upload_pr_attachment,
     video_markdown,
 )
-from shared.transport import AdoError  # noqa: E402
+from shared.transport import AdoError
 
 
 def load_script(name: str):
@@ -265,13 +265,19 @@ class ProjectRelativeVideoTests(unittest.TestCase):
             for key in path[:-1]:
                 item = item[key]
             item[path[-1]] = bad_value
-            with self.subTest(path=path, value=bad_value), patch("shared.ado.request_json", return_value=details):
-                with self.assertRaises(AdoError):
-                    format_video(repository_id=REPOSITORY_ID)
+            with (
+                self.subTest(path=path, value=bad_value),
+                patch("shared.ado.request_json", return_value=details),
+                self.assertRaises(AdoError),
+            ):
+                format_video(repository_id=REPOSITORY_ID)
         for details in (None, [], {}, {"pullRequestId": 42, "repository": []}):
-            with self.subTest(details=details), patch("shared.ado.request_json", return_value=details):
-                with self.assertRaises(AdoError):
-                    format_video()
+            with (
+                self.subTest(details=details),
+                patch("shared.ado.request_json", return_value=details),
+                self.assertRaises(AdoError),
+            ):
+                format_video()
 
     def test_argument_and_page_identity_mismatches_fail(self):
         for updates in (
@@ -282,9 +288,12 @@ class ProjectRelativeVideoTests(unittest.TestCase):
             {"pr_page_url": PAGE_URL.replace("/repo/", "/other/")},
             {"pr_page_url": PAGE_URL.replace("/42", "/43")},
         ):
-            with self.subTest(updates=updates), patch("shared.ado.request_json", return_value=PR_DETAILS):
-                with self.assertRaises(AdoError):
-                    format_video(**updates)
+            with (
+                self.subTest(updates=updates),
+                patch("shared.ado.request_json", return_value=PR_DETAILS),
+                self.assertRaises(AdoError),
+            ):
+                format_video(**updates)
 
     def test_unsupported_and_unsafe_page_urls_are_rejected_before_any_io(self):
         invalid_pages = [

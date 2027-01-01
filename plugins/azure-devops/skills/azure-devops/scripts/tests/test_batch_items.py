@@ -3,13 +3,13 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
-from pathlib import Path
 import sys
 import tempfile
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]

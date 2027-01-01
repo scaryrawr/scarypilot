@@ -16,9 +16,10 @@ from urllib.parse import parse_qs, urlsplit
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from shared import ado, boards
 from shared.pr import PrClient
 from shared.transport import AdoError, Deferred, Response, State, Transport
+
+from shared import ado, boards
 
 
 def load(name):
@@ -129,9 +130,12 @@ class BoardsTests(unittest.TestCase):
             {"fields": [f"Custom.F{i}" for i in range(33)]},
         ])
         for request in invalid:
-            with self.subTest(request=request), patch.object(bridge, "BoardsClient", side_effect=AssertionError("owner constructed")):
-                with self.assertRaises(AdoError):
-                    bridge.dispatch(request)
+            with (
+                self.subTest(request=request),
+                patch.object(bridge, "BoardsClient", side_effect=AssertionError("owner constructed")),
+                self.assertRaises(AdoError),
+            ):
+                bridge.dispatch(request)
         self.assertEqual((self.auth_calls, self.calls), (0, []))
 
     def test_supplementary_unicode_project_is_valid_and_encodes_before_request(self):
@@ -236,10 +240,14 @@ class BoardsTests(unittest.TestCase):
         queries = [
             "SELECT [System.Id] FROM WorkItems",
             "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Other'",
-            "SELECT [System.Id] FROM WorkItems WHERE ([System.TeamProject] = @Project AND "
-            "([System.State] = 'Active' OR [System.Title] = 'AND OR WHERE ''quoted'''))",
-            "SELECT [System.Id] FROM WorkItems /* [System.TeamProject] = @Project */ "
-            "WHERE [System.Title] = '[System.TeamProject] = @Project' -- OR in comment\n",
+            (
+                "SELECT [System.Id] FROM WorkItems WHERE ([System.TeamProject] = @Project AND "
+                "([System.State] = 'Active' OR [System.Title] = 'AND OR WHERE ''quoted'''))"
+            ),
+            (
+                "SELECT [System.Id] FROM WorkItems /* [System.TeamProject] = @Project */ "
+                "WHERE [System.Title] = '[System.TeamProject] = @Project' -- OR in comment\n"
+            ),
         ]
         for wiql in queries:
             with self.subTest(wiql=wiql):
@@ -516,11 +524,14 @@ class BoardsTests(unittest.TestCase):
             with self.subTest(info_code=info_code):
                 self.outcomes.append(response({"count": 0, "results": [], "infoCode": info_code}))
                 output = StringIO()
-                with patch.object(ado, "Transport", return_value=self.transport), redirect_stdout(output):
-                    with self.assertRaisesRegex(AdoError, "search is unavailable or incomplete"):
-                        cli.search_work_items(argparse.Namespace(
-                            org="example", project=["Project"], top=25, text="login", type=[], area=[],
-                        ))
+                with (
+                    patch.object(ado, "Transport", return_value=self.transport),
+                    redirect_stdout(output),
+                    self.assertRaisesRegex(AdoError, "search is unavailable or incomplete"),
+                ):
+                    cli.search_work_items(argparse.Namespace(
+                        org="example", project=["Project"], top=25, text="login", type=[], area=[],
+                    ))
                 self.assertEqual(output.getvalue(), "")
 
     def test_cli_search_zero_info_code_preserves_successful_empty_result(self):

@@ -1,14 +1,14 @@
 """Local Kokoro synthesis with explicit assets and exclusive WAV output."""
 
 import argparse
-from array import array
 import importlib.metadata
 import json
 import math
-from pathlib import Path
 import platform
 import sys
 import wave
+from array import array
+from pathlib import Path
 
 
 def speech_speed(value):
@@ -37,12 +37,11 @@ def write_wav(output, samples, sample_rate):
     if rate <= 0 or rate != sample_rate:
         raise ValueError("model returned an invalid sample rate")
     data = pcm16(samples)
-    with output.open("xb") as stream:
-        with wave.open(stream, "wb") as audio:
-            audio.setnchannels(1)
-            audio.setsampwidth(2)
-            audio.setframerate(rate)
-            audio.writeframes(data)
+    with output.open("xb") as stream, wave.open(stream, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(rate)
+        audio.writeframes(data)
     return {
         "output": str(output.resolve()),
         "sample_rate": rate,

@@ -30,9 +30,9 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.harnesses import (
+    HARNESS_INFO,
     build_task_prompt,
     choose_harness,
-    HARNESS_INFO,
     codex_command,
     copilot_command,
     ensure_harness_discovery_isolation,
@@ -297,7 +297,7 @@ def main() -> None:
 
     skill_path = Path(args.skill_path).resolve()
     name, _, _ = parse_skill_md(skill_path)
-    eval_skill_name, evals = load_evals(Path(args.evals))
+    _, evals = load_evals(Path(args.evals))
     if not evals:
         print("No evals found", file=sys.stderr)
         sys.exit(1)
@@ -340,7 +340,7 @@ def main() -> None:
 
     print(f"\nWorkspace: {iteration_dir}")
     print("Next steps:")
-    print(f"  1. Grade runs and write grading.json files under each run directory.")
+    print("  1. Grade runs and write grading.json files under each run directory.")
     helper_root = Path(__file__).resolve().parents[1]
     aggregate = shlex.join([sys.executable, str(helper_root / "scripts/aggregate_benchmark.py"), str(iteration_dir), "--skill-name", name])
     review = shlex.join([sys.executable, str(helper_root / "eval-viewer/generate_review.py"), str(iteration_dir), "--skill-name", name, "--static", str(iteration_dir / "review.html")])

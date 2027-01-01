@@ -14,7 +14,7 @@ from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from shared.ado import AI_ATTRIBUTION, attribute_ai_text, build_thread_payload  # noqa: E402
+from shared.ado import AI_ATTRIBUTION, attribute_ai_text, build_thread_payload
 
 
 def load_script(name: str):
@@ -63,7 +63,7 @@ class AttributionTests(unittest.TestCase):
             args.user_authored = user_authored
             calls = []
 
-            def send(url, method, body, headers):
+            def send(url, method, body, headers, calls=calls):
                 calls.append((method, json.loads(body) if body else None))
                 result = details if "/pullrequests/42" in url else {"comments": []} if method == "GET" else \
                     {"id": 7, "status": "fixed"} if method == "PATCH" else {"id": 1}

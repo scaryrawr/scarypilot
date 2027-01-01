@@ -8,7 +8,6 @@ from typing import Any
 
 from .transport import AdoError, Deferred, Transport, canonical_url, organization
 
-
 MAX_OUTPUT_BYTES = 1024 * 1024
 FIELD_PATTERN = r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+"
 GUID_PATTERN = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"

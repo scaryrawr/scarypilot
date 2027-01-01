@@ -16,7 +16,6 @@ from typing import Any
 
 from .transport import AdoError, Transport, azure_cli_invocation, organization
 
-
 DEVOPS_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798"
 AI_ATTRIBUTION = "- Generated with AI 🤖"
 
