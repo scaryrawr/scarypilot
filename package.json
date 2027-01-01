@@ -2,6 +2,10 @@
   "name": "scarypilot",
   "private": true,
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scaryrawr/scarypilot.git"
+  },
   "workspaces": [
     "opencode-plugins/*",
     "pi-plugins/*",
@@ -9,10 +13,13 @@
   ],
   "scripts": {
     "build": "turbo run build",
+    "bump": "beachball bump",
+    "change": "beachball change",
     "check": "turbo run check",
+    "checkchange": "node tools/check-change-files.mjs",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix --allow all --config oxlint.lintfix.config.ts .",
-    "test": "node --test tools/plugin-manifests.test.mjs tools/verification-skill.test.mjs tools/opencode-plugins.test.mjs tools/npm-publish.test.mjs opencode-plugins/lint/test/*.test.mjs opencode-plugins/permissions/test/*.test.mjs opencode-plugins/local-llm/test/*.test.mjs tools/copilot-stop.test.mjs tools/opencode-stop.test.mjs && bun run test:pi",
+    "test": "node --test tools/plugin-manifests.test.mjs tools/verification-skill.test.mjs tools/opencode-plugins.test.mjs tools/change-files.test.mjs tools/npm-publish.test.mjs opencode-plugins/lint/test/*.test.mjs opencode-plugins/permissions/test/*.test.mjs opencode-plugins/local-llm/test/*.test.mjs tools/copilot-stop.test.mjs tools/opencode-stop.test.mjs && bun run test:pi",
     "test:pi": "turbo run test:run --filter='./pi-plugins/*'"
   },
   "devEngines": {
@@ -24,6 +31,7 @@
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.3.0",
     "@oxlint/plugins": "1.99.0",
+    "beachball": "2.66.0",
     "esbuild": "0.28.2",
     "oxlint": "1.99.0",
     "tsrs": "7.1.0",
