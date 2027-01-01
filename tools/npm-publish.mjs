@@ -118,7 +118,7 @@ if (isMain) {
       for (const pkg of selected) console.log(`validated ${pkg.name}@${pkg.version}`);
     } else {
       throw new Error(
-        "Usage: node tools/npm-publish.mjs <list|directory <package>|validate [package>]",
+        "Usage: node tools/npm-publish.mjs <list|directory <package>|validate [package]>",
       );
     }
   } catch (error) {
