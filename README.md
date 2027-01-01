@@ -65,6 +65,7 @@ Use the repo-local [`create-plugin` skill](./.agents/skills/create-plugin/SKILL.
 to scaffold or sync publications for Pi, OpenCode, Codex, and Copilot. Describe the
 feature and any host or version requirements. See the
 [OpenCode](./opencode-plugins/README.md) and [Pi](./pi-plugins/README.md) workspace guides for npm packages.
+For package change files and version-bump preparation, see [package change files](./docs/change-files.md).
 
 ### Standalone skills
 

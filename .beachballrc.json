@@ -1,0 +1,8 @@
+{
+  "branch": "main",
+  "changehint": "Run \"bun run change\" to create a change file",
+  "commit": false,
+  "publish": false,
+  "push": false,
+  "scope": ["opencode-plugins/*", "pi-plugins/*", "!pi-plugins/copilot"]
+}
