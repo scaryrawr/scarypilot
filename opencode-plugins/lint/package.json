@@ -1,6 +1,6 @@
 {
   "name": "@scaryrawr/opencode-lint",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Detects a project's linters and runs them at the end of an OpenCode agent turn",
   "license": "MIT",
   "repository": {

@@ -25,7 +25,7 @@ Add the package directory to `plugins` in your global
 }
 ```
 
-For an npm release, use `@scaryrawr/opencode-lint@0.2.1` in the same list once
+For an npm release, use `@scaryrawr/opencode-lint@0.2.2` in the same list once
 that version is published. Removing the entry disables the plugin everywhere.
 A project-local `opencode.json(c)` can also list it if you prefer per-project
 enablement.

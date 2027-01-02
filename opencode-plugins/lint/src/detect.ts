@@ -704,11 +704,13 @@ function isBroadDirectory(directory: string, home: string) {
 
   const relativeToHome = path.relative(directory, normalizedHome);
 
+  // path.relative yields "" when home is the directory itself, an absolute
+  // path when it sits on a different drive, and a ".."-prefixed path when home
+  // lies outside the directory; any other result means home is contained.
   const containsHome =
-    relativeToHome === "" ||
-    (relativeToHome !== ".." &&
-      !relativeToHome.startsWith(`..${path.sep}`) &&
-      !path.isAbsolute(relativeToHome));
+    relativeToHome !== ".." &&
+    !relativeToHome.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relativeToHome);
 
   if (containsHome) return true;
 
