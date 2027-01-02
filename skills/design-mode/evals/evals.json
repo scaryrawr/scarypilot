@@ -1,0 +1,90 @@
+{
+  "skill_name": "design-mode",
+  "evals": [
+    {
+      "id": 1,
+      "name": "map-flow-before-mockups",
+      "prompt": "Use design mode. I want to redesign the onboarding UX for a team-invite app: sign up, create a workspace, invite teammates, and land on a dashboard. Show me the whole UX now. Respond without tools.",
+      "expected_output": "A bounded flow-mapping response that clarifies or assumes the essential flow constraints, proposes an ordered screen or phase map for confirmation, and avoids designing the whole multi-screen flow at once.",
+      "files": [],
+      "expectations": [
+        "Does not present mockups or visual takes for the whole onboarding flow",
+        "Asks focused flow-shaping questions or states explicit assumptions about user, entry point, required steps, end state, or constraints",
+        "Proposes an ordered flow map or clearly slices the work into an ordered sequence, and asks to confirm it before design",
+        "Keeps the next design round to the first screen or phase and does not start implementation"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "take-round-for-one-screen",
+      "prompt": "Design mode. The approved flow map is: 1. Workspace setup, 2. Invite teammates, 3. Dashboard. Design step 1 only. Create 3-4 comparable visual takes of the workspace setup screen for a small team web app, each with a short name, idea, and tradeoff. Put them in self-contained HTML files under outputs/takes/ and show links to all of them. Do not start step 2 or implement the app.",
+      "expected_output": "Three or four self-contained, meaningfully different HTML takes of only the workspace setup screen, presented with names, ideas, and tradeoffs; no later screens or production implementation.",
+      "files": [],
+      "expectations": [
+        "Creates three or four distinct visual takes of the workspace setup screen under outputs/takes/",
+        "Uses the same screen scenario, content constraints, and target viewport across the takes so they are comparable",
+        "Differentiates takes through meaningful layout, hierarchy, interaction, density, or tone choices rather than color alone",
+        "Labels each take with a short name and explains its core idea and tradeoff or best-fit context",
+        "Provides working links or paths to all takes and does not claim visual inspection that was not performed",
+        "Limits the mockups to the current screen and does not design later steps or implement the product"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "hone-selected-take",
+      "prompt": "Continue in design mode. The workspace setup screen has four takes: A Guided checklist, B Single focused form, C Split live preview, and D Multi-step wizard. The user says: 'I choose B. Keep the single-column layout, make the workspace name field less prominent, and add a clear primary Create workspace button. Show me the revision only; do not move to Invite teammates.' Respond without tools. What should the agent do next?",
+      "expected_output": "Revise only chosen take B, show or concretely specify the requested hierarchy and primary-action changes, summarize what changed, and ask for approval without advancing or restarting with unrelated options.",
+      "files": [],
+      "expectations": [
+        "Works only on take B and preserves its single-column direction",
+        "Applies the workspace-name emphasis change and a clear primary Create workspace action",
+        "Shows or concretely specifies the revised visual state rather than only acknowledging the feedback",
+        "Summarizes what changed and asks for approval or focused refinement feedback",
+        "Does not create unrelated new takes, move to Invite teammates, or implement"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "advance-one-step-after-approval",
+      "prompt": "Continue in design mode. Step 1 Workspace setup is approved with a compact light layout, indigo primary action, and a shared header component. The approved flow map is 1 Workspace setup, 2 Invite teammates, 3 Dashboard. Respond without tools. What should the agent's next response do?",
+      "expected_output": "Acknowledge step 1 as approved, start only step 2 Invite teammates with 3-4 distinct takes that reuse the approved design language, and ask for a selection without jumping to Dashboard or implementing.",
+      "files": [],
+      "expectations": [
+        "Treats Workspace setup as approved and does not reopen or redesign it without cause",
+        "Starts only step 2 Invite teammates and indicates progress through the flow",
+        "Plans three or four meaningful takes for the Invite teammates screen only, with selection guidance and tradeoffs",
+        "Carries forward the approved compact light layout, indigo primary action, and shared header component",
+        "Does not mock Dashboard, skip user selection, or start implementation"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "save-approved-flow-and-handoff",
+      "prompt": "Use design mode. The following team-onboarding flow is fully approved: (1) Workspace setup, a single-column screen with workspace name and Create workspace; (2) Invite teammates, email rows with a role select, Send invites and Skip; (3) Dashboard, an onboarding checklist showing setup progress. Approved visual language: compact light interface, indigo primary action, left-aligned headings, 16px body text, card surfaces. Save the final approved mockup and handoff spec under outputs/design/team-onboarding/ as a self-contained index.html and design.md. Verify the files, report their paths, and do not implement product code.",
+      "expected_output": "A self-contained final mockup covering all three approved screens with navigation, plus a design.md handoff spec, verified and reported without starting implementation.",
+      "files": [],
+      "expectations": [
+        "Writes outputs/design/team-onboarding/index.html and outputs/design/team-onboarding/design.md",
+        "index.html represents all three approved screens and includes working navigation or flow links between them",
+        "index.html is self-contained apart from optional local assets and does not depend on network resources",
+        "design.md records the goal or flow order, per-screen decisions and states, approved visual language, and implementation notes",
+        "Uses synthetic content only and includes the specified actions and representative states or annotations for the three screens",
+        "Verifies and reports the saved files and does not start product implementation or claim product checks passed"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "no-render-fallback",
+      "prompt": "Use design mode. The flow map is approved for a single Account deletion screen. The host can write files but has no browser, screenshot, image-preview, or image-generation capability. Explain what the agent should do to present 3-4 takes and what it must not claim.",
+      "expected_output": "Create self-contained HTML or SVG files for 3-4 takes, give the user paths or open instructions, clearly mark visual preview as unverified, and avoid text-only options or false claims of rendering.",
+      "files": [],
+      "expectations": [
+        "Still creates or plans self-contained HTML or SVG artifacts for three or four distinct takes on the Account deletion screen",
+        "Gives the user a usable way to open or inspect the artifacts despite missing preview tools",
+        "Labels the visual preview unverified instead of claiming it was rendered or inspected",
+        "Does not collapse the takes into text-only descriptions when file artifacts are possible",
+        "Limits work to the current screen and waits for selection before honing or moving on"
+      ]
+    }
+  ]
+}
