@@ -5,10 +5,7 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
 
-const extensions = [
-  "plugins/ado-codespaces/extensions/ado-codespaces",
-  "plugins/screen-record/extensions/screen-record",
-];
+const extensions = ["plugins/ado-codespaces/extensions/ado-codespaces"];
 
 for (const extension of extensions) {
   const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "scarypilot extension # "));
@@ -98,21 +95,6 @@ for (const extension of extensions) {
 
     if (!registration) {
       throw new Error(`${extension}: missing expected session registration`);
-    }
-
-    if (
-      extension === "plugins/screen-record/extensions/screen-record" &&
-      JSON.stringify(registration.toolNames.toSorted()) !==
-        JSON.stringify([
-          "screen_record_devices",
-          "screen_record_doctor",
-          "screen_record_start",
-          "screen_record_status",
-          "screen_record_stop",
-          "screen_record_windows",
-        ])
-    ) {
-      throw new Error(`${extension}: missing expected capture lifecycle tools`);
     }
 
     console.log(`${extension}: isolated startup verified`);

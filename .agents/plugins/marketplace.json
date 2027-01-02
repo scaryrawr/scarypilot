@@ -6,7 +6,6 @@
   "plugins": [
     { "name": "pstack", "source": { "source": "local", "path": "./external_plugins/pstack" } },
     { "name": "anti-slop", "source": { "source": "local", "path": "./plugins/anti-slop" } },
-    { "name": "screen-record", "source": { "source": "local", "path": "./plugins/screen-record" } },
     { "name": "quality-gate", "source": { "source": "local", "path": "./plugins/quality-gate" } },
     { "name": "safari-mcp", "source": { "source": "local", "path": "./plugins/safari-mcp" } }
   ]
