@@ -8,10 +8,7 @@ import { hashBundleFile } from "./bundle-hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 
-const extensions = [
-  "plugins/ado-codespaces/extensions/ado-codespaces",
-  "plugins/screen-record/extensions/screen-record",
-];
+const extensions = ["plugins/ado-codespaces/extensions/ado-codespaces"];
 
 const importKinds = new Set(["import-statement", "dynamic-import"]);
 
@@ -130,14 +127,6 @@ async function main() {
     ];
 
     if (existsSync(path.join(directory, "package-lock.json"))) inputs.push("package-lock.json");
-
-    if (extension === "plugins/screen-record/extensions/screen-record") {
-      inputs.push(
-        "../../skills/screen-record/scripts/screen-record.mjs",
-        "../../skills/screen-record/scripts/windows-enumerate.ps1",
-        "../../skills/screen-record/scripts/sapi-narrate.ps1",
-      );
-    }
 
     const outputs = await walk(path.join(directory, "dist"));
 

@@ -37,22 +37,6 @@
       "source": "./plugins/quality-gate"
     },
     {
-      "name": "screen-record",
-      "description": "Record agent-driven demos and edit them into polished videos with local FFmpeg.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./plugins/screen-record"
-    },
-    {
-      "name": "kokoro",
-      "description": "Set up local Kokoro ONNX text-to-speech and generate WAV narration, with Windows ARM64 guidance.",
-      "author": {
-        "name": "Mike Wallio"
-      },
-      "source": "./skills/kokoro"
-    },
-    {
       "name": "uv",
       "description": "Guide Copilot to run Python and manage Python dependencies with uv.",
       "author": {

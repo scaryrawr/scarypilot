@@ -27,7 +27,7 @@ codex plugin marketplace add scaryrawr/scarypilot
 codex plugin add pstack@scarypilot
 ```
 
-Codex publishes `pstack`, `anti-slop`, `screen-record`, `quality-gate`, and `safari-mcp`.
+Codex publishes `pstack`, `anti-slop`, `quality-gate`, and `safari-mcp`.
 All share their plugin roots with Copilot; skill-based plugins also share their skill content.
 
 Trust native hook definitions separately where the client requires it.
@@ -72,12 +72,11 @@ For package change files and version-bump preparation, see [package change files
 
 Standalone skills live at `skills/<name>/SKILL.md` under
 [`skills/`](./skills/README.md). Install them directly with GitHub CLI or the
-Skills CLI. Kokoro also retains its existing Copilot plugin install:
+Skills CLI:
 
 ```sh
-gh skill install scaryrawr/scarypilot kokoro
-npx skills add scaryrawr/scarypilot --skill kokoro
-copilot plugin install kokoro@scarypilot
+gh skill install scaryrawr/scarypilot <skill-name>
+npx skills add scaryrawr/scarypilot --skill <skill-name>
 ```
 
 Standalone skills include [pixel-art](./skills/pixel-art/README.md) for complete
@@ -121,8 +120,7 @@ and evaluates reusable skills. Install it as a standalone skill:
 gh skill install scaryrawr/scarypilot skill-creator --scope user --agent codex
 ```
 
-Only `kokoro` keeps a small `plugin.json` for existing plugin installs. All other
-standalone skills are skill-only and do not register marketplace plugins.
+All standalone skills are skill-only and do not register marketplace plugins.
 Cohesive multi-skill packages such as `azure-devops`, and integrations requiring
 hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 `external_plugins/`.
@@ -142,11 +140,9 @@ canonical workflow resources.
 | **anti-slop**       | Code Quality       | Full bundled Anti-Slop checks after edits, plus focused pre-edit guardrails, without repository lint setup.                                                       | [📖 Docs](./plugins/anti-slop/README.md)                |
 | **azure-devops**    | DevOps             | Create, inspect, and review Azure DevOps pull requests, drive them through completion, and manage Azure Boards work items.                       | [📖 Docs](./plugins/azure-devops/README.md)             |
 | **chrome-devtools** | Browser Automation | Chrome DevTools Protocol integration for automation, debugging, accessibility testing (WCAG), and performance analysis (Core Web Vitals). Includes specialized agents. | [📖 Docs](./external_plugins/chrome-devtools/README.md) |
-| **kokoro**         | Media              | Local Kokoro ONNX speech synthesis and WAV narration, with setup and Windows ARM64 CPU/accelerator evidence boundaries. | [📖 Docs](./skills/kokoro/README.md) |
 | **pstack**          | Workflow           | Workflow skills, expert-term reframing, instruction audits, formal verification, TLA+ and Lean proof charts, and portable validation helpers.                                  | [📖 Docs](./external_plugins/pstack/README.md)          |
 | **quality-gate**    | Code Quality       | Stop-hook gates that run the repository's formatting, lint, typecheck, and test checks and block a finish until they pass.                                                        | [📖 Docs](./plugins/quality-gate/README.md)             |
 | **safari-mcp**      | Browser Automation | Apple's local Safari MCP server for page inspection, browser interactions, screenshots, console logs, and network debugging. Available for Copilot and Codex; no extra skill required. | [📖 Docs](./plugins/safari-mcp/README.md) |
-| **screen-record**   | Media              | Record agent-driven demos and edit them with trimming, side-by-side layouts, captions, and local narration.                                                              | [📖 Docs](./plugins/screen-record/README.md)            |
 | **uv**              | Python             | Guide Copilot to run Python and manage Python dependencies with uv.                                                                                                   | [📖 Docs](./plugins/uv/README.md)                       |
 
 **Install a Copilot plugin:**
@@ -215,10 +211,8 @@ that an external service, browser bridge, or capture device is available.
 | `quality-gate` | Targets all three platforms with Git and the repository's own tooling on `PATH`. File-scoped commands use POSIX quoting; prefer repository-wide checks on Windows. |
 | `uv` | Requires Node.js and uv on the Copilot CLI host. |
 | `skill-creator` | Requires uv and Python 3.11+. Optional model-backed evals require a supported harness CLI, Git, explicit approval, and an externally isolated disposable environment. |
-| `kokoro` | Requires uv, compatible Python/native speech dependencies, and local model/voice assets. Windows ARM64 CPU synthesis has succeeded locally; GPU/NPU acceleration is unverified. |
 | `chrome-devtools` | Requires Node.js/npm plus network access for `npx chrome-devtools-mcp@latest`, and Google Chrome (current stable or newer) installed on the host. The server launches its own Chrome session from that installation; it does not download or bundle a browser. Sessions run with `--isolated` temporary profiles, so site state does not persist and concurrent sessions do not contend for one profile. |
 | `safari-mcp` | macOS with Safari 27 or later and remote automation/external agents enabled. Uses Apple's installed `safaridriver --mcp`; Safari is not bundled. |
-| `screen-record` | Has Windows, macOS, and Linux capture backends. FFmpeg, capture permissions, and backend availability are required; Linux capture currently needs X11. |
 
 Do not translate POSIX shell snippets literally into PowerShell or `cmd.exe`.
 Use the host shell's quoting and environment syntax, quote absolute helper paths,
