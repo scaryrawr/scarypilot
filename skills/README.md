@@ -12,6 +12,7 @@ resources, as Pstack does for `verification-skill`.
 | --- | --- | --- |
 | `agent-workflow-performance` | Diagnose slow agent tools, repeated work, and compute contention | [Agent workflow performance](agent-workflow-performance/README.md) |
 | `ci-performance` | Measure and optimize CI critical paths and runner costs | [CI performance](ci-performance/README.md) |
+| `design-mode` | Explore UX one screen at a time with visual takes, then save an approved mockup | [Design mode](design-mode/README.md) |
 | `kokoro` | Local speech synthesis | [Kokoro](kokoro/README.md) |
 | `performance-audit` | Verify application runtime and operating-cost improvements | [Performance audit](performance-audit/README.md) |
 | `pixel-art` | Create and polish playable pixel-art games and assets | [Pixel art](pixel-art/README.md) |

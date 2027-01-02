@@ -94,6 +94,14 @@ interactive guidance for learning libraries, frameworks, tools, and builds:
 gh skill install scaryrawr/scarypilot tutorial-mode
 ```
 
+[`design-mode`](./skills/design-mode/README.md) explores UX one screen at a time
+with 3-4 visual takes, hones the selected direction, and saves an approved
+mockup before implementation:
+
+```sh
+gh skill install scaryrawr/scarypilot design-mode
+```
+
 Performance workflows are standalone skills with separate scopes:
 
 - [`ci-performance`](./skills/ci-performance/README.md): CI critical paths,
@@ -113,9 +121,8 @@ and evaluates reusable skills. Install it as a standalone skill:
 gh skill install scaryrawr/scarypilot skill-creator --scope user --agent codex
 ```
 
-Only `kokoro` keeps a small `plugin.json` for existing plugin installs. Skill
-Creator, Pixel Art, Tutorial Mode, and the performance workflows are skill-only
-and do not register marketplace plugins.
+Only `kokoro` keeps a small `plugin.json` for existing plugin installs. All other
+standalone skills are skill-only and do not register marketplace plugins.
 Cohesive multi-skill packages such as `azure-devops`, and integrations requiring
 hooks, agents, MCP servers, or extensions, remain under `plugins/` or
 `external_plugins/`.

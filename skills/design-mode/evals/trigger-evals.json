@@ -1,0 +1,50 @@
+[
+  {
+    "query": "Use design mode to help me design our new onboarding flow before we build it.",
+    "should_trigger": true
+  },
+  {
+    "query": "Show me 3-4 visual directions for the workspace settings screen and help me refine my favorite one.",
+    "should_trigger": true
+  },
+  {
+    "query": "Let's mock up the invite flow one screen at a time before implementation.",
+    "should_trigger": true
+  },
+  {
+    "query": "I want to redesign the checkout UX incrementally and save an approved mockup when we're done.",
+    "should_trigger": true
+  },
+  {
+    "query": "Walk me through designing our setup wizard screen by screen, starting with the first screen.",
+    "should_trigger": true
+  },
+  {
+    "query": "Explore a few takes for the account deletion screen, then help me choose and refine one.",
+    "should_trigger": true
+  },
+  {
+    "query": "Implement the onboarding flow from this Figma link.",
+    "should_trigger": false
+  },
+  {
+    "query": "Fix the spacing and alignment on the settings page.",
+    "should_trigger": false
+  },
+  {
+    "query": "Take screenshots of the current checkout page for a bug report.",
+    "should_trigger": false
+  },
+  {
+    "query": "Add dark mode support to the existing component library.",
+    "should_trigger": false
+  },
+  {
+    "query": "Review this pull request for accessibility issues.",
+    "should_trigger": false
+  },
+  {
+    "query": "Generate a logo and brand color palette for my app.",
+    "should_trigger": false
+  }
+]
